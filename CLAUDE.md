@@ -5,11 +5,13 @@ business will issue virtual payment destinations using Stellar CAP-84 muxed
 contract addresses (`W...`), associate them with customers/invoices, and
 reconcile incoming payments from verified Soroban RPC events.
 
-**Current state: engineering foundation only.** Payment processing,
-virtual-account issuance, customer/invoice workflows, reconciliation,
-authentication, custody, live indexing, and webhooks are not implemented. Do not
-build product features unless the user explicitly expands scope beyond the
-foundation.
+**Current phase: initial product slice in progress.** The engineering foundation
+is complete. ADRs 0007–0009 define the accepted slice: single-tenant bearer
+auth, testnet-only one-contract/one-SAC scope, immutable CAP-84 destination
+issuance with customer/invoice attribution, exact `i128` amounts, verified
+idempotent RPC ingestion, and derived invoice reconciliation. Multi-tenant auth,
+mainnet, custody/signing, webhooks, dashboard product workflows, and custom
+contract logic remain out of scope unless explicitly requested with an ADR.
 
 ## Critical invariants (never violate)
 
@@ -19,8 +21,9 @@ foundation.
    canonical decimal strings (`Uint64String`), never JavaScript `number`.
 3. **Verify chain data.** Incoming transactions/events are untrusted until
    verified against the configured network, contract, asset, and protocol rules.
-4. **At-least-once ingestion.** Future event processing must be idempotent and
-   persist deduplication + ledger effects atomically.
+4. **At-least-once ingestion.** Event processing is idempotent: DB-unique event
+   IDs, verified transaction/ledger checks, and atomic payment+cursor semantics.
+   Cursor/retention gaps fail closed; never silently skip ledgers.
 5. **No secrets in the repo.** Never commit, log, or expose private keys,
    credentials, tokens, or `.env` values. Use redaction and `.env.example`.
 6. **Off-chain ≠ on-chain balance.** An attributed off-chain ledger balance is
@@ -57,8 +60,10 @@ SQLite or Stellar adapters.
 | Planning a new flow or changing an existing one          | `docs/architecture/data-flows.md`                                                                    |
 | Questioning or changing a technology/architecture choice | `docs/decisions/README.md` and the relevant ADR                                                      |
 | Stellar addresses, CAP-84, SDK, RPC, or contracts        | `docs/decisions/0004-stellar-integration-and-cap84.md`, `0005-soroban-contract-workspace.md`         |
+| Product slice status or resuming product work            | `docs/plans/initial-product-slice-plan.md`, `docs/product/scope.md`                                  |
+| Auth, network/config scope, issuance, ingestion          | ADRs `0007`, `0008`, `0009` in `docs/decisions/`                                                     |
 | Setup, env vars, tests, debugging                        | `docs/development/` (see `local-setup.md`, `environment.md`, `testing.md`, `debugging.md`)           |
-| Resuming foundation work or checking status              | `docs/plans/foundation-implementation-plan.md`                                                       |
+| Foundation history                                       | `docs/plans/foundation-implementation-plan.md`                                                       |
 | Database schema or migration work                        | `.claude/skills/database-migration/SKILL.md` and `docs/decisions/0003-sqlite-drizzle-persistence.md` |
 
 ## Commands
@@ -107,9 +112,11 @@ Details for setup, environment, tests, and debugging are in
 - **Keep it boring and minimal.** Do not add dependencies, infrastructure,
   abstractions, or packages without a concrete reason. Record material
   architecture decisions as an ADR under `docs/decisions/`.
-- **Respect non-goals.** No placeholder product routes, tables, or contract
-  methods. No auth, custody, key handling, paid services, or live chain calls in
-  the foundation.
+- **Respect non-goals.** Implement only the accepted product slice; no
+  placeholder routes/tables/contract methods. No custody, signing, key handling,
+  multi-tenant auth, mainnet, webhooks, or paid services unless explicitly
+  scoped with an ADR. Issuance creates off-chain records only; only the worker
+  polls RPC when ingestion is explicitly enabled.
 - **Database changes are explicit.** Never auto-migrate on server/worker start;
   never edit an applied migration. Follow the `database-migration` skill.
 - **Commit discipline.** Small coherent conventional commits; inspect the full

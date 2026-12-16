@@ -1,0 +1,66 @@
+# Initial Product Slice Implementation Plan
+
+Status: **In progress**
+Started: 2026-12-16
+Predecessor: [Foundation implementation plan](foundation-implementation-plan.md) (complete)
+
+This plan covers the first product slice built on the verified foundation:
+testnet-only, single configured contract and SAC asset, CAP-84 destination
+issuance, customer/invoice attribution, verified idempotent RPC ingestion, and
+exact reconciliation queries. It is NOT a multi-tenant SaaS, custodian, signer,
+mainnet deployment, or webhook delivery system.
+
+## Accepted decisions
+
+- [ADR 0007](../decisions/0007-single-tenant-auth-network-and-custody-boundary.md):
+  single-tenant bearer auth, testnet/one-contract/one-asset config, no custody.
+- [ADR 0008](../decisions/0008-cap84-destination-issuance-and-attribution.md):
+  immutable random CAP-84 destinations, exact `i128` base units, attribution
+  schema, no destination reuse/deletion.
+- [ADR 0009](../decisions/0009-verified-rpc-ingestion-and-reconciliation.md):
+  official RPC `getEvents`/`getTransaction`, confirmation lag, explicit cursor,
+  fail-closed verification, DB event-id idempotency, derived invoice status.
+
+## Commit plan
+
+| #   | Commit                                                                   | Scope                                                                                             | Status   |
+| --- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | -------- |
+| 12  | `docs: define initial product scope, auth, issuance, and ingestion ADRs` | ADRs 0007–0009, product docs, this plan, context validator                                        | Complete |
+| 13  | `feat(domain): add exact i128 amounts and CAP-84 address encoding`       | Exact amount/invoice-balance primitives, SDK-backed W encoding, SAC event and RPC adapters, tests | Planned  |
+| 14  | `feat(api): add customer, invoice, and destination persistence`          | Drizzle schema, migration, repository helpers, migration tests                                    | Planned  |
+| 15  | `feat(api): add authenticated issuance and attribution API`              | Config/auth, customer/invoice/destination services/routes, deterministic issuance tests, docs     | Planned  |
+| 16  | `feat(worker): add verified idempotent RPC ingestion`                    | Ingestion schema/migration, RPC poller, cursor/retry/idempotency tests, worker lifecycle          | Planned  |
+| 17  | `feat(api): add exact reconciliation queries`                            | Invoice balance responses, list/get reads, payments listing, tests                                | Planned  |
+| 18  | `docs: record initial product slice operations and CI validation`        | Docs/README/plan/CLAUDE updates, env examples, push/CI verification, handoff                      | Planned  |
+
+Every commit: format, lint, typecheck, targeted/full tests, relevant builds,
+diff review, conventional commit without co-author trailers, and push to the
+private `origin/main` after verification.
+
+## Security invariants carried into product code
+
+1. No floating-point money; exact `i128` per amount and `bigint` for sums.
+2. `uint64` IDs remain canonical decimal strings; never JS `number`.
+3. Every ingested event is verified before attribution; DB unique event ID is
+   the idempotency boundary; cursor advances only after successful scan.
+4. API token, authorization headers, and any future credentials never appear in
+   logs, errors, client bundles, or Git.
+5. Off-chain invoice/payment totals are never presented as on-chain pooled
+   balance; `W...` destinations create no on-chain balances.
+6. No custody, signing, transaction submission, or private-key handling.
+7. No silent gap: retention/cursor gaps and malformed matching events fail
+   closed with structured logs.
+
+## Verification log
+
+| Commit | Checks                                                 | Result                                                    |
+| ------ | ------------------------------------------------------ | --------------------------------------------------------- |
+| 12     | `pnpm verify`; context validator; local `gitleaks dir` | Passed; 121 tests unchanged; 213 context checks; no leaks |
+
+## Session handoff notes
+
+- Foundation CI run `49745510435` on GitHub concluded **success** (all three
+  jobs: JS, contracts, secret scan).
+- Follow ADR 0007/0008/0009. Do not add signal processing, webhooks, key
+  handling, or mainnet flags in this slice.
+- Keep the persistent plan current in each product commit.

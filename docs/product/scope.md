@@ -1,74 +1,67 @@
 # Scope
 
-This document separates the **foundation** being built now from the initial
-**product** scope that follows. Nothing in the product section is implemented
-by the foundation.
+The engineering foundation is complete. The repository is now building the
+**initial product slice** on top of it. This document separates that accepted
+slice from later scope and durable exclusions.
 
-## Initial product scope (planned, not implemented)
+## Initial product slice (accepted; implementation in progress)
 
 The first product iteration is intentionally narrow:
 
-| Dimension         | Initial scope                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Network           | Stellar testnet only                                                                                                                  |
-| Contract          | One deployed contract that receives the supported asset                                                                               |
-| Asset             | One supported Stellar asset (SAC)                                                                                                     |
-| Address type      | CAP-84 muxed contract addresses (`W...`)                                                                                              |
-| Core capabilities | Issue virtual payment destinations; associate them with customers/invoices; attribute incoming payments; reconcile verified transfers |
-| Chain integration | Stellar RPC / Soroban RPC for contract events and transaction verification                                                            |
-| Persistence       | Off-chain SQLite ledger with idempotent event handling                                                                                |
-| Operations        | Dashboard for visibility; API for application integration                                                                             |
+| Dimension         | Initial slice                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| Deployment model  | Single-tenant instance, one operator bearer token in a server environment variable                              |
+| Network           | Stellar testnet only (`STELLAR_NETWORK=testnet`)                                                                |
+| Contract          | One configured pooled contract (`C...`) that receives the supported asset                                       |
+| Asset             | One configured Stellar Asset Contract (`C...`) and its base units                                               |
+| Address type      | CAP-84 muxed contract addresses (`W...`)                                                                        |
+| Issuance          | Operator API to create customers, invoices, and immutable virtual destinations                                  |
+| Attribution       | Destination → customer/invoice association; invoices store exact expected amounts                               |
+| Chain integration | Worker polls official Stellar RPC `getEvents`; confirms matching transactions with `getTransaction`             |
+| Persistence       | Off-chain SQLite ledger with canonical identifiers, exact integer amounts, unique event IDs, explicit migration |
+| Reconciliation    | Derived invoice paid/outstanding totals and `unpaid`/`partial`/`paid`/`overpaid` status from verified payments  |
+| Custody           | None: no keys, signing, transaction submission, fee sponsorship, or custody                                     |
+| Surface           | Authenticated HTTP API (`/v1`) and unauthenticated health/readiness probes                                      |
 
-The initial product must eventually answer these questions safely:
+### Product questions answered by this slice
 
-- Which contract and asset are in scope, and on which network?
-- Which `W...` destination was issued, to whom, and for what purpose?
-- Did a verified on-chain transfer actually credit the underlying contract with
-  the supported asset and carry the expected multiplexing identifier?
-- Has that transfer already been recorded, and is it safe to apply it exactly
-  once to the off-chain reconciliation state?
-- What is the difference between the pooled on-chain contract balance and the
-  sum of off-chain attributed balances?
+- Which contract, asset, and network are in scope?
+- Which immutable `W...` destination was issued, and which customer/invoice
+  does it belong to?
+- Did a verified successful on-chain transaction emit a SAC `transfer` to the
+  configured contract carrying the expected `to_muxed_id` and positive amount?
+- Has that event already been recorded? (Enforced by the database event ID
+  uniqueness and atomic insert.)
+- What exact amount has been attributed to an invoice, and what remains
+  outstanding? (Derived from verified payment rows, never floats.)
 
-## Foundation scope (what this repository builds now)
+### Explicitly out of scope for this slice
 
-The foundation exists to make the product work above predictable and safe. It
-includes:
+- multi-user accounts, roles, sessions, OAuth, or multi-tenant isolation;
+- mainnet, multiple contracts, multiple assets, or dynamic asset onboarding;
+- webhook delivery or outbound subscriber notifications;
+- operator dashboard workflows beyond the foundation status shell (API-first);
+- payment initiation, wallet integration, signing, custody, or key management;
+- custom Soroban contract logic; the contract shell stays a toolchain probe;
+- archival backfill for RPC retention gaps, transaction reversal workflows,
+  manual matching/correction UI, destination retirement, and accounting-grade
+  general ledger/reporting;
+- real-time streaming subscriptions/WebSockets, analytics warehouses, fiat
+  rails, or cross-chain integration.
 
-- A modular pnpm workspace with strict TypeScript and formatting/linting rules.
-- Fastify API scaffolding with validated environment configuration, structured
-  logging, centralized errors, and health/readiness endpoints.
-- A separate worker entry point with a clean shutdown lifecycle, but no polling
-  or ingestion.
-- SQLite + Drizzle ORM setup, migration conventions, and database connectivity
-  checks, with no product tables yet.
-- A Next.js App Router dashboard shell that can display API reachability, with
-  no product workflows.
-- Pure domain primitives for safe 64-bit identifier handling, and a thin
-  Stellar adapter that verifies CAP-84 address parsing through the official
-  JavaScript SDK.
-- An independent Soroban contract workspace with pinned Rust/SDK/CLI versions
-  and a minimal contract shell that proves the build and test toolchain.
-- Product, architecture, decision, and development documentation.
-- Claude Code context: a lean `CLAUDE.md`, path-scoped rules, read-only
-  reviewers, a project-specific migration skill, plugin settings, and the
-  official Stellar documentation MCP configuration.
-- CI validation, dependency-update policy, secret scanning, and safe Git
-  defaults.
+## Completed foundation scope
 
-## Explicitly out of scope for the foundation
+The foundation remains in the repository and is continuously verified:
 
-The foundation does **not** implement:
+- pnpm monorepo, strict TypeScript, ESLint, Prettier, Vitest, tsup, and Next.js.
+- Fastify API with validated configuration, structured redacted logging,
+  centralized errors, health/readiness, graceful shutdown, and SQLite/Drizzle
+  with explicit migrations.
+- Separate worker process with lifecycle management and SIGINT/SIGTERM handling.
+- Pure domain identifier primitives and the Stellar SDK adapter boundary.
+- Standalone Rust/Soroban toolchain workspace with a minimal contract shell.
+- AI-native Claude Code context, rules, read-only reviewers, project migration
+  skill, plugin settings, Stellar Docs MCP, and context validator.
+- GitHub Actions CI, dependency updates, and secret scanning.
 
-- payment initiation, signing, submission, or processing;
-- virtual-account/destination issuance or lifecycle management;
-- customer, invoice, or ledger business workflows;
-- Soroban RPC polling, real-time indexing, or event ingestion;
-- reconciliation algorithms or accounting reports;
-- webhook delivery or outbound notifications;
-- authentication, authorization, tenant isolation, or user management;
-- custody, key generation, wallet integration, or secret storage;
-- mainnet support, multi-contract/multi-asset support, or provider failover;
-- production deployment infrastructure, paid services, or hosted databases.
-
-See [Non-goals](non-goals.md) for durable exclusions beyond the foundation.
+See [Non-goals](non-goals.md) for durable exclusions.

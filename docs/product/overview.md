@@ -82,9 +82,15 @@ underlying contract holds the asset.
 
 ## Current status
 
-This repository is the **AI-native engineering foundation**, not the product.
-The workspace, tests, CI, documentation, Claude Code context, database tooling,
-and minimal Stellar/Soroban adapters exist so product work can proceed safely.
-No payment, virtual-account, customer, invoice, or reconciliation functionality
-is implemented yet. Planned capabilities are described in
-[Scope](scope.md) and explicitly separated from what exists today.
+The **AI-native engineering foundation is complete and verified**, including
+workspace tooling, Fastify API, worker lifecycle, SQLite/Drizzle migrations,
+CAP-84 address primitives, Soroban toolchain shell, CI, and Claude Code context.
+
+The repository is now implementing the **initial product slice** defined in
+[Scope](scope.md) and ADRs 0007–0009: single-tenant bearer-authenticated API,
+CAP-84 destination issuance tied to customers/invoices, exact `i128` amounts,
+verified and idempotent Soroban RPC ingestion, and derived invoice
+reconciliation. It is still testnet-only, single-contract/single-asset, without
+custody/signing, webhooks, multi-tenant auth, or mainnet. Implementation status
+is tracked in the
+[initial product slice plan](../plans/initial-product-slice-plan.md).

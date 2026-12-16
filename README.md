@@ -6,11 +6,14 @@ Stellar CAP-84 muxed contract addresses (`W...`), associate those destinations
 with customers or invoices, and reconcile incoming payments from verified
 Soroban RPC events.
 
-> **Foundation status:** this repository contains the engineering foundation
-> only. Payment processing, virtual-account issuance, reconciliation,
-> authentication, custody, live indexing, and webhook delivery are intentionally
-> not implemented. See [Non-goals](docs/product/non-goals.md) and the
-> [foundation plan](docs/plans/foundation-implementation-plan.md).
+> **Current status:** the engineering foundation is complete and verified on
+> GitHub CI. The initial product slice is now being implemented: single-tenant
+> bearer-authenticated CAP-84 destination issuance, customer/invoice
+> attribution, verified idempotent testnet RPC ingestion, and exact
+> reconciliation queries. Custody/signing, mainnet, multi-tenancy, webhooks,
+> and operator dashboard workflows remain out of scope. See
+> [Scope](docs/product/scope.md), [Non-goals](docs/product/non-goals.md), and
+> the [initial product slice plan](docs/plans/initial-product-slice-plan.md).
 
 ## Quick start
 
