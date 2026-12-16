@@ -1,128 +1,121 @@
 # Component Responsibilities
 
-This document describes the planned layout of each workspace. Components marked
-**(foundation)** exist after the foundation commits; everything else is reserved
-space for future product work and must not be created speculatively.
+This document describes the implemented system. Anything marked Future is
+reserved scope and must not be created speculatively.
 
 ## `apps/api` — backend application
 
-A single Node.js package with two entry points.
+One Node.js package with separate HTTP, worker, and migration CLI entry points.
 
-| Component                           | Status     | Responsibility                                                                                                                                                                 |
-| ----------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/server.ts`                     | Foundation | Loads configuration, creates the database and Fastify app, starts listening, and performs graceful shutdown on `SIGINT`/`SIGTERM`.                                             |
-| `src/app.ts`                        | Foundation | Builds the Fastify instance with logger, request IDs, centralized error/not-found handlers, and route registration. Exported for injection-based tests without opening a port. |
-| `src/config/env.ts`                 | Foundation | Validates `process.env` with Zod at process startup. Fails fast with actionable, secret-free messages. Exports a typed configuration object.                                   |
-| `src/config/check-env.ts`           | Foundation | CLI entry for local environment validation without starting the server.                                                                                                        |
-| `src/config/load-dotenv.ts`         | Foundation | Loads a local `.env` when present via Node's built-in loader; existing process environment variables take precedence.                                                          |
-| `src/config/load-runtime-config.ts` | Foundation | Shared entry-point helper that validates configuration and writes sanitized failures to stderr before resources are opened.                                                    |
-| `src/lib/logger.ts`                 | Foundation | Creates the structured Pino logger with service metadata, ISO timestamps, and redaction paths for credentials.                                                                 |
-| `src/lib/errors.ts`                 | Foundation | Defines the application error model (`AppError` with safe code/message/status) used by routes and the centralized error handler.                                               |
-| `src/db/client.ts`                  | Foundation | Opens SQLite with `better-sqlite3`, enables WAL (file databases), foreign keys, and a busy timeout, wraps it with Drizzle, and exposes a minimal `ping()`/`close()` lifecycle. |
-| `src/db/schema.ts`                  | Foundation | Drizzle schema module. Empty during the foundation; future product tables are declared here and migrated explicitly.                                                           |
-| `src/db/migrate.ts`                 | Foundation | Migration runner and migrations-folder resolver. Applies committed SQL in journal order; never executed automatically by the server.                                           |
-| `src/db/migrate-cli.ts`             | Foundation | Explicit migration CLI entry point (`pnpm db:migrate`); validates configuration, applies pending migrations, logs the result, and closes the database.                         |
-| `src/routes/health.ts`              | Foundation | `GET /health` liveness and `GET /ready` readiness (database `SELECT 1`). Responses use a stable envelope and do not leak internals.                                            |
-| `src/worker/runtime.ts`             | Foundation | Worker lifecycle object: logs start/stop, exposes idempotent `stop()`. Contains no polling, queues, or ingestion work.                                                         |
-| `src/worker/main.ts`                | Foundation | Worker process entry point: loads validated configuration and logger, starts the runtime, and handles shutdown signals.                                                        |
-| `src/modules/*`                     | Future     | Product application modules. Each module owns its routes/service/repository boundaries and must not bypass `packages/domain`.                                                  |
-| `drizzle/`                          | Foundation | Committed Drizzle migrations and metadata. Generated, reviewed, and applied explicitly.                                                                                        |
+### Foundation and shared infrastructure
+
+| Component                                    | Status      | Responsibility                                                                                                                                                                                                     |
+| -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/server.ts`                              | Implemented | Validates config, opens SQLite, builds Fastify app, listens on `HOST`/`PORT`, handles `SIGINT`/`SIGTERM`, closes Fastify (and DB via hook).                                                                        |
+| `src/app.ts`                                 | Implemented | Fastify factory with Pino logger, UUID request IDs, `x-request-id` response header, centralized error/not-found handlers, DB close-on-close hook, public health routes, `/v1` product plugin. No port opened.      |
+| `src/config/env.ts`                          | Implemented | Zod startup config validation: server, DB, API token, testnet/contract/asset/SAC IDs, RPC URL, ingestion options. Production rejects example placeholders. Errors echo variable names/issue codes, not raw values. |
+| `src/config/load-dotenv.ts`                  | Implemented | Loads local `.env` if present using Node's loader; existing environment variables win.                                                                                                                             |
+| `src/config/load-runtime-config.ts`          | Implemented | Shared entry-point config loading with sanitized stderr errors and exit code.                                                                                                                                      |
+| `src/config/check-env.ts`                    | Implemented | `pnpm env:check` CLI validation without opening resources.                                                                                                                                                         |
+| `src/lib/logger.ts`                          | Implemented | Pino JSON logger with service/env metadata, ISO timestamps, synchronous stdout writes for shutdown reliability, redaction of auth/cookie/token/password/secret/key/seed/mnemonic fields.                           |
+| `src/lib/errors.ts`                          | Implemented | `AppError` (public safe code/message/status) and standard error envelope. Unexpected errors become generic 500s.                                                                                                   |
+| `src/lib/validation.ts`                      | Implemented | Zod parsing that maps failures to safe 400 `validation_error` without echoing input.                                                                                                                               |
+| `src/routes/health.ts`                       | Implemented | Public `GET /health` liveness and `GET /ready` SQLite `SELECT 1` readiness (`503` generic on failure).                                                                                                             |
+| `src/db/client.ts`                           | Implemented | `better-sqlite3` connection + Drizzle wrapper, parent directory creation, `foreign_keys=ON`, `busy_timeout=5000`, WAL for files, `ping()`/idempotent `close()`.                                                    |
+| `src/db/errors.ts`                           | Implemented | Detects SQLite unique/primary-key constraint violations for 409/retry mappings.                                                                                                                                    |
+| `src/db/schema.ts`                           | Implemented | Tables `customers`, `invoices`, `destinations`, `chain_payments`, `ingestion_cursors` with FKs/indexes/unique constraints.                                                                                         |
+| `src/db/migrate.ts`, `src/db/migrate-cli.ts` | Implemented | Drizzle migration runner/folder resolver and explicit `pnpm db:migrate` CLI. Never auto-runs at server/worker boot.                                                                                                |
+| `drizzle/`                                   | Implemented | Committed migrations `0000_baseline`, `0001_customers_invoices_destinations`, `0002_chain_payments_and_cursors` plus journal/snapshots.                                                                            |
+
+### Product modules
+
+| Component                                            | Status      | Responsibility                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/modules/auth/bearer.ts`                         | Implemented | Constant-time bearer token check (SHA-256 digests + `timingSafeEqual`), `/v1` 401 envelope + `WWW-Authenticate: Bearer`; never logs token/header.                                                                                                                                                     |
+| `src/modules/customers/service.ts`, `routes.ts`      | Implemented | Create/list-get customer; trimmed name, optional unique external reference; 409 on duplicate ref; UUID validation for reads.                                                                                                                                                                          |
+| `src/modules/invoices/service.ts`, `routes.ts`       | Implemented | Create invoice for an existing customer with unique reference, configured SAC asset ID, exact positive `i128` base-unit amount stored as string. Read routes live in reconciliation.                                                                                                                  |
+| `src/modules/destinations/service.ts`, `routes.ts`   | Implemented | Issue immutable CAP-84 destination: random CSPRNG `uint64` decimal ID, collision retry (max 5) against destinations and ingested payments, SDK `W...` formatting, optional invoice with derived/matched customer, DB unique constraints. No update/delete.                                            |
+| `src/modules/ingestion/errors.ts`, `service.ts`      | Implemented | Worker ingestion: cursor init/retention checks, confirmation-lagged range scans, official SDK RPC calls, strict event classification/verification, `getTransaction` SUCCESS/ledger/hash checks, atomic idempotent payment insertion, cursor advance only after complete scan, structured logs/counts. |
+| `src/modules/reconciliation/service.ts`, `routes.ts` | Implemented | Derived invoice paid/outstanding/status from verified payments joined via destinations, invoice listing, payment listing including unmatched/customer-only attribution.                                                                                                                               |
+| `src/routes/v1.ts`                                   | Implemented | Creates product services with injectable runtime defaults, registers encrypted plugin scope with `/v1` prefix, bearer hook, and all product routes.                                                                                                                                                   |
+
+### Worker runtime
+
+| Component               | Status      | Responsibility                                                                                                                                                                                                                                                                      |
+| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/worker/runtime.ts` | Implemented | Verifies DB readiness, logs start; runs optional sequential ingestion polls (never overlapping, error logged and retried), keeps process alive via interval, aborts between requests on stop, waits for in-flight poll, closes DB idempotently. Logs disabled ingestion explicitly. |
+| `src/worker/main.ts`    | Implemented | Worker process entry: config/env, DB, optional RPC client + `IngestionService` only when `INGESTION_ENABLED=true`, runtime, keepalive until SIGINT/SIGTERM, fail-fast startup error logging.                                                                                        |
+
+### HTTP surface
+
+- Public: `GET /health`, `GET /ready`.
+- Bearer-protected (`/v1`):
+  - `POST /v1/customers`, `GET /v1/customers/:id`
+  - `POST /v1/invoices`, `GET /v1/invoices`, `GET /v1/invoices/:id`
+  - `POST /v1/destinations`, `GET /v1/destinations/:id`
+  - `GET /v1/payments`
+- Error envelope for `AppError`/global failures:
+  `{ "error": { "code", "message", "requestId" } }`; product codes include
+  `validation_error`, `unauthorized`, `customer_not_found`, `customer_exists`,
+  `invoice_not_found`, `invoice_exists`, `destination_not_found`,
+  `customer_invoice_mismatch`, `destination_allocation_failed`.
 
 ### Backend conventions
 
-- **Transport stays thin.** Fastify handlers validate input, call application
-  services, and map results/errors. Business rules do not live in route files.
-- **Configuration is injected.** Modules accept typed configuration/dependencies
-  rather than reading `process.env` directly, which keeps tests deterministic.
-- **Logging is structured.** Log JSON events with context; never interpolate
-  secrets, private keys, raw authorization headers, or sensitive payloads.
-- **Errors are centralized.** Expected failures throw `AppError` with a stable
-  code and safe message. The error handler maps unknown errors to a generic
-  `internal_error` response and logs the underlying cause server-side.
-- **The worker is not an HTTP server.** It shares domain/persistence code but
-  never imports Fastify route modules. Background work must be idempotent and
-  interruptible once implemented.
-- **Migrations are explicit.** The API process never auto-migrates on boot.
-  Runtime database roles and deployment steps are separate concerns.
+- Config validated once; services inject DB/clock/id generators for deterministic tests.
+- Handlers validate/parse, call services, return typed results. No raw third-party errors/SQL/driver messages to clients.
+- Logging structured via `request.log`/injected logger; never log token/header/raw ScVal payloads.
+- Worker never imports Fastify route modules; it shares persistence/domain/adapter code.
+- Migrations explicit; never edit applied migrations; all schema changes reviewed and tested.
+- Only `packages/stellar` imports `@stellar/stellar-sdk` in runtime code. API bundles workspace packages via tsup `noExternal`.
 
-## `packages/domain` — domain primitives
+## `packages/domain` — pure primitives
 
-The domain package is pure TypeScript with no runtime dependencies.
+| Component       | Status      | Responsibility                                                                                                                                                                                                               |
+| --------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/uint64.ts` | Implemented | `Uint64String`, canonical range `0..18446744073709551615`, `parseUint64`, `isUint64`, `UINT64_MAX`, `DomainError`. No JS number conversion.                                                                                  |
+| `src/amount.ts` | Implemented | `I128Amount`, positive range `1..170141183460469231731687303715884105727` as canonical decimal string, `formatNonNegativeInteger` for `bigint` aggregates, `calculateInvoiceBalance` (`unpaid`/`partial`/`paid`/`overpaid`). |
+| `src/index.ts`  | Implemented | Public surface.                                                                                                                                                                                                              |
 
-| Component       | Status     | Responsibility                                                                                                                                                                                                                              |
-| --------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/uint64.ts` | Foundation | Canonical decimal `uint64` identifier type (`Uint64String`), bounds (`0`–`18446744073709551615`), parser, and validation error. Rejects leading zeros, negatives, fractions, whitespace, and overflow; never returns a JavaScript `number`. |
-| `src/index.ts`  | Foundation | Public package surface.                                                                                                                                                                                                                     |
+No runtime dependencies, I/O, env, or framework imports. Tests cover boundaries,
+overflow, format rejection, non-string inputs, large aggregates, and no echo.
 
-Future product concepts (destinations, customers, invoices, balances, money
-amounts, reconciliation states) will be added here only when their requirements
-are designed. In particular, monetary types must be integer/bigint based and
-must never use floating-point arithmetic.
+## `packages/stellar` — Stellar/Soroban adapter boundary
 
-Rules:
+| Component           | Status      | Responsibility                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/address.ts`    | Implemented | SDK-validated `parseStellarAddress`, `isContractAddress`, `formatMuxedContractAddress` (canonical CAP-84 `W...`), safe `StellarAddressError`.                                                                                                                                                                                                                                                        |
+| `src/sac-events.ts` | Implemented | Strict `parseSacTransferEvent`: validates asset contract/type/success flag, topics (`transfer`, address source, configured destination contract, optional SEP-11 string 4th topic), map fields `amount` i128 positive + `to_muxed_id` u64, rejects duplicates/wrong types/missing required fields, ignores unrelated/plain/non-transfer events, extra keys ignored per SEP-41. Safe `SacEventError`. |
+| `src/rpc.ts`        | Implemented | `createSorobanRpcClient` wrapping official `rpc.Server` with timeout/loopback-HTTP rule, normalized validated `getHealth`/`getEvents`/`getTransaction`, safe `StellarRpcError`; no URLs/payloads in errors.                                                                                                                                                                                          |
+| `src/testing.ts`    | Test-only   | `@muxledger/stellar/testing` real SDK `ScVal` SAC event fixtures; excluded from runtime imports.                                                                                                                                                                                                                                                                                                     |
 
-- No Fastify, Drizzle, Pino, Zod, Stellar SDK, environment, filesystem, or
-  network imports.
-- Pure, deterministic functions and types. Input validation errors are explicit.
-- Identifiers crossing persistence, HTTP, or logs remain canonical decimal
-  strings.
+Only backend SDK import home. Never trusts SDK error text or ScVal payload input.
+No signing, keys, transaction submission, or contract writes.
 
-## `packages/stellar` — Stellar integration boundary
+## `apps/web` — dashboard shell
 
-All direct imports of `@stellar/stellar-sdk` in backend code belong here.
-
-| Component        | Status     | Responsibility                                                                                                                                                                                                                                                                                                            |
-| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/address.ts` | Foundation | `parseStellarAddress()` uses the official SDK `Address` and strkey validation (never prefix slicing). Supports account, contract, muxed account, and CAP-84 muxed contract addresses; returns canonical address, base address, and a domain-validated `muxedId` for `W...` inputs. Wraps SDK errors in a safe error type. |
-| `src/index.ts`   | Foundation | Public adapter surface.                                                                                                                                                                                                                                                                                                   |
-
-Future adapters (RPC event decoding, transaction/event verification, network
-configuration) belong here, behind narrow interfaces. Adapters must not persist
-data or contain reconciliation policy. Protocol behavior must be verified against
-the official Stellar documentation MCP and official SDK releases, not assumed
-from tutorials.
-
-## `apps/web` — dashboard
-
-Next.js App Router using React Server Components by default.
-
-| Component                                                       | Status     | Responsibility                                                                                                                    |
-| --------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/layout.tsx`, `src/app/page.tsx`, `src/app/globals.css` | Foundation | Accessible foundation status shell showing product identity, foundation scope, and backend reachability. No product workflows.    |
-| `src/config/env.ts`                                             | Foundation | Server-side environment validation for `API_BASE_URL`; defaults to local development API. Never exposes secrets to the browser.   |
-| `src/lib/api-health.ts`                                         | Foundation | Fetches and validates the API `/health` response with a short timeout; returns a typed result rather than throwing into the page. |
-| `src/app/**` future routes                                      | Future     | Operator-facing workflows that consume the API. No direct database or chain access.                                               |
-
-Rules:
-
-- Server components/client components are separated deliberately; only
-  `NEXT_PUBLIC_*` values may reach browser bundles, and secrets never use that
-  prefix.
-- The dashboard never reads SQLite, signs transactions, or holds private keys.
-- UI code calls typed API clients rather than duplicating domain rules.
+| Component                                       | Status      | Responsibility                                                                                                                                                           |
+| ----------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/app/layout.tsx`, `page.tsx`, `globals.css` | Implemented | Accessible, responsive foundation-status page; dynamic server-rendered API reachability probe; displays placeholder scope accurately. No product workflows or token use. |
+| `src/config/env.ts`                             | Implemented | Server-side `API_BASE_URL` validation (HTTP/HTTPS), default local API; no secrets in client bundles.                                                                     |
+| `src/lib/api-health.ts`                         | Implemented | Validates `GET /health` response with no-store fetch + 1.5s timeout, maps failures to safe result values.                                                                |
+| Future                                          | Not built   | Authenticated product dashboard views for invoices/payments (requires deliberate server-side token handling and UI design).                                              |
 
 ## `contracts` — on-chain workspace
 
-An independent Rust Cargo workspace. It is not part of the pnpm workspace.
+| Component                      | Status      | Responsibility                                                                                                                                                                           |
+| ------------------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace/crate/rust-toolchain | Implemented | Rust 1.99.1, Soroban SDK 30.0.0, Stellar CLI 30.1.0, `wasm32v1-none`. Constructor-only `muxledger-contract` shell + registration test/snapshot; built only via `stellar contract build`. |
 
-| Component                      | Status     | Responsibility                                                                                                               |
-| ------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `Cargo.toml`                   | Foundation | Workspace definition, Soroban SDK workspace dependency, optimized release profiles.                                          |
-| `rust-toolchain.toml`          | Foundation | Pins Rust 1.99.1, `rustfmt`, `clippy`, and the `wasm32v1-none` target.                                                       |
-| `contracts/muxledger-contract` | Foundation | Minimal `#![no_std]` contract shell with a constructor and no product methods, verifying compilation, tests, and WASM build. |
-| Future contract crates         | Future     | Added only after on-chain responsibilities and authorization are designed and reviewed.                                      |
+No product contract methods, storage, events, auth, or funds logic exist. The
+initial off-chain slice integrates with existing SAC/pooled contract behavior.
+Adding contract logic requires new ADR + threat model + security review.
 
-The actual contract responsibilities are intentionally undecided. Many
-CAP-84 use cases interact directly with an existing SAC `transfer`; a custom
-contract is added only if MuxLedger needs on-chain logic that cannot be satisfied
-by the underlying pooled contract account. See [ADR 0005](../decisions/0005-soroban-contract-workspace.md).
+## Shared response conventions
 
-## Shared contracts across boundaries
-
-- HTTP errors use `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`.
-- Health responses use `{ "status": "ok", "service": "muxledger-api" }` and
-  readiness `{ "status": "ready", "checks": { "database": "ok" } }` (or HTTP 503
-  with `status: "not_ready"`).
-- Stellar addresses crossing any boundary are canonical SDK-validated strings.
-- 64-bit identifiers cross boundaries as canonical decimal strings, never
-  numbers.
+- Health: `{ "status": "ok", "service": "muxledger-api" }`
+- Ready: `{ "status": "ready", "checks": { "database": "ok" } }` or 503
+  `{ "status": "not_ready", "checks": { "database": "error" } }`
+- Errors: `{ "error": { "code", "message", "requestId" } }`
+- All IDs/amounts/addresses cross boundaries as canonical strings. Items and
+  fields use camelCase JSON; DB columns use snake_case.

@@ -1,27 +1,43 @@
 # Debugging
 
-Start with structured logs and the health endpoints. Do not paste secrets,
-`.env` contents, private keys, or sensitive customer data into issues, chat,
-logs, or test fixtures. If you must inspect untrusted input, do it locally and
-redact before sharing.
+Start with structured logs, health/readiness probes, and safe error codes. Never
+paste secrets, `.env` contents, tokens, private keys, raw RPC payloads, or
+sensitive customer data into issues, chat, logs, or test fixtures. Redact before
+sharing.
 
 ## API logs and request IDs
 
-- Logs are Pino JSON with `service`, `env`, `time`, `level`, and `msg`.
-- Every request gets a generated UUID `requestId`, returned in the
-  `x-request-id` response header and included in error envelopes. Use it to
-  correlate incoming/response logs and error events.
-- Raise verbosity with `LOG_LEVEL=debug pnpm dev:api` (or set it in
-  `apps/api/.env`). Use `LOG_LEVEL=silent` only in tests/quiet scripts.
-- `server.started`, `server.stopping`, `server.stopped`, `request.failed`,
-  `readiness.failed`, and `request.unhandled_error` are key lifecycle/error
-  events. Expected `AppError` failures log a warning with code/status; unknown
-  failures log server-side with the error object and return only a generic
-  `internal_error` envelope with the request ID.
-- Logger redacts common credential fields (`authorization`, `cookie`,
-  `password`, `token`, `secret`, `privateKey`, `seed`, `mnemonic`) at top
-  level, in headers, and nested. Do not rely on redaction for arbitrary keys;
-  never log raw payloads or signing material.
+- Pino JSON logs include `service`, `env`, `time`, `level`, `msg`.
+- Each request gets a generated UUID `requestId`, returned in `x-request-id` and
+  error envelopes. Use it to correlate request/error logs.
+- Increase verbosity with `LOG_LEVEL=debug` in `apps/api/.env` or environment.
+- Key events: `server.started`, `server.stopping`, `server.stopped`,
+  `request.failed`, `request.unhandled_error`, `readiness.failed`,
+  `unauthorized`.
+- Auth failures log only `{code:'unauthorized'}`/the normal request line; the
+  token and `Authorization` header are never logged. Logger redaction covers
+  common credential fields, but callers must not log raw untrusted payloads.
+- Expected `AppError` failures return safe status/code/message and request ID.
+  Unknown errors return generic 500 `internal_error`; details are server-side
+  only.
+
+## Product API error codes
+
+| Code                                     | HTTP      | Meaning / action                                                                                                                                                     |
+| ---------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unauthorized`                           | 401       | Missing/malformed/wrong bearer token; check `API_ACCESS_TOKEN` and restart.                                                                                          |
+| `validation_error`                       | 400       | Body/param failed Zod/YAML/domain validation; raw values are not echoed. Check field formats (`amountMinor` canonical positive i128 string, UUIDs, length bounds).   |
+| `customer_not_found` / `customer_exists` | 404 / 409 | Unknown customer UUID / duplicate `externalRef`.                                                                                                                     |
+| `invoice_not_found` / `invoice_exists`   | 404 / 409 | Unknown invoice UUID / duplicate invoice `reference`.                                                                                                                |
+| `destination_not_found`                  | 404       | Unknown destination UUID.                                                                                                                                            |
+| `customer_invoice_mismatch`              | 409       | Supplied customer differs from invoice owner.                                                                                                                        |
+| `destination_allocation_failed`          | 500       | Muxed ID generator collided 5 times (against destinations or already-ingested payments) or returned invalid ID; inspect RNG/injected generator and existing records. |
+| `not_found`                              | 404       | Unknown route/global not-found envelope.                                                                                                                             |
+| `internal_error`                         | 500       | Unexpected server-side failure; correlate request ID with logs.                                                                                                      |
+
+A 401 on any `/v1/*` endpoint (including unknown `/v1/...`? unknown routes
+return 404) usually means missing `Authorization: Bearer <token>`; confirm
+`apps/api/.env` is in the process cwd (`apps/api`) or exported in the shell.
 
 ## Health and readiness
 
@@ -30,115 +46,148 @@ curl -i http://127.0.0.1:3001/health
 curl -i http://127.0.0.1:3001/ready
 ```
 
-- `/health` → `200 {"status":"ok","service":"muxledger-api"}`. If this fails,
-  the process is not listening or a proxy/port is wrong.
-- `/ready` → `200 {"status":"ready","checks":{"database":"ok"}}` when SQLite
-  answers `SELECT 1`; `503 {"status":"not_ready","checks":{"database":"error"}}`
-  when it does not. The real error is logged as `readiness.failed` server-side.
-- A 503 often means `DATABASE_PATH` points to an unwritable location or the
-  database handle was closed. Check recent logs and file permissions. Run
-  `pnpm db:migrate` if schema objects are missing for product work; readiness
-  itself checks connectivity only.
+- `/health` → `200 {"status":"ok","service":"muxledger-api"}`; server process is
+  listening.
+- `/ready` → `200 {"status":"ready","checks":{"database":"ok"}}` after SQLite
+  `SELECT 1`; `503 {"status":"not_ready","checks":{"database":"error"}}` if the
+  DB check throws. Real error is logged as `readiness.failed` server-side.
+- Readiness checks connectivity only, not schema. Run `pnpm db:migrate` before
+  product operations on a fresh DB. Migrations never auto-run at boot.
 
-## Environment validation failures
+## Environment configuration failures
 
-`pnpm env:check` validates the API environment without starting a server.
-Errors list variable names, allowed values, and issue codes only—they never
-echo raw values.
+`pnpm env:check` validates the shared API/worker/CLI environment without opening
+resources. Errors list variable names, allowed enum values, and issue codes;
+raw values are never echoed.
 
-- `must be one of [...]` → enum variable (`NODE_ENV`, `LOG_LEVEL`).
-- `PORT: is invalid` / `below the minimum` / `exceeds the maximum` → use an
-  integer string 1–65535.
-- `HOST: is below the minimum` → empty/whitespace host.
-- `DATABASE_PATH` invalid → empty, over 1024 chars, or contains a NUL byte.
-- `.env` not being picked up: the API loads `apps/api/.env` relative to the
-  process working directory. Root scripts set that directory to `apps/api`.
-  Existing shell variables override `.env` values.
+- Missing required variables: `API_ACCESS_TOKEN`, `STELLAR_CONTRACT_ID`,
+  `STELLAR_ASSET_CONTRACT_ID`.
+- Production rejects the example token and example contracts from
+  `.env.example`; replace them with real non-placeholder values.
+- `STELLAR_RPC_URL`: only HTTPS or loopback HTTP; no embedded credentials.
+- Contract IDs must be SDK-valid `C...` addresses, not `G...`/`M...`/`W...`.
+- `INGESTION_ENABLED` is exact `true`/`false`; polling interval 1000–300000ms;
+  confirmation lag 0–100; start ledger 0–4294967295.
+- `.env` file not loaded: API/worker/migration CLI load `apps/api/.env` relative
+  to process cwd; root scripts set cwd to `apps/api`. Existing exported shell
+  variables override `.env`.
+
+## Worker and ingestion debugging
+
+Worker logs:
+
+- `worker.started`; then either `worker.ingestion_enabled` (with poll interval)
+  or `worker.ingestion_disabled`.
+- `worker.stopping` → `worker.stopped` on SIGINT/SIGTERM; stop is idempotent,
+  aborts between RPC requests, waits for in-flight poll, closes SQLite.
+- When enabled: `ingestion.poll_started`, `ingestion.poll_completed` (counts
+  inserted/duplicates/ignored/unmatched), `ingestion.event_ignored` (debug;
+  failed-transaction warning), `ingestion.event_ingested`,
+  `ingestion.event_duplicate` (debug), `ingestion.poll_failed`,
+  `ingestion.retention_gap`, `ingestion.cursor_initialized`.
+
+Common issues:
+
+| Symptom                                   | Diagnosis / action                                                                                                                                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker.ingestion_disabled`               | `INGESTION_ENABLED` is false/unset. Enable only with real contract/SAC/RPC config.                                                                                                                        |
+| Polls remain idle                         | Expected until `latestLedger - INGESTION_CONFIRMATION_LAG >= nextLedger`. New cursor initializes at current `latestLedger` (or explicit start).                                                           |
+| `INGESTION_START_LEDGER_OUT_OF_RETENTION` | Explicit start must lie within the RPC's current `[oldestLedger, latestLedger]`. Choose a retained ledger or omit to start at latest.                                                                     |
+| `INGESTION_RETENTION_GAP`                 | Stored cursor is older than RPC `oldestLedger`. Fail-closed by design; do not delete/advance cursor blindly. Use an RPC/archive that still serves the range and a planned backfill (not yet implemented). |
+| `INGESTION_TRANSACTION_UNVERIFIED`        | `getTransaction` returned `NOT_FOUND` or RPC failed. Cursor did not advance; retry. If persistent, verify RPC network/URL and retention.                                                                  |
+| `INGESTION_TRANSACTION_MISMATCH`          | Transaction hash/ledger did not match event; treated as untrusted/inconsistent. Cursor did not advance; investigate RPC/provider.                                                                         |
+| `INVALID_SAC_EVENT` (`SacEventError`)     | Matching event had malformed topics/data. Fail-closed; inspect event details server-side (do not paste raw payloads publicly) and fix provider/protocol issue.                                            |
+| `FAILED` transaction event                | Ignored and counted; cursor advances; nothing stored.                                                                                                                                                     |
+| Cursor not advancing after failure        | Correct for any verification/RPC/malformed error. Once fixed, retry replays range; already-inserted event IDs are no-ops.                                                                                 |
+| `ingestion.poll_failed` every interval    | Check `err.code`/operation in log; RPC URL/auth, retention, transaction verification, or malformed event.                                                                                                 |
+| Unexpected restart duplicates             | Event IDs are unique in DB; replay is safe. Verify `chain_payments` rows and `ingestion_cursors`; never manually clear records.                                                                           |
+
+SQLite checks (use a disposable/debug copy when possible; avoid writes against
+production while running):
+
+```bash
+sqlite3 apps/api/data/muxledger.db \
+  "select stream_key, next_ledger, updated_at from ingestion_cursors;
+   select count(*), min(ledger), max(ledger) from chain_payments;
+   select event_id, ledger, tx_hash from chain_payments order by ledger desc limit 5;"
+```
+
+RPC boundaries: `getEvents` uses an asset-contract filter and limit 100; range
+mode first (`startLedger`, `endLedger=toLedger+1`), then opaque cursor pages
+until events exceed the safe upper bound or a page is short. Repeated/missing
+cursors or exceeding the page guard fail closed. Event id is the official RPC
+unique ID and DB primary key.
+
+## Reconciliation queries
+
+- `GET /v1/invoices/:id` / `/v1/invoices`: if paid total is wrong, inspect
+  `chain_payments` joined through `destinations.invoice_id`. Only payments with
+  a destination linked to that invoice count. Customer-only destinations and
+  unmatched payments are listed by `GET /v1/payments` but excluded.
+- Status thresholds: paid `0` → `unpaid`; `0 < paid < expected` → `partial`;
+  equal → `paid`; greater → `overpaid`; outstanding is clamped at `0`.
+- Amounts are exact canonical decimal strings; sums use `bigint`. Never patch
+  totals with floating point or JS `number`.
+
+## Destination issuance debugging
+
+- Missing both `customerId` and `invoiceId` → 400. Invoice-only request derives
+  customer from invoice; supplying a different customer → 409
+  `customer_invoice_mismatch`.
+- Collisions retry 5 times across destinations and already-ingested payments.
+  `destination_allocation_failed` means retries exhausted; check injected
+  generator in tests or CSPRNG behavior.
+- Address is formatted by SDK `encodeMuxedContractAddress`; never hand-parse or
+  mutate a destination row. Destinations are immutable and no delete/update API
+  exists.
 
 ## Dashboard shows Unavailable
 
-The Next.js page is dynamically rendered and probes
-`{API_BASE_URL}/health` with a 1.5-second timeout and `no-store`. It never
-exposes raw errors or response bodies.
+The Next.js page dynamically probes `{API_BASE_URL}/health` with 1.5s timeout
+and `no-store`; it never exposes raw errors/bodies and uses no token.
 
-1. Confirm the API is running and `curl http://127.0.0.1:3001/health` works.
-2. Check the web server's `API_BASE_URL` (default
-   `http://127.0.0.1:3001`). If running the web app in a container, `localhost`
-   points at the web container, not the API container—use a service hostname.
-3. A valid but wrong URL returns "invalid response" copy; connection failures
-   show "could not be reached"; slow responses show timeout copy.
-4. `pnpm --filter @muxledger/web build` does not require a running API. If the
-   page shows a configuration message, `API_BASE_URL` failed URL validation on
-   the web server.
+1. Confirm API is running: `curl http://127.0.0.1:3001/health`.
+2. Check `API_BASE_URL` in the web server environment; default
+   `http://127.0.0.1:3001`. In containers `localhost` is the web container, not
+   the API container.
+3. Network failure shows "could not be reached"; timeout shows timeout copy;
+   non-expected response shows invalid-response copy.
+4. `pnpm --filter @muxledger/web build` does not require a running API.
 
 ## Database and migrations
 
-- Local database default: `apps/api/data/muxledger.db` (gitignored). Use
-  `DATABASE_PATH=/tmp/...` for disposable debugging databases.
-- Apply migrations explicitly: `pnpm db:migrate`. The server/worker never do.
-- `database.migrations_started` and `database.migrations_applied` log the
-  migrations folder. Re-running migrations is safe; Drizzle records applied
-  migrations in `__drizzle_migrations`.
-- Generated migration SQL lives in `apps/api/drizzle/` with journal/snapshot
-  metadata. Follow `.claude/skills/database-migration/SKILL.md`; never edit an
-  applied migration. `pnpm --filter @muxledger/api exec drizzle-kit check`
-  verifies migration consistency.
-- Be careful with SQLite sidecar files (`-wal`, `-shm`); ensure no server/worker
-  holds a file open before deleting a disposable database. The database client
-  enables WAL for files, `foreign_keys = ON`, and a 5000 ms busy timeout.
-
-## Worker and shutdown behavior
-
-- `pnpm dev:worker` / `pnpm start:worker` must stay alive after logging
-  `worker.started`. The entry point holds an idle keepalive interval so the
-  Node event loop stays alive; signals clear it, call the runtime's idempotent
-  `stop()`, close the database, log `worker.stopped`, and exit cleanly.
-- `SIGINT`/`SIGTERM` should produce `worker.stopping`/`worker.stopped` (and
-  `server.stopping`/`server.stopped` for the API). Duplicate signals are
-  ignored once shutdown starts.
-- If the worker exits immediately or lacks final log lines, verify the
-  process-entry test (`pnpm --filter @muxledger/api test -- test/worker-main.test.ts`).
-  Logging defaults to synchronous stdout writes so final shutdown lines are not
-  lost on exit.
-- The worker intentionally runs no polling, ingestion, or background jobs in
-  the foundation; seeing only start/stop logs is expected.
+- Default DB `apps/api/data/muxledger.db`; use `DATABASE_PATH=/tmp/...` for
+  disposable debugging. Never point tests at developer data.
+- Apply explicitly: `pnpm db:migrate`. Check consistency:
+  `pnpm --filter @muxledger/api exec drizzle-kit check`.
+- Generated SQL/metadata live under `apps/api/drizzle/`; never edit applied
+  migrations or delete `__drizzle_migrations`. Follow
+  `.claude/skills/database-migration/SKILL.md`.
+- SQLite uses WAL for files (`-wal`/`-shm` sidecars), foreign keys, 5000ms busy
+  timeout. Ensure no process holds a file before removing a disposable DB.
 
 ## Contracts and toolchain
 
-- Run commands from `contracts/` or via root scripts (`pnpm contracts:*`); this
-  ensures `rust-toolchain.toml` selects Rust 1.99.1 and its `wasm32v1-none`
-  target.
-- `can't find crate for core`: run `cd contracts && rustup target add
-wasm32v1-none` (or let `rustup show` install the pinned toolchain targets).
-- Build the deployable artifact only with `stellar contract build`. With
-  `soroban-sdk` 30, direct `cargo build --target wasm32v1-none` is unsupported
-  and `stellar-cli` must be 30.x. Output:
+- Use root `pnpm contracts:*` or run inside `contracts/` so
+  `rust-toolchain.toml` selects Rust 1.99.1 + `wasm32v1-none`.
+- `can't find crate for core`: `cd contracts && rustup target add wasm32v1-none`.
+- Build deployable Wasm only with `stellar contract build` (CLI 30.x required
+  by soroban-sdk 30). Output under
   `contracts/target/wasm32v1-none/release/muxledger_contract.wasm`.
-- `stellar` warnings about `.env` parent resolution are CLI configuration
-  noise and do not affect the build.
-- `cargo test` regenerates deterministic `test_snapshots/` files for the SDK
-  test environment; they are committed and excluded from Prettier. Review
-  unexpected snapshot changes.
+- CLI `.env` parent-resolution warning is benign tool configuration noise.
+- `cargo test` regenerates deterministic `test_snapshots/`; review changes.
 
-## JavaScript tooling issues
+## JavaScript tooling / AI context
 
-- **Frozen lockfile install fails:** use pnpm 12.18.0 (from
-  `packageManager`), update manifests deliberately with `pnpm install`, and
-  commit the resulting `pnpm-lock.yaml`. Do not bypass frozen installs in CI.
-- **pnpm ignores a build script:** only `esbuild` and `better-sqlite3` are
-  allowlisted in `pnpm-workspace.yaml`; review and add any new native/tooling
-  dependency explicitly.
-- **Next.js build/typecheck:** `next-env.d.ts` and `.next/` are generated and
-  gitignored. `pnpm typecheck` works on a clean clone before any build; if the
-  Next build acts oddly, remove apps/web/.next and rebuild.
-- **Formatting:** `pnpm format` rewrites files with Prettier; generated outputs
-  (`.next`, `dist`, `target`, test snapshots, lockfiles) are ignored.
-- **Secret scan locally:** install gitleaks 8.30.1 and run
-  `gitleaks dir . --config .gitleaks.toml --redact --verbose`. Generated build
-  output and lockfiles are allowlisted because they contain framework caches
-  and integrity hashes, not application credentials. CI also scans full Git
-  history.
-- **AI context validator:** `pnpm check:context` reports missing files, broken
-  local Markdown links, malformed rule/agent/skill frontmatter, non-read-only
-  agent tools, oversized `CLAUDE.md`, and invalid plugin/MCP settings. Fix
-  errors before committing.
+- Frozen lockfile failures: use pnpm 12.18.0 from `packageManager`; update
+  dependencies deliberately and commit lockfile. Only `esbuild` and
+  `better-sqlite3` install scripts are allowlisted.
+- `next-env.d.ts`/`.next` are generated/gitignored; `pnpm typecheck` works on a
+  clean clone before next build. Remove `.next` to reset.
+- Formatting: `pnpm format`; build outputs/snapshots/lockfiles ignored.
+- Secret scan locally: gitleaks 8.30.1
+  `gitleaks dir . --config .gitleaks.toml --redact --verbose`; generated build
+  outputs/lockfiles allowlisted; CI scans full history.
+- `pnpm check:context` catches missing context files, broken local Markdown
+  links, malformed rule/agent/skill frontmatter, non-read-only agents, oversized
+  CLAUDE.md, invalid plugin/MCP settings.

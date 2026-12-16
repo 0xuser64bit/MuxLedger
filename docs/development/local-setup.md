@@ -1,25 +1,26 @@
 # Local Setup
 
-This guide takes a clean clone to a verified local environment. Commands run
-from the repository root unless noted.
+This guide takes a clean clone to a verified local environment, including the
+implemented initial product slice. Commands run from the repository root unless
+noted.
 
 ## 1. Install toolchains
 
-| Tool        | Required version                                 | Source of truth                                     |
-| ----------- | ------------------------------------------------ | --------------------------------------------------- |
-| Node.js     | 26 LTS (`>=26.0.0 <27`; CI pins 26.15.0)         | `.nvmrc`, `package.json`                            |
-| pnpm        | 12.18.0                                          | `package.json#packageManager`                       |
-| Rust        | 1.99.1 with `rustfmt`, `clippy`, `wasm32v1-none` | `contracts/rust-toolchain.toml`                     |
-| Stellar CLI | 30.1.0 (required for contract WASM builds)       | `docs/decisions/0005-soroban-contract-workspace.md` |
+| Tool        | Required version                                 | Source of truth                                             |
+| ----------- | ------------------------------------------------ | ----------------------------------------------------------- |
+| Node.js     | 26 LTS (`>=26.0.0 <27`; CI pins 26.15.0)         | `.nvmrc`, `package.json`                                    |
+| pnpm        | 12.18.0                                          | `package.json#packageManager`                               |
+| Rust        | 1.99.1 with `rustfmt`, `clippy`, `wasm32v1-none` | `contracts/rust-toolchain.toml`                             |
+| Stellar CLI | 30.1.0 (required for contract WASM builds)       | [ADR 0005](../decisions/0005-soroban-contract-workspace.md) |
 
-- Install Node 26.15.0 with your version manager (for example
-  `fnm use`/`nvm install` reading `.nvmrc`). Any 26.x release satisfies the
-  engine range; 26.15.0 is the CI-verified patch.
-- Install pnpm 12.18.0 (through Corepack if available, or the official pnpm
-  installer). `packageManager` in `package.json` keeps the version pinned.
-- Install Rust with `rustup`. Entering `contracts/` automatically selects Rust
-  1.99.1 from `rust-toolchain.toml` and installs `rustfmt`, `clippy`, and
-  `wasm32v1-none`. Confirm with:
+- Install Node 26.15.0 with your version manager (for example `fnm use` /
+  `nvm install` reading `.nvmrc`). Any 26.x satisfies the engine range; 26.15.0
+  is the CI-verified patch.
+- Install pnpm 12.18.0 (Corepack if available, or the official pnpm installer).
+  `packageManager` keeps it pinned.
+- Entering `contracts/` makes rustup select Rust 1.99.1 from
+  `rust-toolchain.toml`, install `rustfmt`/`clippy`, and add `wasm32v1-none`.
+  Confirm:
 
 ```bash
 cd contracts
@@ -30,8 +31,8 @@ cd ..
 ```
 
 - Install Stellar CLI 30.1.0 from the official
-  [stellar-cli release](https://github.com/stellar/stellar-cli/releases/tag/v30.1.0).
-  For example, on macOS Apple Silicon:
+  [release](https://github.com/stellar/stellar-cli/releases/tag/v30.1.0). On
+  macOS Apple Silicon:
 
 ```bash
 curl -fsSL \
@@ -41,10 +42,8 @@ tar -xzf /tmp/stellar-cli.tar.gz -C "$HOME/.local/bin" stellar
 stellar version
 ```
 
-On Linux x86_64 CI, substitute
-`stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz` and extract to a PATH
-directory such as `/usr/local/bin`. Stellar CLI 30.x is required by
-`soroban-sdk` 30; the major versions must stay aligned.
+On Linux x86_64 CI, use `stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz` and
+extract to a PATH directory. Stellar CLI 30.x is required by `soroban-sdk` 30.
 
 ## 2. Install JavaScript dependencies
 
@@ -52,9 +51,9 @@ directory such as `/usr/local/bin`. Stellar CLI 30.x is required by
 pnpm install --frozen-lockfile
 ```
 
-The lockfile and exact manifest versions are authoritative. pnpm 12 enforces
-supply-chain policy and only runs install scripts for explicitly allowed
-packages (`esbuild`, `better-sqlite3`).
+Lockfile/exact versions are authoritative. pnpm 12 enforces supply-chain policy
+and only runs install scripts for explicitly allowed packages (`esbuild`,
+`better-sqlite3`).
 
 ## 3. Configure local environment
 
@@ -64,16 +63,21 @@ cp .env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-The API loads `apps/api/.env` when present; existing shell/CI variables take
-precedence. The web app reads `API_BASE_URL` server-side and defaults to
-`http://127.0.0.1:3001`. Validate the API environment before starting:
+`.env.example` supplies a valid development placeholder token and valid
+synthetic contract addresses so the app boots; production rejects those
+placeholders. Replace `API_ACCESS_TOKEN`, `STELLAR_CONTRACT_ID`, and
+`STELLAR_ASSET_CONTRACT_ID` with your real testnet values when operating the
+product slice. Keep `INGESTION_ENABLED=false` until those values are real and
+you are ready to call RPC.
+
+Validate configuration:
 
 ```bash
 pnpm env:check
 ```
 
-See [Environment Variables](environment.md) for every variable and security
-rules.
+See [Environment Variables](environment.md) for every variable, precedence, and
+secret rules.
 
 ## 4. Prepare the local database
 
@@ -81,32 +85,81 @@ rules.
 pnpm db:migrate
 ```
 
-This creates `apps/api/data/muxledger.db` (ignored by Git) and applies the
-committed baseline migration. The server and worker never auto-migrate. The
-baseline intentionally creates no product tables.
+This creates `apps/api/data/muxledger.db` (ignored) and applies committed
+migrations: baseline, customers/invoices/destinations, and
+chain_payments/ingestion_cursors. Server and worker never auto-migrate. Schema
+changes use `.claude/skills/database-migration/SKILL.md`.
 
 ## 5. Run locally
 
-Use separate terminals from the repository root:
-
 ```bash
-pnpm dev:api      # Fastify API at http://127.0.0.1:3001
-pnpm dev:web      # Next.js dashboard shell at http://127.0.0.1:3000
-pnpm dev:worker   # Worker process; logs worker.started/worker.stopped only
+pnpm dev:api      # Fastify API on http://127.0.0.1:3001
+pnpm dev:web      # Next.js status shell on http://localhost:3000
+pnpm dev:worker   # Lifecycle/ingestion worker (no RPC polling while INGESTION_ENABLED=false)
 ```
 
-Check the API directly:
+Probes:
 
 ```bash
 curl http://127.0.0.1:3001/health
 curl http://127.0.0.1:3001/ready
 ```
 
-`/health` is liveness (`{"status":"ok","service":"muxledger-api"}`); `/ready`
-runs `SELECT 1` against SQLite. The dashboard shows Reachable/Unavailable based
-on `/health`.
+### Product API smoke flow
 
-To exercise production-like builds:
+Load the token from your env file (or export `API_ACCESS_TOKEN` manually), then
+use authenticated `/v1` endpoints. Never commit the token or paste a real token
+into shared logs.
+
+```bash
+set -a
+source apps/api/.env
+set +a
+BASE=http://127.0.0.1:3001
+
+# Unauthenticated calls return 401 unauthorized
+curl -i -X POST "$BASE/v1/customers" \
+  -H 'content-type: application/json' -d '{"name":"Acme"}'
+
+CUSTOMER_ID=$(curl -fsS -X POST "$BASE/v1/customers" \
+  -H "authorization: Bearer $API_ACCESS_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"name":"Acme","externalRef":"crm-001"}' | jq -r .id)
+
+INVOICE_ID=$(curl -fsS -X POST "$BASE/v1/invoices" \
+  -H "authorization: Bearer $API_ACCESS_TOKEN" \
+  -H 'content-type: application/json' \
+  -d "{\"customerId\":\"$CUSTOMER_ID\",\"reference\":\"INV-001\",\"amountMinor\":\"10000000\"}" \
+  | jq -r .id)
+
+DESTINATION_ID=$(curl -fsS -X POST "$BASE/v1/destinations" \
+  -H "authorization: Bearer $API_ACCESS_TOKEN" \
+  -H 'content-type: application/json' \
+  -d "{\"invoiceId\":\"$INVOICE_ID\"}" | jq -r .id)
+
+curl -fsS "$BASE/v1/invoices/$INVOICE_ID" \
+  -H "authorization: Bearer $API_ACCESS_TOKEN" | jq
+curl -fsS "$BASE/v1/payments" \
+  -H "authorization: Bearer $API_ACCESS_TOKEN" | jq
+```
+
+Creation returns a `W...` address whose `to_muxed_id` is stored as a canonical
+decimal string. Issuing it performs no on-chain action; payers send the
+configured testnet asset to that destination with their own wallet/tools.
+
+### Enabling verified RPC ingestion
+
+1. Set real `STELLAR_CONTRACT_ID` (pooled `C...`) and
+   `STELLAR_ASSET_CONTRACT_ID` (SAC `C...`) and optionally `STELLAR_RPC_URL`.
+2. Run `pnpm db:migrate` and start `pnpm dev:worker` once to inspect logs with
+   ingestion disabled if desired.
+3. Set `INGESTION_ENABLED=true` (and optionally `INGESTION_START_LEDGER` within
+   the RPC retained window; unset starts at current `latestLedger`).
+4. Start/restart the worker. Look for `ingestion.poll_started` and
+   `ingestion.poll_completed`, or `ingestion.poll_failed` with fail-closed
+   behavior. See [Debugging](debugging.md).
+
+Production-like builds:
 
 ```bash
 pnpm build
@@ -115,17 +168,15 @@ pnpm start:web
 pnpm start:worker
 ```
 
-`pnpm build` emits API entry points in `apps/api/dist` and the Next.js build in
-`apps/web/.next`.
+`pnpm build` emits bundled API entry points (including workspace packages/SDK)
+under `apps/api/dist` and the Next.js build under `apps/web/.next`.
 
 ## 6. Set up Claude Code (AI-native environment)
 
-Claude Code is the primary engineering agent, but it is not required to build
-or test the repository. Open the repository in Claude Code, accept the
-workspace trust dialog (required for project settings and marketplaces), and
-approve the official `stellar-docs` MCP server when prompted. The project
-`.claude/settings.json` enables the following plugins and registers the
-`stellar-dev` marketplace; install each plugin once per clone/user:
+Claude Code is the primary engineering agent; it is not required to build/test.
+Open the repository, accept workspace trust (needed for project settings and
+marketplaces), approve the official `stellar-docs` MCP when prompted, and
+install the project-enabled plugins once:
 
 ```bash
 claude plugin install superpowers@claude-plugins-official --scope project
@@ -136,13 +187,10 @@ claude plugin install rust-analyzer-lsp@claude-plugins-official --scope project
 claude plugin install stellar-dev@stellar-dev --scope project
 ```
 
-Start a fresh session (or `/reload-plugins`) after installing. Verify the
-project instructions and MCP with `pnpm check:context` and `/mcp` in Claude
-Code. `.mcp.json` contains only the read-only, keyless Stellar Developer Docs
-server (`https://developers.stellar.org/mcp`). Never add credentials to
-committed MCP/plugin configuration. See
-[ADR 0006](../decisions/0006-ai-native-context-architecture.md) for the context
-architecture and plugin rationale.
+Restart or `/reload-plugins`; verify with `pnpm check:context` and `/mcp`.
+`.mcp.json` contains only the read-only, keyless official Stellar Docs MCP
+(`https://developers.stellar.org/mcp`). Never add credentials to committed
+MCP/plugin config. See [ADR 0006](../decisions/0006-ai-native-context-architecture.md).
 
 Optional local secret scan (gitleaks 8.30.1):
 
@@ -152,34 +200,28 @@ gitleaks dir . --config .gitleaks.toml --redact --verbose
 
 ## 7. Verify the workspace
 
-JavaScript workspace (formatting, lint, typecheck, 121 tests, builds, AI context):
-
 ```bash
-pnpm verify
+pnpm verify           # format, lint, typecheck, 265 tests, builds, AI context
+pnpm contracts:check  # Rust fmt/clippy/test + Stellar CLI WASM build
+pnpm verify:all       # both (requires Stellar CLI on PATH)
 ```
 
-Contract workspace (requires Stellar CLI on PATH for the WASM build):
+Tests are hermetic: fake RPC clients and local SQLite, no live testnet calls in
+CI. A manual read-only testnet RPC health probe can be run with the pinned SDK
+client if desired; do not add network-dependent tests.
 
-```bash
-pnpm contracts:check
-```
+## Troubleshooting
 
-Or run both when Stellar CLI is installed:
-
-```bash
-pnpm verify:all
-```
-
-## Quick troubleshooting
-
-| Symptom                                       | Likely fix                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| `ERR_PNPM_OUTDATED_LOCKFILE`                  | Run `pnpm install` with the pinned pnpm version, or reset local lockfile edits   |
-| `Environment configuration is invalid`        | Check `apps/api/.env` against `.env.example`; errors never echo raw values       |
-| `/ready` returns 503                          | Run `pnpm db:migrate`; inspect API logs for the server-side error                |
-| Dashboard says Unavailable                    | Start the API, confirm `curl http://127.0.0.1:3001/health`, check `API_BASE_URL` |
-| `stellar: command not found`                  | Install Stellar CLI 30.1.0 and ensure it is on PATH                              |
-| `can't find crate for core` on contract build | Run `cd contracts && rustup target add wasm32v1-none`                            |
+| Symptom                                 | Likely fix                                                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `Environment configuration is invalid`  | Check `apps/api/.env` against [Environment Variables](environment.md); raw values are never printed.            |
+| `/v1/*` returns 401                     | Send `Authorization: Bearer <API_ACCESS_TOKEN>`; restart after changing env.                                    |
+| `/ready` returns 503                    | Check DB path/permissions and close local locks; run `pnpm db:migrate`.                                         |
+| `destination_allocation_failed`         | Injected/generated muxed ID collided 5 times; check RNG or existing records.                                    |
+| Worker logs `worker.ingestion_disabled` | Expected when `INGESTION_ENABLED=false`; set true only with real contract/SAC config.                           |
+| `ingestion.retention_gap` / poll failed | Cursor older than RPC retained history or RPC/verification failure. Do not skip; see [Debugging](debugging.md). |
+| `stellar: command not found`            | Install Stellar CLI 30.1.0 on PATH.                                                                             |
+| `can't find crate for core`             | `cd contracts && rustup target add wasm32v1-none`.                                                              |
 
 More detail: [Testing](testing.md), [Debugging](debugging.md),
 [Security policy](../../SECURITY.md).

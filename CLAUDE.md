@@ -5,11 +5,11 @@ business will issue virtual payment destinations using Stellar CAP-84 muxed
 contract addresses (`W...`), associate them with customers/invoices, and
 reconcile incoming payments from verified Soroban RPC events.
 
-**Current phase: initial product slice in progress.** The engineering foundation
-is complete. ADRs 0007–0009 define the accepted slice: single-tenant bearer
-auth, testnet-only one-contract/one-SAC scope, immutable CAP-84 destination
-issuance with customer/invoice attribution, exact `i128` amounts, verified
-idempotent RPC ingestion, and derived invoice reconciliation. Multi-tenant auth,
+**Current phase: initial product slice implemented and verified.** ADRs 0007–0009
+define the accepted slice: single-tenant bearer auth, testnet-only
+one-contract/one-SAC scope, immutable CAP-84 destination issuance with
+customer/invoice attribution, exact `i128` amounts, verified idempotent worker
+RPC ingestion, and derived invoice reconciliation queries. Multi-tenant auth,
 mainnet, custody/signing, webhooks, dashboard product workflows, and custom
 contract logic remain out of scope unless explicitly requested with an ADR.
 
@@ -33,23 +33,29 @@ contract logic remain out of scope unless explicitly requested with an ADR.
    identifier used as a destination (e.g. SAC `transfer` `to`). The SAC emits
    the base `C...` as `to` and the ID as `to_muxed_id`. Muxed addresses are not
    valid contract storage keys.
+8. **Single-tenant token boundary.** `API_ACCESS_TOKEN` protects all `/v1`
+   routes in constant time; health probes stay public. It authorizes only the
+   off-chain API, never on-chain actions. No custody, signing, or transaction
+   submission exists.
 
 ## Architecture map
 
 ```text
-apps/api        Fastify HTTP + separate worker + SQLite/Drizzle + migrations
-apps/web        Next.js App Router dashboard shell (no DB/chain direct access)
-packages/domain Pure TypeScript primitives, zero runtime dependencies
-packages/stellar/ Only backend home for @stellar/stellar-sdk; CAP-84 adapter
-contracts/      Standalone Rust/Soroban workspace (minimal toolchain shell)
+apps/api        Fastify /v1 (bearer auth, customers/invoices/destinations,
+                reconciliation reads) + worker ingestion + SQLite/Drizzle
+apps/web        Next.js App Router status shell (no token/DB/chain access yet)
+packages/domain Exact uint64/i128 + invoice-balance primitives, zero runtime deps
+packages/stellar/ Only backend home for @stellar/stellar-sdk: addresses,
+                CAP-84 SAC event decoder, RPC client, test-only /testing subpath
+contracts/      Standalone Rust/Soroban workspace (constructor-only shell)
 docs/           Product, architecture, ADRs, development, plans
 .claude/        Path rules, read-only reviewers, project skill, settings
 ```
 
 Dependency direction: `apps/api → packages/stellar → packages/domain` and
 `apps/api → packages/domain`. `packages/domain` imports no frameworks, SDKs, or
-I/O. The worker never imports Fastify routes. `apps/web` calls the API, never
-SQLite or Stellar adapters.
+I/O. The worker never imports Fastify routes. `apps/web` calls only public API
+health, never SQLite, tokens, or Stellar adapters.
 
 ## Read only what the task needs
 

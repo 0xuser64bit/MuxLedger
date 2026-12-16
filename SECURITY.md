@@ -42,13 +42,36 @@ Detailed rationale lives in [Architecture Decision Records](docs/decisions/READM
 the [product non-goals](docs/product/non-goals.md), and the path-scoped rules
 under `.claude/rules/`.
 
-## Current foundation scope
+## Current scope and implemented controls
 
-The foundation intentionally contains **no** payment initiation, signing,
-virtual-account issuance, reconciliation, authentication, authorization,
-custody, live RPC polling, event ingestion, or webhook delivery. It handles no
-real funds or production secrets. Any change that introduces those capabilities
-needs explicit product scope, threat modeling, tests, and security review.
+The engineering foundation and initial product slice are implemented. The
+product slice includes:
+
+- **Single-tenant bearer auth** for `/v1/*`: required `API_ACCESS_TOKEN`
+  (32–512 non-whitespace chars), SHA-256 + `timingSafeEqual` comparison,
+  case-insensitive `Bearer` scheme, safe 401 envelope + `WWW-Authenticate`,
+  no token/header logging, no CORS. Production rejects the example token and
+  example contract addresses. One token grants full access to this single
+  tenant; there are no user accounts, roles, or tenant isolation.
+- **Testnet-only, one-contract/one-SAC scope** validated through the official
+  SDK; RPC URLs must be HTTPS or loopback HTTP and cannot embed credentials.
+- **Immutable CAP-84 destination issuance** with CSPRNG `uint64` decimal IDs,
+  retry against destination and ingested-payment collisions, unique DB
+  constraints, no update/delete API, no on-chain deployment or balances.
+- **Verified ingestion** from official Stellar RPC `getEvents`/`getTransaction`:
+  asset-contract filter, strict CAP-84 SAC transfer decoding, confirmation lag,
+  explicit cursor, retention-gap fail-closed policy, successful transaction and
+  ledger/hash consistency checks, DB-enforced event-ID idempotency, atomic
+  payment insert, cursor advance only after complete successful scans.
+- **Exact reconciliation** using positive `i128` canonical strings per row and
+  `bigint` aggregates; invoice status is derived, never stored; unmatched and
+  customer-only payments are visible but excluded from invoice totals.
+
+The slice intentionally contains **no** custody, private keys, signing,
+transaction submission, fee sponsorship, multi-tenant auth, webhook delivery,
+mainnet support, custom contract methods, or product dashboard workflows.
+Anything that adds these needs explicit scope, an ADR, threat modeling, tests,
+and security review.
 
 ## Secrets and safe Git practices
 

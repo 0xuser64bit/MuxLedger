@@ -1,178 +1,176 @@
 # Data Flows
 
-This document separates flows implemented by the foundation from planned flows
-that are **not implemented** and must be designed, threat-modeled, and tested
-before any code is written for them.
+The flows below describe the implemented initial product slice. Deferred flows
+are clearly labeled and are not implemented.
 
-## Foundation flows (implemented)
-
-### 1. API process startup and shutdown
+## 1. API startup, authentication, and shutdown
 
 ```text
-server.ts
-  ├─ loadEnv(process.env) ── invalid? exit non-zero with sanitized message
-  ├─ createLogger(config) ── structured JSON, secret redaction
-  ├─ createDatabase(config.databasePath) ── opens SQLite, sets pragmas
-  ├─ buildApp({ config, logger, database })
-  │    ├─ registers request ID + logging + error/not-found handlers
-  │    ├─ registers GET /health and GET /ready
-  │    └─ onClose closes database
-  ├─ app.listen({ host, port })
-  └─ SIGINT/SIGTERM → app.close() → flush logs → exit
+server.ts → load apps/api/.env if present
+  → loadEnv(process.env) (Zod; sanitized failure exits before resources open)
+  → createLogger; createDatabase (pragmas)
+  → buildApp:
+      global hooks: x-request-id, close DB on Close, error/not-found envelopes
+      public routes: /health, /ready
+      plugin /v1:
+        bearer hook → 401 envelope + WWW-Authenticate on missing/invalid token
+        product routes: customers, invoices/destinations, reconciliation reads
+  → app.listen(HOST, PORT)
+  → SIGINT/SIGTERM → app.close() → closes DB → server.stopped
 ```
 
-The server does **not** apply migrations automatically. Migrations are run as an
-explicit operator/developer step before starting a new version.
+- `Authorization: Bearer <API_ACCESS_TOKEN>` is compared in constant time;
+  scheme is case-insensitive, whitespace in the token/header is rejected.
+- Auth applies only to matched `/v1` routes in the scoped plugin; health/probes
+  stay public. Unknown `/v1` paths return the global 404 envelope without
+  product data. No CORS headers are enabled.
+- Global error handling: `AppError` → its safe status/code/message; Fastify
+  4xx errors → mapped generic client envelope; unknown errors → server-side
+  error log plus 500 `internal_error` with request ID only.
 
-### 2. Health and readiness probes
-
-- `GET /health` is a pure liveness check. It does not touch the database and
-  returns HTTP 200 with `{ status: "ok", service: "muxledger-api" }`.
-- `GET /ready` runs `SELECT 1` against SQLite through the database client. On
-  success it returns HTTP 200 with
-  `{ status: "ready", checks: { database: "ok" } }`. On failure it logs the
-  underlying error server-side and returns HTTP 503 with
-  `{ status: "not_ready", checks: { database: "error" } }`, without exposing
-  driver details.
-
-### 3. Request error handling
+## 2. Customer, invoice, and destination issuance
 
 ```text
-route/service throws
-  ├─ AppError → HTTP status + { error: { code, message, requestId } }
-  └─ unknown  → 500 + { error: { code: "internal_error", message:
-                 "An unexpected error occurred", requestId } }
-                 + server-side error log with cause
+Operator/API client → POST /v1/customers (auth)
+  → parseInput(Zod) → insert customers (unique external_ref)
+  → 201 or 409 customer_exists
+
+POST /v1/invoices (auth)
+  → validate UUID/reference; parsePositiveI128(amountMinor) [exact string]
+  → verify customer exists
+  → insert invoices (asset_contract_id from config, unique reference, FK restrict)
+  → 201 or 4xx
+
+POST /v1/destinations (auth)
+  → validate at least customerId or invoiceId
+  → if invoice: load invoice → derive customer; reject mismatched supplied customer
+    else: verify customer exists
+  → for up to 5 attempts:
+      generate CSPRNG uint64 decimal muxed_id (never JS number)
+      check destinations(contract_id, muxed_id)
+      check chain_payments(contract_id, muxed_id) (already-ingested ID guard)
+      format canonical W... via SDK adapter
+      insert destination (unique address / unique contract+muxed_id / FK restrict)
+      on unique constraint collision → retry
+  → exhausted attempts → safe 500 destination_allocation_failed
+  → 201 immutable destination record
 ```
 
-Not-found routes return HTTP 404 with code `not_found` in the same envelope.
+Destination issuance is **off-chain only**: it creates no Stellar account,
+contract storage, trustline, or on-chain balance. All route errors use the
+standard envelope; validation messages never echo untrusted input.
 
-### 4. Database migration
+## 3. Worker RPC ingestion (verified, idempotent)
 
 ```text
-edit src/db/schema.ts
-  └─ pnpm db:generate (drizzle-kit generate)
-       └─ SQL + meta journal written under apps/api/drizzle/
-            └─ review SQL, commit
-                 └─ pnpm db:migrate
-                      └─ drizzle migrator applies pending migrations
-                         in order and records them in SQLite
+worker/main.ts → config; if INGESTION_ENABLED=false:
+  → startWorker without ingestion → worker.started + worker.ingestion_disabled
+  → interval keepalive until SIGINT/SIGTERM → worker.stopped
+if INGESTION_ENABLED=true:
+  → createSorobanRpcClient(STELLAR_RPC_URL, timeout 10s)
+  → startWorker with IngestionService, poll interval
+  → immediate poll + sequential interval polls (never overlap)
 ```
 
-The migration runner opens the configured SQLite path, creates the parent
-directory if needed, applies pending migrations, logs a completion event, and
-closes the connection. Products of future `drizzle-kit generate` runs must be
-reviewed like source code; destructive SQL requires an explicit rollout plan.
-
-### 5. Worker process lifecycle
+Each poll:
 
 ```text
-worker/main.ts
-  ├─ loadEnv + createLogger
-  ├─ startWorker({ logger }) → logs worker.started
-  └─ SIGINT/SIGTERM → worker.stop() → logs worker.stopped → exit
+getHealth() → latestLedger, oldestLedger
+ensure cursor for stream `testnet:<assetSac>:<pooledContract>`:
+  existing cursor → use it
+  none + INGESTION_START_LEDGER set → must be within [oldestLedger, latestLedger]
+  none + unset → initialize nextLedger = latestLedger
+if nextLedger < oldestLedger:
+  log ingestion.retention_gap; throw INGESTION_RETENTION_GAP; do not advance
+safeUpper = latestLedger - INGESTION_CONFIRMATION_LAG
+if safeUpper < nextLedger → idle (no RPC getEvents)
+else scan [nextLedger, safeUpper] inclusive with limit=100:
+  getEvents({contractIds:[assetSac], startLedger: nextLedger,
+             endLedger: safeUpper+1, limit})
+  subsequent pages: getEvents({contractIds:[assetSac], cursor, limit})
+  stop when page shorter than limit, repeated/missing cursor (error), or
+  next event ledger > safeUpper
+  for each event with ledger in range:
+    parseSacTransferEvent(event, {assetSac, pooledContract})
+      ignored outcomes (non-contract, other contract, unsuccessful flag,
+      non-transfer, other destination, plain transfer/no id) → count ignored
+      matching transfer → strict ScVal parsing (amount i128>0, to_muxed_id u64)
+        malformed → SacEventError → abort scan, cursor unchanged
+    getTransaction(txHash):
+      FAILED → count ignored, do not apply
+      NOT_FOUND/RPC error → abort scan, cursor unchanged
+      SUCCESS must match event ledger + tx hash else abort scan
+    SQLite transaction:
+      find destination by (contractId, muxedId) (nullable attribution)
+      INSERT chain_payments ... ON CONFLICT(event_id) DO NOTHING
+      changes>0 → inserted (+unmatched if no destination); else duplicate
+  after whole scan succeeds:
+    UPDATE ingestion_cursors SET next_ledger = safeUpper+1
+    log ingestion.poll_completed counts
 ```
 
-The foundation worker performs no database writes, polling, scheduling, or
-network calls. It establishes the process boundary and shutdown semantics only.
+Guarantees:
 
-### 6. Dashboard reachability probe
+- Event ID from official RPC (`TOID-eventIndex`) is the idempotency key;
+  duplicate delivery/replay cannot double-apply.
+- Crash after inserting some payments but before cursor update is safe:
+  replay inserts duplicates as no-ops, then advances.
+- Verification/RPC/malformed failures leave cursor unchanged for retry; logs
+  identify the failing poll (`ingestion.poll_failed`) without untrusted payloads.
+- Cursor/retention gaps and poison events fail closed rather than skipping
+  ledgers or payments.
+- `stop()` aborts between requests/pages/events, waits for the in-flight poll,
+  closes SQLite, and logs stopped.
 
-The Next.js page is dynamically rendered on the server. It validates its
-server-side `API_BASE_URL`, calls the API's `GET /health` with a short timeout,
-validates the response shape, and renders one of: reachable, unreachable, or
-unexpected response. Failures are contained in the result value; no secrets or
-stack traces are sent to the browser. `next build` does not require a running
-API.
-
-### 7. Contract toolchain verification
+## 4. Reconciliation reads
 
 ```text
-contracts/
-  ├─ cargo fmt --all --check
-  ├─ cargo clippy --workspace --all-targets -- -D warnings
-  ├─ cargo test --workspace        (native Soroban test environment)
-  └─ stellar contract build        (WASM for wasm32v1-none)
+GET /v1/invoices/:id or GET /v1/invoices (auth)
+  → load invoice(s)
+  → for each invoice:
+      select amount_minor from chain_payments
+        INNER JOIN destinations ON chain_payments.destination_id = destinations.id
+        WHERE destinations.invoice_id = invoice.id
+      calculateInvoiceBalance(expected, paid[]) [domain bigint]
+      → paidAmountMinor, outstandingAmountMinor = max(expected-paid,0), status:
+        unpaid | partial | paid | overpaid
+  → 404 invoice_not_found / 400 validation_error as applicable
+
+GET /v1/payments (auth)
+  → chain_payments LEFT JOIN destinations
+  → ordered by ledger, transactionIndex, operationIndex, eventId
+  → includes unmatched (destinationId/invoiceId/customerId null) and
+    customer-only (invoiceId null, customerId set) payments
 ```
 
-The scaffold contract is registered in a unit test to prove the SDK works. It
-exposes no product interface and emits no events.
+Invoice status is derived, never stored; off-chain totals are never mixed with
+the contract's on-chain pooled asset balance. Unmatched payments remain visible
+but do not affect any invoice.
 
-## Planned product flows (not implemented)
+## 5. Dashboard reachability
 
-These flows are described to preserve architectural boundaries. They are not
-permission to implement them during foundation work.
+The Next.js page stays a dynamic foundation-status shell. Server-side code
+validates `API_BASE_URL`, fetches public `GET /health` with a 1.5s timeout and
+`no-store`, validates the response envelope, and renders reachable/unreachable
+with no raw errors. No token, database, or chain adapter is used by the web app.
+There are no product dashboard workflows yet.
 
-### A. Virtual destination issuance — planned
+## 6. Contract toolchain verification
 
-1. An operator requests a virtual payment destination for a customer/invoice.
-2. The application allocates a `uint64` multiplexing identifier and forms a
-   `W...` address with the configured contract's `C...` address using the
-   Stellar SDK (or stores the identifier and derives the address).
-3. The canonical `W...` string, identifier, contract, network, and association
-   are persisted atomically with uniqueness constraints preventing identifier
-   reuse or duplicate assignment.
-4. The API returns the canonical address and metadata.
+`contracts/` is unchanged from the foundation: `cargo fmt`, `clippy`, native
+`cargo test` with snapshot, and `stellar contract build` (CLI 30.1.0) producing
+the 499-byte constructor-only WASM. No custom contract participates in the
+initial product flows.
 
-Open design questions deferred to product design: identifier allocation
-strategy, collision/retry semantics, key rotation/addressing stability, and
-audit trail. A `W...` address is not registered on-chain; no on-chain
-transaction is required merely to issue one.
+## Deferred flows (not implemented)
 
-### B. Payment event ingestion — planned
-
-```text
-Stellar RPC (untrusted external input)
-  │  getEvents / getTransaction / ledger data
-  ▼
-packages/stellar adapter
-  │  decode XDR/ScVal with official SDK; extract transaction hash, ledger,
-  │  contract address, asset, amount (integer), topics, to_muxed_id
-  ▼
-verification
-  │  confirm configured network, contract, supported SAC, successful tx,
-  │  expected event semantics, and finality/reorg policy
-  ▼
-idempotent application service
-  │  single SQLite transaction: unique event identity + ledger effect
-  │  duplicate delivery = no-op; crash/retry = safe replay
-  ▼
-reconciliation state (future) → future dashboard/readouts
-```
-
-Key constraints to carry into that design:
-
-- Soroban RPC `getEvents` has a limited retention window and pagination/start
-  ledger semantics; a durable cursor/backfill strategy is required before live
-  ingestion. Retrieval details must be verified against current official docs.
-- CAP-84 SAC `transfer` events put the non-muxed `to` contract in the topic and
-  carry the identifier in the event data as `to_muxed_id`. Event payloads must
-  be decoded with the SDK/XDR types, not string matching.
-- Delivery is at-least-once. A stable idempotency key derived from verified
-  chain identity (for example transaction hash plus event/operation position)
-  must be persisted in the same transaction as the resulting ledger change.
-- A hash alone is not proof of success; verification must check transaction
-  status, ledger inclusion, contract/asset addresses, and amount semantics.
-- Reorg/ledger-finality handling, gaps in cursors, and failed/retried processing
-  must be explicit states, not silent skips.
-- No `W...` destination metadata is needed to receive a payment; receiving to
-  an unknown or inactive `W...` still credits the underlying contract (unless
-  the contract itself rejects it). Attribution policy for unknown identifiers is
-  a product decision.
-
-### C. Reconciliation — planned
-
-Reconciliation will compare verified incoming transfers (grouped by contract,
-asset, and `to_muxed_id`, with sender/memo context when available) against
-expected receivables and destination attribution. It must model partial
-payments, overpayments, multiple payments per invoice, reversals/corrections
-where applicable, and unmatched payments without mutating on-chain truth. The
-off-chain attributed total must be reconciled against on-chain contract balance
-separately; it is not equivalent by definition because the pool can hold funds
-for unknown, inactive, or non-MuxLedger transfers, or transfers of other assets.
-
-### D. Webhook delivery — planned
-
-Future delivery will be at-least-once and idempotent for subscribers, with
-signed payloads, retry/backoff, secret rotation, and dead-letter handling. No
-delivery infrastructure is part of the foundation.
+- **Webhook delivery:** no subscribers, signing secrets, retry queues, or
+  outbound delivery.
+- **Archival backfill / gap repair:** retention gaps fail closed; operators
+  cannot yet rebuild history through an archives API or `queryEvents` beta.
+- **Destination retirement/manual corrections:** destinations/payments are
+  immutable; no adjustment workflow exists.
+- **Mainnet/multi-asset/multi-tenant:** new ADRs, credential/tenant isolation,
+  provider review, and operational controls required.
+- **Operator dashboard product UI:** API-first initial slice; future UI must use
+  the authenticated API without exposing credentials to browser code.

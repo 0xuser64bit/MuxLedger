@@ -1,6 +1,6 @@
 # Initial Product Slice Implementation Plan
 
-Status: **In progress**
+Status: **In progress — implementation complete; documentation and final validation pending**
 Started: 2026-12-16
 Predecessor: [Foundation implementation plan](foundation-implementation-plan.md) (complete)
 
@@ -31,7 +31,8 @@ mainnet deployment, or webhook delivery system.
 | 15  | `feat(api): add authenticated issuance and attribution API`              | Config/auth, customer/invoice/destination services/routes, deterministic issuance tests, docs     | Complete |
 | 16  | `feat(worker): add verified idempotent RPC ingestion`                    | Ingestion schema/migration, RPC poller, cursor/retry/idempotency tests, worker lifecycle          | Complete |
 | 17  | `feat(api): add exact reconciliation queries`                            | Invoice balance responses, list/get reads, payments listing, tests                                | Complete |
-| 18  | `docs: record initial product slice operations and CI validation`        | Docs/README/plan/CLAUDE updates, env examples, push/CI verification, handoff                      | Planned  |
+| 18  | `docs: document initial product slice operations, API, and security`     | Architecture/development/README/CLAUDE/SECURITY docs aligned with implemented slice               | Complete |
+| 19  | `docs: record clean-clone and live CI validation`                        | Clean-clone verification, live GitHub CI + testnet RPC probe, final handoff                       | Planned  |
 
 Every commit: format, lint, typecheck, targeted/full tests, relevant builds,
 diff review, conventional commit without co-author trailers, and push to the
@@ -61,6 +62,7 @@ private `origin/main` after verification.
 | 15     | `pnpm verify`; bundled server smoke (migrate, auth 401, create customer/invoice/destination); gitleaks dir | Passed; 228 tests (API 93, domain 69, stellar 51, web 15); no token in logs; no leaks                             |
 | 16     | `pnpm verify`; `drizzle-kit check`; ingestion tests with real SDK ScVal fixtures; gitleaks dir             | Passed; 261 tests (API 126, domain 69, stellar 51, web 15); retention gap/replay/verification fail-closed covered |
 | 17     | `pnpm verify`; gitleaks dir; integration flow API issuance → fake-RPC ingestion → reconciliation reads     | Passed; 265 tests (API 130, domain 69, stellar 51, web 15); exact large values and statuses verified              |
+| 18     | `pnpm verify`; context validator; gitleaks dir                                                             | Passed; 265 tests; 225 context checks, CLAUDE.md 137 lines, 33 Markdown files; no leaks                           |
 
 ## Session handoff notes
 

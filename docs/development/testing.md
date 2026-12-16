@@ -1,91 +1,104 @@
 # Testing
 
 Testing is part of every change. Write a failing test first for behavior
-changes, implement the smallest correct code, confirm green, then refactor.
-Bug fixes include a regression test.
+changes, implement the smallest correct code, confirm green, then refactor. Bug
+fixes include a regression test. All tests are hermetic: no live RPC, network,
+or real credentials.
 
 ## Commands
 
-| Scope                      | Command                                                                         | Notes                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| All JS tests               | `pnpm test`                                                                     | Runs Vitest in every workspace with a `test` script                       |
-| API only                   | `pnpm --filter @muxledger/api test`                                             | Config, logger, errors, health/readiness, SQLite, migrations, worker, CLI |
-| Web only                   | `pnpm --filter @muxledger/web test`                                             | Env parser and API health client                                          |
-| Domain/stellar             | `pnpm --filter @muxledger/domain test`, `pnpm --filter @muxledger/stellar test` | Pure identifier and CAP-84 parsing tests                                  |
-| Single file                | `pnpm --filter @muxledger/api test -- test/env.test.ts`                         | Vitest in the package directory                                           |
-| Full JS verification       | `pnpm verify`                                                                   | Format check, lint, typecheck, tests, builds, AI context validation       |
-| Contract tests             | `pnpm contracts:test`                                                           | Native `cargo test` using Soroban `testutils`                             |
-| Contract lint/format/build | `pnpm contracts:fmt`, `pnpm contracts:clippy`, `pnpm contracts:build`           | Build requires Stellar CLI 30.x                                           |
-| Everything                 | `pnpm verify:all`                                                               | JS verification plus all contract checks                                  |
+| Scope                     | Command                                                                         | Notes                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| All JS tests              | `pnpm test`                                                                     | Vitest in every workspace with a `test` script                        |
+| API only                  | `pnpm --filter @muxledger/api test`                                             | Config, auth, issuance, ingestion, reconciliation, schema, worker/CLI |
+| Web only                  | `pnpm --filter @muxledger/web test`                                             | Env parser and API health client                                      |
+| Domain/stellar            | `pnpm --filter @muxledger/domain test`, `pnpm --filter @muxledger/stellar test` | Exact i128/uint64, SDK address/event/RPC boundary                     |
+| Single file               | `pnpm --filter @muxledger/api test -- test/ingestion.test.ts`                   | Vitest from the package directory                                     |
+| Full JS verification      | `pnpm verify`                                                                   | Format check, lint, typecheck, tests, builds, AI context              |
+| Contract tests            | `pnpm contracts:test`                                                           | Native `cargo test` with Soroban `testutils` + snapshot               |
+| Contract fmt/clippy/build | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:build`                     | Build requires Stellar CLI 30.x                                       |
+| Everything                | `pnpm verify:all`                                                               | JS verification + all contract checks                                 |
 
-## Test layout and frameworks
+## Layout and frameworks
 
-- **JavaScript/TypeScript:** Vitest 5.1.2, invoked per workspace. Tests live in
-  `test/**/*.test.ts` under `apps/api` and `apps/web`, and beside source as
-  `src/**/*.test.ts` in `packages/domain` and `packages/stellar`. No extra test
-  runner or assertion library is required; use Vitest `describe`/`it`/`expect`.
-- **Rust/Soroban:** `cargo test --workspace` with `soroban-sdk`'s `testutils`
-  feature. Tests live in `contracts/contracts/muxledger-contract/src/test.rs`.
-  Test snapshots under `test_snapshots/` are generated by the Soroban SDK and
-  committed; review changes to them when contract code, SDK, or protocol
-  versions change.
-- **Database tests:** use `:memory:` or temporary directories created with
-  `mkdtempSync`, and clean them up afterward. Never touch `apps/api/data/` or a
-  developer's real database. Migration tests cover a fixture with multiple
-  migrations, replay idempotency, the committed `drizzle/` folder, and the
-  explicit CLI entry point in a child process.
+- **TypeScript:** Vitest 5.1.2 per workspace. API/web tests use
+  `test/**/*.test.ts`; shared API helpers are `apps/api/test/helpers.ts` (not a
+  test file); packages use `src/**/*.test.ts` beside source.
+- **RPC event fixtures:** API ingestion/reconciliation tests import
+  `makeTestSacTransferEvent` from `@muxledger/stellar/testing`; it builds real
+  SDK `ScVal` topics/maps without API tests importing `@stellar/stellar-sdk`
+  directly. The testing subpath is test-only and not imported by runtime code.
+- **Fake RPC clients:** ingestion tests implement `SorobanRpcClient` with
+  scripted health/pages/transactions and assertions on exact `getEvents`
+  requests, `getTransaction` calls, cursor state, and stored rows. No fake
+  bypasses the real `parseSacTransferEvent` or `IngestionService`.
+- **SQLite:** `:memory:` databases with committed migrations applied via
+  `migratedTestDatabase()`; `mkdtempSync` temp files for CLI/persistence tests,
+  always cleaned up. Never touch `apps/api/data/`.
+- **Rust/Soroban:** `cargo test --workspace` with `soroban-sdk` `testutils`;
+  generated `test_snapshots/` are committed, reviewed, and excluded from
+  Prettier.
 
 ## Conventions
 
-- **Deterministic and hermetic.** No test may require a live server, Stellar
-  RPC, network, real credentials, or a developer `.env`. Inject configuration,
-  logger destinations, fetch implementations, and databases. API tests use
-  `app.inject()` rather than opening ports.
-- **Test failure modes and redaction.** Cover invalid input, boundary values,
-  unexpected errors, and that secrets/untrusted input are not returned to
-  clients or echoed by validation messages. Examples: `env.test.ts`,
-  `errors.test.ts`, `logger.test.ts`, `api-health.test.ts`.
-- **Test invariants explicitly.** `packages/domain` tests cover `0`, `7`,
-  `18446744073709551614`, `18446744073709551615`, and overflow/format/non-string
-  inputs. `packages/stellar` tests cover `G...`, `M...`, `C...`, and CAP-84
-  `W...` addresses (zero, seven, uint64 max), forged checksums, claimable
-  balance/liquidity pool rejection, and error messages that do not echo input.
-- **No floating-point money.** Test data uses exact integer/decimal strings or
-  `bigint`; never use JS `number` arithmetic for amounts or arbitrary uint64
-  identifiers.
-- **Process tests are bounded.** The worker entry point test spawns the real
-  child process, waits for startup, checks it stays alive, sends `SIGTERM`, and
-  asserts clean exit/logs with a hard timeout. Follow this pattern for future
-  entry points rather than leaving unbounded children.
-- **No product placeholders.** Do not add skipped tests for unimplemented
-  product behavior or fake fixtures that imply payment/reconciliation
-  functionality exists.
-- **Stellar/protocol fixtures:** when adding Stellar behavior, verify fixtures
-  against the official Stellar docs/SDK and document their provenance in test
-  comments. Upgrade tests alongside SDK/protocol bumps.
+- **Deterministic/hermetic.** Inject clocks (`now`), ID generators (`newId`,
+  `generateMuxedId`), logger destinations, fetch/RPC clients, and DBs. API tests
+  use `app.inject()`; entry-point tests spawn child processes with hard
+  timeouts and required test env values.
+- **Test failure modes/redaction.** Cover invalid input, missing auth, error
+  envelopes, and that tokens/raw input/internal errors never appear in response
+  bodies or logs. Auth tests assert the token is never logged; env tests assert
+  raw values are not echoed.
+- **Exactness boundaries.** Domain tests cover `uint64` 0/7/max/overflow,
+  `i128` 0/max/overflow, canonical formatting, non-string inputs, sums beyond
+  i128, and invoice status boundaries. Reconciliation tests use
+  `9007199254740993` (2^53+1) and uint64-max ids to catch precision loss.
+- **Auth/product API.** Tests cover missing/wrong/malformed tokens, case-insensitive
+  bearer scheme, constant-time helper behavior indirectly, 401/404/409/400
+  envelopes, validation, duplicate refs, customer/invoice derivation/mismatch,
+  UUID handling, and deterministic collision retry/exhaustion.
+- **Ingestion fail-closed matrix.** Cursor init at latest vs explicit start,
+  start outside retention, existing cursor before oldest (gap), confirmation
+  lag idle, verified insert+attribution, replay duplicate no-op, unmatched
+  payment, ignored event variants, FAILED transaction, NOT_FOUND/ledger/hash
+  mismatch, malformed SAC data, pagination/range bounds, repeated cursors,
+  page guard, abort-before-work, and worker abort/wait/idempotent stop.
+- **Reconciliation.** End-to-end tests create customer/invoice/destination via
+  HTTP, ingest verified payments via `IngestionService` with fake RPC, then
+  assert unpaid/partial/paid/overpaid, exact large totals, unmatched and
+  customer-only exclusion, payment ordering/attribution, and auth/protected
+  reads.
+- **No product placeholders.** Do not add skipped tests for deferred features
+  (webhooks, multi-tenant auth, mainnet, operator dashboard).
+- **Protocol fixtures:** verify against official docs/SDK; document provenance.
+  Upgrades require updating fixtures/tests and ADRs.
 
-## Current coverage map
+## Current coverage map (265 JS tests + 1 Rust test)
 
-| Area                  | What is verified                                                                                                                              |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| API config            | Defaults, explicit parsing, bounds/enums, multi-error reporting, no raw value echo, `.env` loading precedence                                 |
-| API logging           | JSON metadata, credential redaction across headers/nested/top-level fields, level filtering                                                   |
-| API errors/health     | `/health`, `/ready` success/failure, 404 and client-error envelopes, unexpected error hiding, request IDs                                     |
-| Database/migrations   | SQLite pragmas (`foreign_keys`, `busy_timeout`, WAL), directory creation, migration ordering/idempotency, baseline, CLI child process         |
-| Worker                | Readiness ping, idempotent stop, start failure handling, process keepalive and SIGTERM shutdown                                               |
-| Domain/stellar        | Canonical uint64 validation and CAP-84 address parsing through SDK 17.5.0                                                                     |
-| Web                   | Server-side env validation, API health client success/invalid/timeout/network cases, dynamic production build and reachable/unreachable smoke |
-| Contracts             | Shell registration test, snapshot, fmt/clippy, and Stellar CLI 30.1.0 WASM build                                                              |
-| Repository guardrails | Formatting, lint, typecheck, builds, context validator, gitleaks scan                                                                         |
+| Area                  | Tests                                                                                     | What is verified                                                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API config/env        | `env.test.ts`                                                                             | Required/optional vars, enums/ranges, token/contract validation, RPC URL rules, ingestion parsing, placeholder production rejection, no raw echo |
+| Auth                  | `auth.test.ts`                                                                            | Bearer enforcement on `/v1`, scheme handling, 401 envelope + header, token not logged, public probes                                             |
+| Issuance API          | `issuance-api.test.ts`                                                                    | Customers, invoices (exact amounts/asset), destinations (customer/invoice/mismatch/collision retry/exhaustion), reads, validation/conflicts      |
+| Persistence           | `product-schema.test.ts`, `database.test.ts`, `migrations.test.ts`, `migrate-cli.test.ts` | Constraints, FK restrict, rollback, exact text preservation, committed migrations/replay, file persistence                                       |
+| Ingestion             | `ingestion.test.ts`                                                                       | Cursor/lag/gaps/pagination/bounds, verification, idempotent replay, unmatched, ignored/failed events, fail-closed errors, collision guard        |
+| Reconciliation        | `reconciliation.test.ts`                                                                  | Status derivation, exact big values, unmatched/customer-only exclusion, payment listing/order, auth/404/400                                      |
+| Errors/logging/health | `errors.test.ts`, `logger.test.ts`, `health.test.ts`, `load-dotenv.test.ts`               | Envelopes, unexpected error hiding, logs redaction, health/ready, env file precedence                                                            |
+| Worker                | `worker.test.ts`, `worker-main.test.ts`                                                   | Disabled/enabled runtime, sequential polls, error retry, abort/wait/idempotent stop, real child process keepalive/SIGTERM                        |
+| Domain                | 69 tests                                                                                  | `uint64`, `i128`, aggregate/sum, invoice balance status, no floats/numbers                                                                       |
+| Stellar adapter       | 51 tests                                                                                  | Address/CAP-84 validation/formatting, SAC event decoding (topics/data/extra keys/malformed), RPC URL/request validation                          |
+| Web                   | 15 tests                                                                                  | Server env validation, health client success/invalid/network/timeout, dynamic build smoke                                                        |
 
 ## CI
 
-`.github/workflows/ci.yml` runs three jobs on pushes to `main` and pull
-requests: JavaScript validation (`pnpm install --frozen-lockfile` + `pnpm
-verify`), contract validation (Rust 1.99.1 + Stellar CLI 30.1.0 + fmt/clippy/test/
-build), and secret scanning (gitleaks 8.30.1 over full Git history). All
-actions are pinned to commit SHAs with `contents: read` permissions.
+`.github/workflows/ci.yml` runs on pushes to `main` and pull requests:
 
-CI results are visible on GitHub after pushing. Local verification is
-recorded in `docs/plans/foundation-implementation-plan.md`; never claim a CI
-run passed without checking the actual run.
+1. **Validate JavaScript workspace:** checkout, pnpm 12, Node from `.nvmrc`,
+   frozen install, `pnpm verify`.
+2. **Validate contract workspace:** Rust 1.99.1, fmt, clippy, cargo test,
+   Stellar CLI 30.1.0, `stellar contract build`.
+3. **Scan for secrets:** gitleaks 8.30.1 over full Git history.
+
+Actions are pinned to commit SHAs with `contents: read`. Guest CI runs on GitHub
+are recorded in `docs/plans/initial-product-slice-plan.md`; never claim a CI run
+passed without checking it.
