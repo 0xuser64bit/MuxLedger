@@ -57,13 +57,16 @@ See [Environment Variables](docs/development/environment.md).
 | Method & path              | Behavior                                                                                                       |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `POST /v1/customers`       | Create customer (`name`, optional unique `externalRef`)                                                        |
+| `GET /v1/customers`        | List customers                                                                                                 |
 | `GET /v1/customers/:id`    | Read customer                                                                                                  |
 | `POST /v1/invoices`        | Create invoice for customer (`reference`, exact positive `i128` `amountMinor` base-unit string)                |
 | `GET /v1/invoices`         | List invoices with derived paid/outstanding/status                                                             |
 | `GET /v1/invoices/:id`     | Read invoice reconciliation: `paidAmountMinor`, `outstandingAmountMinor`, `unpaid`/`partial`/`paid`/`overpaid` |
 | `POST /v1/destinations`    | Issue immutable `W...` destination for a customer or invoice                                                   |
+| `GET /v1/destinations`     | List destinations, optionally filtered by `customerId` or `invoiceId`                                          |
 | `GET /v1/destinations/:id` | Read destination                                                                                               |
-| `GET /v1/payments`         | List verified payments, including unmatched/customer-only attribution                                          |
+| `GET /v1/payments`         | List verified payments; optional `invoiceId`, `customerId`, `destinationId`, `unmatched`, `limit`/`offset`     |
+| `GET /v1/status`           | Read configured Stellar scope and worker ingestion cursor/telemetry                                            |
 
 Errors use `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`.
 Issuance is off-chain only: no accounts, contracts, or balances are created

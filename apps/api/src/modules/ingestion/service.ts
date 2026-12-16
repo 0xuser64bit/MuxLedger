@@ -1,5 +1,7 @@
 import {
   parseSacTransferEvent,
+  SacEventError,
+  StellarRpcError,
   type SacTransferPayment,
   type SorobanRpcClient,
   type StellarContractEvent,
@@ -12,6 +14,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, destinations, ingestionCursors } from '../../db/schema.js';
 import type { Logger } from '../../lib/logger.js';
 import { IngestionAbortedError, IngestionError } from './errors.js';
+import { ingestionStreamKey } from './stream-key.js';
 
 const DEFAULT_PAGE_LIMIT = 100;
 const DEFAULT_MAX_PAGES = 1000;
@@ -61,6 +64,26 @@ function assertNotAborted(signal?: AbortSignal): void {
   }
 }
 
+export type IngestionPollStatus = 'idle' | 'processed' | 'failed';
+
+/**
+ * Maps ingestion failures to stable, public-safe telemetry codes. Messages and
+ * RPC payloads are never persisted, so operator reads cannot leak untrusted
+ * data.
+ */
+function ingestionErrorCode(error: unknown): string {
+  if (error instanceof IngestionError) {
+    return error.code;
+  }
+  if (error instanceof StellarRpcError) {
+    return error.code;
+  }
+  if (error instanceof SacEventError) {
+    return error.code;
+  }
+  return 'INGESTION_UNEXPECTED_ERROR';
+}
+
 /**
  * Applies verified SAC payments from Stellar RPC into the off-chain ledger.
  *
@@ -104,7 +127,7 @@ export class IngestionService {
     this.now = now;
     this.pageLimit = pageLimit;
     this.maxPages = maxPages;
-    this.streamKey = `testnet:${assetContractId}:${contractId}`;
+    this.streamKey = ingestionStreamKey(assetContractId, contractId);
   }
 
   private readCursor(): number | undefined {
@@ -157,31 +180,91 @@ export class IngestionService {
     return stored;
   }
 
+  private recordTelemetry(params: {
+    at: string;
+    status: IngestionPollStatus;
+    errorCode: string | null;
+    health?: StellarRpcHealth;
+    nextLedger?: number;
+    advanceCursor: boolean;
+  }): void {
+    this.db
+      .update(ingestionCursors)
+      .set({
+        lastPolledAt: params.at,
+        lastPollStatus: params.status,
+        lastPollErrorCode: params.errorCode,
+        ...(params.health
+          ? { latestLedger: params.health.latestLedger, oldestLedger: params.health.oldestLedger }
+          : {}),
+        ...(params.nextLedger !== undefined ? { nextLedger: params.nextLedger } : {}),
+        ...(params.advanceCursor ? { updatedAt: params.at } : {}),
+      })
+      .where(eq(ingestionCursors.streamKey, this.streamKey))
+      .run();
+  }
+
   async pollOnce(signal?: AbortSignal): Promise<IngestionPollResult> {
     assertNotAborted(signal);
-    const health = await this.rpc.getHealth();
+    const polledAt = this.now().toISOString();
+
+    let health: StellarRpcHealth;
+    try {
+      health = await this.rpc.getHealth();
+    } catch (error) {
+      if (!(error instanceof IngestionAbortedError)) {
+        this.recordTelemetry({
+          at: polledAt,
+          status: 'failed',
+          errorCode: ingestionErrorCode(error),
+          advanceCursor: false,
+        });
+      }
+      throw error;
+    }
     assertNotAborted(signal);
 
-    const nextLedger = this.ensureCursor(health);
+    let nextLedger: number;
+    try {
+      nextLedger = this.ensureCursor(health);
 
-    if (nextLedger < health.oldestLedger) {
-      this.logger.error(
-        {
-          streamKey: this.streamKey,
-          nextLedger,
-          oldestLedger: health.oldestLedger,
-          latestLedger: health.latestLedger,
-        },
-        'ingestion.retention_gap',
-      );
-      throw new IngestionError(
-        'INGESTION_RETENTION_GAP',
-        'Ingestion cursor precedes the RPC retained history',
-      );
+      if (nextLedger < health.oldestLedger) {
+        this.logger.error(
+          {
+            streamKey: this.streamKey,
+            nextLedger,
+            oldestLedger: health.oldestLedger,
+            latestLedger: health.latestLedger,
+          },
+          'ingestion.retention_gap',
+        );
+        throw new IngestionError(
+          'INGESTION_RETENTION_GAP',
+          'Ingestion cursor precedes the RPC retained history',
+        );
+      }
+    } catch (error) {
+      if (!(error instanceof IngestionAbortedError)) {
+        this.recordTelemetry({
+          at: polledAt,
+          status: 'failed',
+          errorCode: ingestionErrorCode(error),
+          health,
+          advanceCursor: false,
+        });
+      }
+      throw error;
     }
 
     const safeUpper = health.latestLedger - this.confirmationLag;
     if (safeUpper < nextLedger) {
+      this.recordTelemetry({
+        at: polledAt,
+        status: 'idle',
+        errorCode: null,
+        health,
+        advanceCursor: false,
+      });
       return {
         status: 'idle',
         nextLedger,
@@ -199,68 +282,84 @@ export class IngestionService {
 
     this.logger.info({ streamKey: this.streamKey, fromLedger, toLedger }, 'ingestion.poll_started');
 
-    while (true) {
-      assertNotAborted(signal);
-      if (pages >= this.maxPages) {
-        throw new IngestionError(
-          'INGESTION_PAGE_LIMIT',
-          'Ingestion scan exceeded the maximum page count',
-        );
-      }
-
-      let page: StellarEventsPage;
-      if (cursor === undefined) {
-        page = await this.rpc.getEvents({
-          contractIds: [this.assetContractId],
-          startLedger: fromLedger,
-          endLedger: toLedger + 1,
-          limit: this.pageLimit,
-        });
-      } else {
-        page = await this.rpc.getEvents({
-          contractIds: [this.assetContractId],
-          cursor,
-          limit: this.pageLimit,
-        });
-      }
-
-      pages += 1;
-      assertNotAborted(signal);
-
-      for (const event of page.events) {
+    try {
+      while (true) {
         assertNotAborted(signal);
-        if (event.ledger > toLedger) {
-          reachedUpperBound = true;
-          break;
-        }
-        if (event.ledger < fromLedger) {
+        if (pages >= this.maxPages) {
           throw new IngestionError(
-            'INGESTION_UNEXPECTED_LEDGER',
-            'RPC returned an event outside the requested ledger range',
+            'INGESTION_PAGE_LIMIT',
+            'Ingestion scan exceeded the maximum page count',
           );
         }
-        await this.processEvent(event, counts, signal);
-      }
 
-      if (reachedUpperBound || page.events.length < this.pageLimit) {
-        break;
-      }
+        let page: StellarEventsPage;
+        if (cursor === undefined) {
+          page = await this.rpc.getEvents({
+            contractIds: [this.assetContractId],
+            startLedger: fromLedger,
+            endLedger: toLedger + 1,
+            limit: this.pageLimit,
+          });
+        } else {
+          page = await this.rpc.getEvents({
+            contractIds: [this.assetContractId],
+            cursor,
+            limit: this.pageLimit,
+          });
+        }
 
-      if (!page.cursor || seenCursors.has(page.cursor)) {
-        throw new IngestionError(
-          'INGESTION_INVALID_CURSOR',
-          'RPC returned a repeated or missing pagination cursor',
-        );
+        pages += 1;
+        assertNotAborted(signal);
+
+        for (const event of page.events) {
+          assertNotAborted(signal);
+          if (event.ledger > toLedger) {
+            reachedUpperBound = true;
+            break;
+          }
+          if (event.ledger < fromLedger) {
+            throw new IngestionError(
+              'INGESTION_UNEXPECTED_LEDGER',
+              'RPC returned an event outside the requested ledger range',
+            );
+          }
+          await this.processEvent(event, counts, signal);
+        }
+
+        if (reachedUpperBound || page.events.length < this.pageLimit) {
+          break;
+        }
+
+        if (!page.cursor || seenCursors.has(page.cursor)) {
+          throw new IngestionError(
+            'INGESTION_INVALID_CURSOR',
+            'RPC returned a repeated or missing pagination cursor',
+          );
+        }
+        seenCursors.add(page.cursor);
+        cursor = page.cursor;
       }
-      seenCursors.add(page.cursor);
-      cursor = page.cursor;
+    } catch (error) {
+      if (!(error instanceof IngestionAbortedError)) {
+        this.recordTelemetry({
+          at: polledAt,
+          status: 'failed',
+          errorCode: ingestionErrorCode(error),
+          health,
+          advanceCursor: false,
+        });
+      }
+      throw error;
     }
 
-    this.db
-      .update(ingestionCursors)
-      .set({ nextLedger: toLedger + 1, updatedAt: this.now().toISOString() })
-      .where(eq(ingestionCursors.streamKey, this.streamKey))
-      .run();
+    this.recordTelemetry({
+      at: polledAt,
+      status: 'processed',
+      errorCode: null,
+      health,
+      nextLedger: toLedger + 1,
+      advanceCursor: true,
+    });
 
     this.logger.info(
       {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
@@ -57,6 +57,19 @@ export class CustomerService {
     }
 
     return record;
+  }
+
+  list(): CustomerRecord[] {
+    return this.db
+      .select({
+        id: customers.id,
+        name: customers.name,
+        externalRef: customers.externalRef,
+        createdAt: customers.createdAt,
+      })
+      .from(customers)
+      .orderBy(asc(customers.createdAt), asc(customers.id))
+      .all();
   }
 
   get(id: unknown): CustomerRecord {

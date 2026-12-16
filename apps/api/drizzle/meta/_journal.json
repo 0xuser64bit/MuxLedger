@@ -22,6 +22,13 @@
       "when": 1797407938529,
       "tag": "0002_chain_payments_and_cursors",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797417579739,
+      "tag": "0003_ingestion_telemetry",
+      "breakpoints": true
     }
   ]
 }

@@ -14,6 +14,8 @@ import { registerInvoiceRoutes } from '../modules/invoices/routes.js';
 import { InvoiceService } from '../modules/invoices/service.js';
 import { registerReconciliationRoutes } from '../modules/reconciliation/routes.js';
 import { ReconciliationService } from '../modules/reconciliation/service.js';
+import { registerStatusRoutes } from '../modules/status/routes.js';
+import { StatusService } from '../modules/status/service.js';
 
 export interface ProductRuntime {
   readonly newId?: () => string;
@@ -55,6 +57,7 @@ export async function registerV1Routes(
     generateMuxedId,
   });
   const reconciliationService = new ReconciliationService({ database });
+  const statusService = new StatusService({ database, config });
 
   await app.register(
     async (scoped) => {
@@ -63,6 +66,7 @@ export async function registerV1Routes(
       registerInvoiceRoutes(scoped, invoiceService);
       registerDestinationRoutes(scoped, destinationService);
       registerReconciliationRoutes(scoped, reconciliationService);
+      registerStatusRoutes(scoped, statusService);
     },
     { prefix: '/v1' },
   );

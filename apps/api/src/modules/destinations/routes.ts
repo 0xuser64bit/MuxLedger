@@ -1,8 +1,20 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 
+import { parseInput } from '../../lib/validation.js';
 import type { DestinationService } from './service.js';
 
+const destinationListQuerySchema = z.object({
+  customerId: z.uuid().optional(),
+  invoiceId: z.uuid().optional(),
+});
+
 export function registerDestinationRoutes(app: FastifyInstance, service: DestinationService): void {
+  app.get('/destinations', async (request) => {
+    const query = parseInput(destinationListQuerySchema, request.query);
+    return service.list(query);
+  });
+
   app.post('/destinations', async (request, reply) => {
     const destination = service.create(request.body);
     return reply.status(201).send(destination);

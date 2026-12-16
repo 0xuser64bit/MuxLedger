@@ -51,7 +51,7 @@ describe('db:migrate CLI', () => {
       const row = database.prepare('SELECT COUNT(*) AS count FROM __drizzle_migrations').get() as {
         count: number;
       };
-      expect(row.count).toBe(3);
+      expect(row.count).toBe(4);
     } finally {
       database.close();
     }

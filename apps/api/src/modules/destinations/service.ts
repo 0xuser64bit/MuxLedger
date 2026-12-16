@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { parseUint64, type Uint64String } from '@muxledger/domain';
 import { formatMuxedContractAddress } from '@muxledger/stellar';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
@@ -34,6 +34,11 @@ export interface DestinationServiceDeps {
   readonly generateMuxedId: () => Uint64String;
   readonly newId?: () => string;
   readonly now?: () => Date;
+}
+
+export interface DestinationListFilters {
+  readonly customerId?: string | undefined;
+  readonly invoiceId?: string | undefined;
 }
 
 export class DestinationService {
@@ -150,6 +155,31 @@ export class DestinationService {
       'Could not allocate a unique destination',
       500,
     );
+  }
+
+  list(filters: DestinationListFilters = {}): DestinationRecord[] {
+    const conditions: SQL[] = [];
+    if (filters.customerId !== undefined) {
+      conditions.push(eq(destinations.customerId, filters.customerId));
+    }
+    if (filters.invoiceId !== undefined) {
+      conditions.push(eq(destinations.invoiceId, filters.invoiceId));
+    }
+
+    return this.db
+      .select({
+        id: destinations.id,
+        address: destinations.address,
+        contractId: destinations.contractId,
+        muxedId: destinations.muxedId,
+        customerId: destinations.customerId,
+        invoiceId: destinations.invoiceId,
+        createdAt: destinations.createdAt,
+      })
+      .from(destinations)
+      .where(and(...conditions))
+      .orderBy(asc(destinations.createdAt), asc(destinations.id))
+      .all();
   }
 
   get(id: unknown): DestinationRecord {

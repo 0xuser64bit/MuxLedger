@@ -79,4 +79,9 @@ export const ingestionCursors = sqliteTable('ingestion_cursors', {
   streamKey: text('stream_key').primaryKey(),
   nextLedger: integer('next_ledger').notNull(),
   updatedAt: text('updated_at').notNull(),
+  lastPolledAt: text('last_polled_at'),
+  lastPollStatus: text('last_poll_status'),
+  lastPollErrorCode: text('last_poll_error_code'),
+  latestLedger: integer('latest_ledger'),
+  oldestLedger: integer('oldest_ledger'),
 });

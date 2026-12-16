@@ -87,9 +87,9 @@ describe('runMigrations', () => {
 
     expect(migrationsFolder).toBe(path.join(process.cwd(), 'drizzle'));
     expect(() => runMigrations(database, migrationsFolder)).not.toThrow();
-    expect(migrationCount(database)).toBe(3);
+    expect(migrationCount(database)).toBe(4);
     expect(() => runMigrations(database, migrationsFolder)).not.toThrow();
-    expect(migrationCount(database)).toBe(3);
+    expect(migrationCount(database)).toBe(4);
   });
 
   it('resolves the migrations folder when running from bundled dist output', () => {
