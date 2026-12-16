@@ -8,22 +8,25 @@ space for future product work and must not be created speculatively.
 
 A single Node.js package with two entry points.
 
-| Component                 | Status     | Responsibility                                                                                                                                                                 |
-| ------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/server.ts`           | Foundation | Loads configuration, creates the database and Fastify app, starts listening, and performs graceful shutdown on `SIGINT`/`SIGTERM`.                                             |
-| `src/app.ts`              | Foundation | Builds the Fastify instance with logger, request IDs, centralized error/not-found handlers, and route registration. Exported for injection-based tests without opening a port. |
-| `src/config/env.ts`       | Foundation | Validates `process.env` with Zod at process startup. Fails fast with actionable, secret-free messages. Exports a typed configuration object.                                   |
-| `src/config/check-env.ts` | Foundation | CLI entry for local environment validation without starting the server.                                                                                                        |
-| `src/lib/logger.ts`       | Foundation | Creates the structured Pino logger with service metadata, ISO timestamps, and redaction paths for credentials.                                                                 |
-| `src/lib/errors.ts`       | Foundation | Defines the application error model (`AppError` with safe code/message/status) used by routes and the centralized error handler.                                               |
-| `src/db/client.ts`        | Foundation | Opens SQLite with `better-sqlite3`, enables WAL (file databases), foreign keys, and a busy timeout, wraps it with Drizzle, and exposes a minimal `ping()`/`close()` lifecycle. |
-| `src/db/schema.ts`        | Foundation | Drizzle schema module. Empty during the foundation; future product tables are declared here and migrated explicitly.                                                           |
-| `src/db/migrate.ts`       | Foundation | Migration runner and CLI that applies committed SQL migrations from `drizzle/` to the configured database. Not executed automatically by the server.                           |
-| `src/routes/health.ts`    | Foundation | `GET /health` liveness and `GET /ready` readiness (database `SELECT 1`). Responses use a stable envelope and do not leak internals.                                            |
-| `src/worker/runtime.ts`   | Foundation | Worker lifecycle object: logs start/stop, exposes idempotent `stop()`. Contains no polling, queues, or ingestion work.                                                         |
-| `src/worker/main.ts`      | Foundation | Worker process entry point: loads validated configuration and logger, starts the runtime, and handles shutdown signals.                                                        |
-| `src/modules/*`           | Future     | Product application modules. Each module owns its routes/service/repository boundaries and must not bypass `packages/domain`.                                                  |
-| `drizzle/`                | Foundation | Committed Drizzle migrations and metadata. Generated, reviewed, and applied explicitly.                                                                                        |
+| Component                           | Status     | Responsibility                                                                                                                                                                 |
+| ----------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/server.ts`                     | Foundation | Loads configuration, creates the database and Fastify app, starts listening, and performs graceful shutdown on `SIGINT`/`SIGTERM`.                                             |
+| `src/app.ts`                        | Foundation | Builds the Fastify instance with logger, request IDs, centralized error/not-found handlers, and route registration. Exported for injection-based tests without opening a port. |
+| `src/config/env.ts`                 | Foundation | Validates `process.env` with Zod at process startup. Fails fast with actionable, secret-free messages. Exports a typed configuration object.                                   |
+| `src/config/check-env.ts`           | Foundation | CLI entry for local environment validation without starting the server.                                                                                                        |
+| `src/config/load-dotenv.ts`         | Foundation | Loads a local `.env` when present via Node's built-in loader; existing process environment variables take precedence.                                                          |
+| `src/config/load-runtime-config.ts` | Foundation | Shared entry-point helper that validates configuration and writes sanitized failures to stderr before resources are opened.                                                    |
+| `src/lib/logger.ts`                 | Foundation | Creates the structured Pino logger with service metadata, ISO timestamps, and redaction paths for credentials.                                                                 |
+| `src/lib/errors.ts`                 | Foundation | Defines the application error model (`AppError` with safe code/message/status) used by routes and the centralized error handler.                                               |
+| `src/db/client.ts`                  | Foundation | Opens SQLite with `better-sqlite3`, enables WAL (file databases), foreign keys, and a busy timeout, wraps it with Drizzle, and exposes a minimal `ping()`/`close()` lifecycle. |
+| `src/db/schema.ts`                  | Foundation | Drizzle schema module. Empty during the foundation; future product tables are declared here and migrated explicitly.                                                           |
+| `src/db/migrate.ts`                 | Foundation | Migration runner and migrations-folder resolver. Applies committed SQL in journal order; never executed automatically by the server.                                           |
+| `src/db/migrate-cli.ts`             | Foundation | Explicit migration CLI entry point (`pnpm db:migrate`); validates configuration, applies pending migrations, logs the result, and closes the database.                         |
+| `src/routes/health.ts`              | Foundation | `GET /health` liveness and `GET /ready` readiness (database `SELECT 1`). Responses use a stable envelope and do not leak internals.                                            |
+| `src/worker/runtime.ts`             | Foundation | Worker lifecycle object: logs start/stop, exposes idempotent `stop()`. Contains no polling, queues, or ingestion work.                                                         |
+| `src/worker/main.ts`                | Foundation | Worker process entry point: loads validated configuration and logger, starts the runtime, and handles shutdown signals.                                                        |
+| `src/modules/*`                     | Future     | Product application modules. Each module owns its routes/service/repository boundaries and must not bypass `packages/domain`.                                                  |
+| `drizzle/`                          | Foundation | Committed Drizzle migrations and metadata. Generated, reviewed, and applied explicitly.                                                                                        |
 
 ### Backend conventions
 

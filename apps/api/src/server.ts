@@ -1,8 +1,9 @@
 import process from 'node:process';
 
 import { buildApp } from './app.js';
-import { EnvValidationError, loadEnv, type Env } from './config/env.js';
 import { loadLocalEnvFile } from './config/load-dotenv.js';
+import { loadRuntimeConfigOrExit } from './config/load-runtime-config.js';
+import { createDatabase, type DatabaseClient } from './db/client.js';
 import { createLogger, type Logger } from './lib/logger.js';
 
 function installShutdownHandlers(logger: Logger, app: ReturnType<typeof buildApp>): void {
@@ -32,28 +33,26 @@ function installShutdownHandlers(logger: Logger, app: ReturnType<typeof buildApp
   });
 }
 
-function loadConfigOrExit(): Env | null {
-  try {
-    return loadEnv(process.env);
-  } catch (error) {
-    const message =
-      error instanceof EnvValidationError ? error.message : 'Environment validation failed.';
-    process.stderr.write(`${message}\n`);
-    process.exitCode = 1;
-    return null;
-  }
-}
-
 async function main(): Promise<void> {
   loadLocalEnvFile();
-  const config = loadConfigOrExit();
+  const config = loadRuntimeConfigOrExit();
 
   if (!config) {
     return;
   }
 
   const logger = createLogger(config);
-  const app = buildApp({ config, logger });
+  let database: DatabaseClient;
+
+  try {
+    database = createDatabase({ path: config.DATABASE_PATH });
+  } catch (error) {
+    logger.fatal({ err: error }, 'server.database_open_failed');
+    process.exitCode = 1;
+    return;
+  }
+
+  const app = buildApp({ config, logger, database });
   installShutdownHandlers(logger, app);
 
   try {

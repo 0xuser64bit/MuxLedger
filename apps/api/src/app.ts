@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError } from 'fastify';
 
 import type { Env } from './config/env.js';
+import type { DatabaseHealth } from './db/client.js';
 import { AppError, errorResponse } from './lib/errors.js';
 import { createLogger, type Logger } from './lib/logger.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -10,6 +11,7 @@ import { registerHealthRoutes } from './routes/health.js';
 export interface BuildAppOptions {
   config: Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
   logger?: Logger;
+  database: DatabaseHealth;
 }
 
 const CLIENT_ERROR_CODES: Readonly<Record<number, { code: string; message: string }>> = {
@@ -29,9 +31,10 @@ function isClientError(error: FastifyError): boolean {
 
 /**
  * Builds the Fastify application without opening a port. Tests inject this
- * instance directly; `server.ts` owns process lifecycle and listening.
+ * instance directly; `server.ts` owns process lifecycle and listening. Closing
+ * the app closes the injected database client.
  */
-export function buildApp({ config, logger = createLogger(config) }: BuildAppOptions) {
+export function buildApp({ config, logger = createLogger(config), database }: BuildAppOptions) {
   const app = Fastify({
     loggerInstance: logger,
     genReqId: () => randomUUID(),
@@ -39,6 +42,10 @@ export function buildApp({ config, logger = createLogger(config) }: BuildAppOpti
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+  });
+
+  app.addHook('onClose', async () => {
+    database.close();
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -71,7 +78,7 @@ export function buildApp({ config, logger = createLogger(config) }: BuildAppOpti
     return reply.status(404).send(errorResponse('not_found', 'Route not found', request.id));
   });
 
-  void app.register(registerHealthRoutes);
+  void app.register(registerHealthRoutes, { database });
 
   return app;
 }

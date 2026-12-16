@@ -55,5 +55,9 @@ export function createLogger(config: LoggerConfig, destination?: DestinationStre
     },
   };
 
-  return destination ? pino(options, destination) : pino(options);
+  // Synchronous stdout writes ensure final shutdown/error log lines are not
+  // dropped when a short-lived CLI or worker process exits.
+  const stream: DestinationStream = destination ?? pino.destination({ dest: 1, sync: true });
+
+  return pino(options, stream);
 }

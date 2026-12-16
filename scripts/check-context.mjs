@@ -75,6 +75,7 @@ const requiredFiles = [
   '.claude/rules/financial-integrity.md',
   '.claude/rules/frontend.md',
   '.claude/rules/stellar-and-contracts.md',
+  '.claude/skills/database-migration/SKILL.md',
   'docs/product/overview.md',
   'docs/product/scope.md',
   'docs/product/glossary.md',

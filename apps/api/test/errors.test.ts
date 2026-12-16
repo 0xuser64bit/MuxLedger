@@ -13,7 +13,15 @@ function makeLoggedApp() {
       lines.push(message);
     },
   });
-  const app = buildApp({ config: testConfig, logger });
+  const database = {
+    ping(): void {
+      /* test fake: database is considered ready */
+    },
+    close(): void {
+      /* test fake: no resources to close */
+    },
+  };
+  const app = buildApp({ config: testConfig, logger, database });
   return {
     app,
     logs(): string {

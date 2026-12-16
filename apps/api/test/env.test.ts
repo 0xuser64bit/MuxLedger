@@ -22,6 +22,7 @@ describe('loadEnv', () => {
       HOST: '127.0.0.1',
       PORT: 3001,
       LOG_LEVEL: 'info',
+      DATABASE_PATH: './data/muxledger.db',
     });
   });
 
@@ -32,6 +33,7 @@ describe('loadEnv', () => {
         HOST: ' 0.0.0.0 ',
         PORT: '8080',
         LOG_LEVEL: 'debug',
+        DATABASE_PATH: './tmp/muxledger.db',
         PATH: '/usr/bin',
         UNRELATED_VALUE: 'ignored',
       }),
@@ -40,7 +42,12 @@ describe('loadEnv', () => {
       HOST: '0.0.0.0',
       PORT: 8080,
       LOG_LEVEL: 'debug',
+      DATABASE_PATH: './tmp/muxledger.db',
     });
+  });
+
+  it('accepts an in-memory SQLite path', () => {
+    expect(loadEnv({ DATABASE_PATH: ':memory:' }).DATABASE_PATH).toBe(':memory:');
   });
 
   it.each([
@@ -68,13 +75,16 @@ describe('loadEnv', () => {
       HOST: '   ',
       PORT: 'not-a-port-secret',
       LOG_LEVEL: 'verbose-secret-value',
+      DATABASE_PATH: '   ',
     });
 
-    expect(error.issues).toHaveLength(4);
-    expect(error.issues.join('\n')).toContain('NODE_ENV');
-    expect(error.issues.join('\n')).toContain('HOST');
-    expect(error.issues.join('\n')).toContain('PORT');
-    expect(error.issues.join('\n')).toContain('LOG_LEVEL');
+    expect(error.issues).toHaveLength(5);
+    const issues = error.issues.join('\n');
+    expect(issues).toContain('NODE_ENV');
+    expect(issues).toContain('HOST');
+    expect(issues).toContain('PORT');
+    expect(issues).toContain('LOG_LEVEL');
+    expect(issues).toContain('DATABASE_PATH');
     expect(error.message).not.toContain('staging-secret-value');
     expect(error.message).not.toContain('not-a-port-secret');
     expect(error.message).not.toContain('verbose-secret-value');
@@ -90,6 +100,10 @@ describe('loadEnv', () => {
     ['HOST too long', { HOST: 'a'.repeat(256) }],
     ['NODE_ENV empty', { NODE_ENV: '' }],
     ['LOG_LEVEL empty', { LOG_LEVEL: '' }],
+    ['DATABASE_PATH empty', { DATABASE_PATH: '' }],
+    ['DATABASE_PATH whitespace', { DATABASE_PATH: '   ' }],
+    ['DATABASE_PATH null byte', { DATABASE_PATH: './data/bad\u0000name.db' }],
+    ['DATABASE_PATH too long', { DATABASE_PATH: 'a'.repeat(1025) }],
   ])('rejects %s', (_label, source) => {
     expectEnvError(source);
   });

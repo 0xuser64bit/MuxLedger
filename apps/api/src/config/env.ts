@@ -5,6 +5,13 @@ const envSchema = z.object({
   HOST: z.string().trim().min(1).max(255).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  DATABASE_PATH: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1024)
+    .refine((value) => !value.includes('\0'))
+    .default('./data/muxledger.db'),
 });
 
 export type Env = Readonly<z.infer<typeof envSchema>>;
