@@ -1,0 +1,59 @@
+import {
+  pino,
+  stdTimeFunctions,
+  type DestinationStream,
+  type Logger,
+  type LoggerOptions,
+} from 'pino';
+
+import type { Env } from '../config/env.js';
+
+export type { Logger } from 'pino';
+
+export type LoggerConfig = Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
+
+const REDACT_PATHS = [
+  'authorization',
+  'cookie',
+  'password',
+  'secret',
+  'token',
+  'privateKey',
+  'seed',
+  'mnemonic',
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+  'headers.authorization',
+  'headers.cookie',
+  '*.authorization',
+  '*.cookie',
+  '*.password',
+  '*.secret',
+  '*.token',
+  '*.privateKey',
+  '*.seed',
+  '*.mnemonic',
+];
+
+/**
+ * Creates the API/worker structured logger. Secrets in known credential fields
+ * are redacted before serialization; callers must still avoid logging raw
+ * untrusted payloads or credentials outside these paths.
+ */
+export function createLogger(config: LoggerConfig, destination?: DestinationStream): Logger {
+  const options: LoggerOptions = {
+    level: config.LOG_LEVEL,
+    base: {
+      service: 'muxledger-api',
+      env: config.NODE_ENV,
+    },
+    timestamp: stdTimeFunctions.isoTime,
+    redact: {
+      paths: REDACT_PATHS,
+      censor: '[REDACTED]',
+    },
+  };
+
+  return destination ? pino(options, destination) : pino(options);
+}

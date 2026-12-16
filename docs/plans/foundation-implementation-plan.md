@@ -46,7 +46,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | 3   | `feat(claude): add AI-native context, rules, agents, and docs MCP`              | Lean `CLAUDE.md`, path rules, reviewers, settings, context validator      | Complete |
 | 4   | `feat(domain): add safe uint64 and CAP-84 address primitives`                   | `packages/domain`, `packages/stellar`, Vitest, CAP-84 tests               | Complete |
 | 5   | `ci: add validation workflow, dependency updates, and secret scanning`          | GitHub Actions checks, Dependabot, gitleaks                               | Complete |
-| 6   | `feat(api): add Fastify API foundation with config, logging, and health checks` | API server, validated env, logger, errors, `/health`                      | Planned  |
+| 6   | `feat(api): add Fastify API foundation with config, logging, and health checks` | API server, validated env, logger, errors, `/health`                      | Complete |
 | 7   | `feat(api): add SQLite persistence, migration workflow, and worker scaffold`    | Drizzle, migrations, `/ready`, worker entry, migration skill              | Planned  |
 | 8   | `feat(web): add Next.js dashboard shell and API health probe`                   | Dashboard shell, server-only env, API health status                       | Planned  |
 | 9   | `feat(contracts): scaffold Soroban workspace and verify WASM build`             | Rust toolchain, contract shell, tests, CLI build, CI job                  | Planned  |
@@ -66,13 +66,14 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 
 ## Verification log
 
-| Commit | Checks run                                                          | Result                                                                             |
-| ------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`  | Passed; no workspace packages exist yet, so typecheck had no projects              |
-| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files    | Passed                                                                             |
-| 3      | `pnpm verify` (format, lint, typecheck, test, build, check:context) | Passed; 146 context checks, CLAUDE.md 118 lines; MCP initialize verified with curl |
-| 4      | `pnpm verify`; red test run observed before implementation          | Passed; 55 tests (domain 34, stellar 21); typecheck and lint clean                 |
-| 5      | `pnpm verify`; gitleaks 8.30.1 `dir`/`detect`; YAML parse           | Passed; no leaks found; workflow not yet run on GitHub (local repo only)           |
+| Commit | Checks run                                                                                              | Result                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`                                      | Passed; no workspace packages exist yet, so typecheck had no projects              |
+| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files                                        | Passed                                                                             |
+| 3      | `pnpm verify` (format, lint, typecheck, test, build, check:context)                                     | Passed; 146 context checks, CLAUDE.md 118 lines; MCP initialize verified with curl |
+| 4      | `pnpm verify`; red test run observed before implementation                                              | Passed; 55 tests (domain 34, stellar 21); typecheck and lint clean                 |
+| 5      | `pnpm verify`; gitleaks 8.30.1 `dir`/`detect`; YAML parse                                               | Passed; no leaks found; workflow not yet run on GitHub (local repo only)           |
+| 6      | `pnpm verify`; runtime smoke test of built server + curl `/health` + SIGTERM; `env:check` valid/invalid | Passed; 88 JS tests (API 33, domain 34, stellar 21); invalid env values not echoed |
 
 ## Session handoff notes
 
