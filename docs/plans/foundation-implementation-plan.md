@@ -43,7 +43,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------- |
 | 1   | `chore: bootstrap pnpm workspace, tooling, and foundation plan`                 | Git, workspace, strict TS, ESLint, Prettier, lockfile, plan               | Complete |
 | 2   | `docs: define product context, architecture, and ADRs`                          | Product docs, architecture, ADR foundation, root README                   | Complete |
-| 3   | `feat(claude): add AI-native context, rules, agents, and docs MCP`              | Lean `CLAUDE.md`, path rules, reviewers, settings, context validator      | Planned  |
+| 3   | `feat(claude): add AI-native context, rules, agents, and docs MCP`              | Lean `CLAUDE.md`, path rules, reviewers, settings, context validator      | Complete |
 | 4   | `feat(domain): add safe uint64 and CAP-84 address primitives`                   | `packages/domain`, `packages/stellar`, Vitest, CAP-84 tests               | Planned  |
 | 5   | `ci: add validation workflow, dependency updates, and secret scanning`          | GitHub Actions checks, Dependabot, gitleaks                               | Planned  |
 | 6   | `feat(api): add Fastify API foundation with config, logging, and health checks` | API server, validated env, logger, errors, `/health`                      | Planned  |
@@ -66,10 +66,11 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 
 ## Verification log
 
-| Commit | Checks run                                                         | Result                                                                |
-| ------ | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck` | Passed; no workspace packages exist yet, so typecheck had no projects |
-| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files   | Passed                                                                |
+| Commit | Checks run                                                          | Result                                                                             |
+| ------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`  | Passed; no workspace packages exist yet, so typecheck had no projects              |
+| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files    | Passed                                                                             |
+| 3      | `pnpm verify` (format, lint, typecheck, test, build, check:context) | Passed; 146 context checks, CLAUDE.md 118 lines; MCP initialize verified with curl |
 
 ## Session handoff notes
 

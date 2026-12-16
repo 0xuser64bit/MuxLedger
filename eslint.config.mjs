@@ -31,7 +31,13 @@ export default [
     },
   },
   {
-    files: ['**/*.{js,mjs,cjs}'],
+    files: ['scripts/**/*.{js,mjs,cjs}'],
+    languageOptions: {
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+      },
+    },
     rules: {
       'no-console': 'off',
     },
