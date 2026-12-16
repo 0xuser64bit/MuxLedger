@@ -42,7 +42,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | #   | Commit                                                                          | Scope                                                                     | Status   |
 | --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------- |
 | 1   | `chore: bootstrap pnpm workspace, tooling, and foundation plan`                 | Git, workspace, strict TS, ESLint, Prettier, lockfile, plan               | Complete |
-| 2   | `docs: define product context, architecture, and ADRs`                          | Product docs, architecture, ADR foundation, root README                   | Planned  |
+| 2   | `docs: define product context, architecture, and ADRs`                          | Product docs, architecture, ADR foundation, root README                   | Complete |
 | 3   | `feat(claude): add AI-native context, rules, agents, and docs MCP`              | Lean `CLAUDE.md`, path rules, reviewers, settings, context validator      | Planned  |
 | 4   | `feat(domain): add safe uint64 and CAP-84 address primitives`                   | `packages/domain`, `packages/stellar`, Vitest, CAP-84 tests               | Planned  |
 | 5   | `ci: add validation workflow, dependency updates, and secret scanning`          | GitHub Actions checks, Dependabot, gitleaks                               | Planned  |
@@ -69,6 +69,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | Commit | Checks run                                                         | Result                                                                |
 | ------ | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
 | 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck` | Passed; no workspace packages exist yet, so typecheck had no projects |
+| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files   | Passed                                                                |
 
 ## Session handoff notes
 
