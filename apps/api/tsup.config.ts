@@ -5,6 +5,7 @@ export default defineConfig({
     server: 'src/server.ts',
     'worker/main': 'src/worker/main.ts',
     'db/migrate-cli': 'src/db/migrate-cli.ts',
+    'db/backup-cli': 'src/db/backup-cli.ts',
   },
   format: ['esm'],
   platform: 'node',

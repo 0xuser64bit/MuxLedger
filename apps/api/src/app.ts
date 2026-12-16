@@ -45,10 +45,21 @@ export function buildApp({
   const app = Fastify({
     loggerInstance: logger,
     genReqId: () => randomUUID(),
+    bodyLimit: 64 * 1024,
   });
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    if (request.url === '/v1' || request.url.startsWith('/v1/') || request.url.startsWith('/v1?')) {
+      reply.header('cache-control', 'no-store');
+    }
+    return payload;
   });
 
   app.addHook('onClose', async () => {
