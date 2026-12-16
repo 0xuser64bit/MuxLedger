@@ -4,8 +4,13 @@ title = "MuxLedger gitleaks configuration"
 useDefault = true
 
 [[allowlists]]
-description = "Dependency lockfiles contain integrity hashes, not credentials."
+description = "Dependency lockfiles and generated build outputs contain hashes, caches, or framework-generated signing material, not application credentials."
 paths = [
   '''(^|/)pnpm-lock\.yaml$''',
   '''(^|/)Cargo\.lock$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''(^|/)dist/''',
+  '''(^|/)coverage/''',
+  '''(^|/)target/''',
 ]

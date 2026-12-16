@@ -48,7 +48,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | 5   | `ci: add validation workflow, dependency updates, and secret scanning`          | GitHub Actions checks, Dependabot, gitleaks                               | Complete |
 | 6   | `feat(api): add Fastify API foundation with config, logging, and health checks` | API server, validated env, logger, errors, `/health`                      | Complete |
 | 7   | `feat(api): add SQLite persistence, migration workflow, and worker scaffold`    | Drizzle, migrations, `/ready`, worker entry, migration skill              | Complete |
-| 8   | `feat(web): add Next.js dashboard shell and API health probe`                   | Dashboard shell, server-only env, API health status                       | Planned  |
+| 8   | `feat(web): add Next.js dashboard shell and API health probe`                   | Dashboard shell, server-only env, API health status                       | Complete |
 | 9   | `feat(contracts): scaffold Soroban workspace and verify WASM build`             | Rust toolchain, contract shell, tests, CLI build, CI job                  | Planned  |
 | 10  | `docs: add development guide, environment example, and final validation`        | `.env.example`, development/security docs, final context and verification | Planned  |
 
@@ -75,6 +75,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | 5      | `pnpm verify`; gitleaks 8.30.1 `dir`/`detect`; YAML parse                                                     | Passed; no leaks found; workflow not yet run on GitHub (local repo only)                                                |
 | 6      | `pnpm verify`; runtime smoke test of built server + curl `/health` + SIGTERM; `env:check` valid/invalid       | Passed; 88 JS tests (API 33, domain 34, stellar 21); invalid env values not echoed                                      |
 | 7      | `pnpm verify`; `db:generate`, `drizzle-kit check`; bundled migrate CLI, server `/ready`, worker SIGTERM smoke | Passed; 106 JS tests (API 51, domain 34, stellar 21); migration replay idempotent; worker stays alive and logs shutdown |
+| 8      | `pnpm verify`; `next build`; production `next start` smoke with API up (Reachable) and down (Unavailable)     | Passed; 121 JS tests (web 15); dynamic page does not require API at build time                                          |
 
 ## Session handoff notes
 

@@ -4,6 +4,7 @@ node_modules/
 
 # Build and test output
 .next/
+next-env.d.ts
 out/
 dist/
 coverage/
