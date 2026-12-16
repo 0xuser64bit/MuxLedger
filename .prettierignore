@@ -1,0 +1,13 @@
+node_modules/
+pnpm-lock.yaml
+dist/
+.next/
+out/
+coverage/
+target/
+contracts/target/
+apps/api/data/
+data/
+.claude/settings.local.json
+next-env.d.ts
+*.tsbuildinfo
