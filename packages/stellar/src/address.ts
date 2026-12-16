@@ -1,0 +1,95 @@
+import { parseUint64, type Uint64String } from '@muxledger/domain';
+import { Address, extractBaseAddress } from '@stellar/stellar-sdk';
+
+export type StellarAddressKind = 'account' | 'contract' | 'muxedAccount' | 'muxedContract';
+
+export type StandardStellarAddressKind = Exclude<StellarAddressKind, 'muxedContract'>;
+
+export interface ParsedStandardStellarAddress {
+  readonly kind: StandardStellarAddressKind;
+  readonly address: string;
+  readonly baseAddress: string;
+}
+
+export interface ParsedMuxedContractAddress {
+  readonly kind: 'muxedContract';
+  readonly address: string;
+  readonly baseAddress: string;
+  readonly muxedId: Uint64String;
+}
+
+export type ParsedStellarAddress = ParsedStandardStellarAddress | ParsedMuxedContractAddress;
+
+/**
+ * Safe, generic failure for address parsing. The rejected input and underlying
+ * SDK error are intentionally not attached, so callers can log or return this
+ * error without echoing untrusted address strings.
+ */
+export class StellarAddressError extends Error {
+  readonly code = 'INVALID_STELLAR_ADDRESS';
+
+  constructor(message = 'Invalid Stellar address') {
+    super(message);
+    this.name = 'StellarAddressError';
+  }
+}
+
+/**
+ * Validates a Stellar address with the official SDK and returns its canonical
+ * form, base address, and CAP-84 muxed identifier when present.
+ *
+ * Only address kinds that can identify a payment destination or source are
+ * accepted: accounts (`G...`), contracts (`C...`), muxed accounts (`M...`), and
+ * muxed contracts (`W...`). Claimable balances and liquidity pools are rejected.
+ */
+export function parseStellarAddress(value: unknown): ParsedStellarAddress {
+  if (typeof value !== 'string') {
+    throw new StellarAddressError('Stellar address must be a string');
+  }
+
+  let parsed: Address;
+  try {
+    parsed = new Address(value);
+  } catch {
+    throw new StellarAddressError();
+  }
+
+  const kind = parsed.type;
+
+  switch (kind) {
+    case 'account':
+    case 'contract':
+    case 'muxedAccount': {
+      const address = parsed.toString();
+      return {
+        kind,
+        address,
+        baseAddress: extractBaseAddress(address),
+      };
+    }
+    case 'muxedContract': {
+      const address = parsed.toString();
+      const scAddress = parsed.toScAddress();
+
+      if (scAddress.type !== 'scAddressTypeMuxedContract') {
+        throw new StellarAddressError();
+      }
+
+      let muxedId: Uint64String;
+      try {
+        muxedId = parseUint64(scAddress.muxedContract.id.toString());
+      } catch {
+        throw new StellarAddressError('Invalid Stellar muxed contract identifier');
+      }
+
+      return {
+        kind: 'muxedContract',
+        address,
+        baseAddress: extractBaseAddress(address),
+        muxedId,
+      };
+    }
+    default:
+      throw new StellarAddressError('Unsupported Stellar address type');
+  }
+}
