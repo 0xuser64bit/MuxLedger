@@ -11,3 +11,5 @@ data/
 .claude/settings.local.json
 next-env.d.ts
 *.tsbuildinfo
+*.toml
+Cargo.lock
