@@ -13,3 +13,4 @@ next-env.d.ts
 *.tsbuildinfo
 *.toml
 Cargo.lock
+contracts/**/test_snapshots/

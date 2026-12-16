@@ -13,6 +13,11 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "check:context": "node scripts/check-context.mjs",
+    "contracts:build": "cd contracts && stellar contract build --locked",
+    "contracts:check": "pnpm contracts:fmt && pnpm contracts:clippy && pnpm contracts:test && pnpm contracts:build",
+    "contracts:clippy": "cd contracts && cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "contracts:fmt": "cd contracts && cargo fmt --all --check",
+    "contracts:test": "cd contracts && cargo test --workspace --locked",
     "db:generate": "pnpm --filter @muxledger/api db:generate",
     "db:migrate": "pnpm --filter @muxledger/api db:migrate",
     "dev:api": "pnpm --filter @muxledger/api dev",
