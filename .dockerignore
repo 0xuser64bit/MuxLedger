@@ -1,0 +1,15 @@
+.git
+.claude
+.next
+apps/api/data
+apps/api/dist
+apps/web/.next
+contracts/target
+coverage
+data
+docs
+node_modules
+.env
+.env.*
+*.log
+*.tsbuildinfo

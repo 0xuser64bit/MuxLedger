@@ -56,10 +56,11 @@ describe('db:backup CLI', () => {
 
     const copy = new Database(backupPath, { readonly: true });
     const customer = copy.prepare('SELECT id, name FROM customers WHERE id = ?').get('cust-1') as
-      | { id: string; name: string }
-      | undefined;
+      { id: string; name: string } | undefined;
     const tables = copy
-      .prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'invoices'")
+      .prepare(
+        "SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name = 'invoices'",
+      )
       .get() as { count: number };
     copy.close();
     expect(customer).toEqual({ id: 'cust-1', name: 'Acme' });

@@ -18,6 +18,7 @@
     "contracts:clippy": "cd contracts && cargo clippy --workspace --all-targets --locked -- -D warnings",
     "contracts:fmt": "cd contracts && cargo fmt --all --check",
     "contracts:test": "cd contracts && cargo test --workspace --locked",
+    "db:backup": "pnpm --filter @muxledger/api db:backup --",
     "db:generate": "pnpm --filter @muxledger/api db:generate",
     "db:migrate": "pnpm --filter @muxledger/api db:migrate",
     "dev:api": "pnpm --filter @muxledger/api dev",
