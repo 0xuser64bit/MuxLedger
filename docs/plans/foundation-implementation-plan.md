@@ -1,6 +1,6 @@
 # MuxLedger Foundation Implementation Plan
 
-Status: **In progress — milestones 1–9 verified; final docs and clean-clone validation in progress**
+Status: **Complete — all foundation milestones verified (2026-12-16)**
 Started: 2026-12-16
 Owner: Founding engineering / Claude Code
 
@@ -51,7 +51,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | 8   | `feat(web): add Next.js dashboard shell and API health probe`                   | Dashboard shell, server-only env, API health status                             | Complete |
 | 9   | `feat(contracts): scaffold Soroban workspace and verify WASM build`             | Rust toolchain, contract shell, tests, CLI build, CI job                        | Complete |
 | 10  | `docs: add environment examples and developer guides`                           | `.env.example`, development/security docs, updated README, CLAUDE.md, validator | Complete |
-| 11  | `docs: record clean-clone validation and finalize handoff`                      | Clean-clone verification, final plan status, session handoff notes              | Planned  |
+| 11  | `docs: record clean-clone validation and finalize handoff`                      | Clean-clone verification, final plan status, session handoff notes              | Complete |
 
 ## Security-critical invariants
 
@@ -67,22 +67,50 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 
 ## Verification log
 
-| Commit | Checks run                                                                                                    | Result                                                                                                                  |
-| ------ | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`                                            | Passed; no workspace packages exist yet, so typecheck had no projects                                                   |
-| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files                                              | Passed                                                                                                                  |
-| 3      | `pnpm verify` (format, lint, typecheck, test, build, check:context)                                           | Passed; 146 context checks, CLAUDE.md 118 lines; MCP initialize verified with curl                                      |
-| 4      | `pnpm verify`; red test run observed before implementation                                                    | Passed; 55 tests (domain 34, stellar 21); typecheck and lint clean                                                      |
-| 5      | `pnpm verify`; gitleaks 8.30.1 `dir`/`detect`; YAML parse                                                     | Passed; no leaks found; workflow not yet run on GitHub (local repo only)                                                |
-| 6      | `pnpm verify`; runtime smoke test of built server + curl `/health` + SIGTERM; `env:check` valid/invalid       | Passed; 88 JS tests (API 33, domain 34, stellar 21); invalid env values not echoed                                      |
-| 7      | `pnpm verify`; `db:generate`, `drizzle-kit check`; bundled migrate CLI, server `/ready`, worker SIGTERM smoke | Passed; 106 JS tests (API 51, domain 34, stellar 21); migration replay idempotent; worker stays alive and logs shutdown |
-| 8      | `pnpm verify`; `next build`; production `next start` smoke with API up (Reachable) and down (Unavailable)     | Passed; 121 JS tests (web 15); dynamic page does not require API at build time                                          |
-| 9      | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:test`, `contracts:build` with Stellar CLI 30.1.0         | Passed; 1 Rust test; WASM built via `stellar contract build` (499 bytes, constructor only)                              |
-| 10     | `pnpm verify`; context validator on docs/examples; `gitleaks dir`                                             | Passed; 191 context checks, CLAUDE.md 124 lines, 29 Markdown files; no leaks found                                      |
+| Commit | Checks run                                                                                                                                                             | Result                                                                                                                                                                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1      | `pnpm install`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`                                                                                                     | Passed; no workspace packages exist yet, so typecheck had no projects                                                                                                                                                                                                                   |
+| 2      | `pnpm format:check`, `pnpm lint` on documentation and root files                                                                                                       | Passed                                                                                                                                                                                                                                                                                  |
+| 3      | `pnpm verify` (format, lint, typecheck, test, build, check:context)                                                                                                    | Passed; 146 context checks, CLAUDE.md 118 lines; MCP initialize verified with curl                                                                                                                                                                                                      |
+| 4      | `pnpm verify`; red test run observed before implementation                                                                                                             | Passed; 55 tests (domain 34, stellar 21); typecheck and lint clean                                                                                                                                                                                                                      |
+| 5      | `pnpm verify`; gitleaks 8.30.1 `dir`/`detect`; YAML parse                                                                                                              | Passed; no leaks found; workflow not yet run on GitHub (local repo only)                                                                                                                                                                                                                |
+| 6      | `pnpm verify`; runtime smoke test of built server + curl `/health` + SIGTERM; `env:check` valid/invalid                                                                | Passed; 88 JS tests (API 33, domain 34, stellar 21); invalid env values not echoed                                                                                                                                                                                                      |
+| 7      | `pnpm verify`; `db:generate`, `drizzle-kit check`; bundled migrate CLI, server `/ready`, worker SIGTERM smoke                                                          | Passed; 106 JS tests (API 51, domain 34, stellar 21); migration replay idempotent; worker stays alive and logs shutdown                                                                                                                                                                 |
+| 8      | `pnpm verify`; `next build`; production `next start` smoke with API up (Reachable) and down (Unavailable)                                                              | Passed; 121 JS tests (web 15); dynamic page does not require API at build time                                                                                                                                                                                                          |
+| 9      | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:test`, `contracts:build` with Stellar CLI 30.1.0                                                                  | Passed; 1 Rust test; WASM built via `stellar contract build` (499 bytes, constructor only)                                                                                                                                                                                              |
+| 10     | `pnpm verify`; context validator on docs/examples; `gitleaks dir`                                                                                                      | Passed; 191 context checks, CLAUDE.md 124 lines, 29 Markdown files; no leaks found                                                                                                                                                                                                      |
+| 11     | Clean clone of `72c5daa`: `pnpm install --frozen-lockfile`, copy `.env.example`, `env:check`, `db:migrate`, `pnpm verify`, `pnpm contracts:check` (Stellar CLI 30.1.0) | Passed; 121 JS tests + 1 Rust test; WASM 499 bytes; 0 tracked modifications. GitHub-hosted CI and interactive Claude CLI plugins were not run locally (no remote/push; CLI absent); workflow YAML/commands, context validator, and Stellar Docs MCP `initialize` were verified locally. |
 
-## Session handoff notes
+## Session handoff notes (foundation complete)
 
-- Read `CLAUDE.md` first, then `docs/architecture/overview.md`.
-- Do not implement MuxLedger product features while executing this plan.
-- Keep `docs/plans/foundation-implementation-plan.md` current in every
-  foundation commit so a fresh session can resume from the next planned row.
+- Read `CLAUDE.md` first, then `docs/architecture/overview.md` and the ADRs
+  relevant to the task. This plan is complete; product work has **not** started.
+- Do not treat this plan as permission to implement product features. Get
+  explicit product scope before writing payment, issuance, reconciliation,
+  authentication, custody, ingestion, or webhook code.
+- Recommended first product design steps (each needs an ADR/design and review):
+  1. Decide on-chain contract responsibilities: whether MuxLedger needs custom
+     Soroban logic beyond receiving at an existing pooled contract/SAC, plus the
+     custody/authorization/signing boundary. The current contract shell exposes
+     only a constructor.
+  2. Design destination issuance: identifier allocation/collision rules,
+     association with customers/invoices, lifecycle/audit constraints.
+  3. Design RPC ingestion: event cursor/backfill handling, finality/reorg
+     policy, transaction/event verification, stable idempotency identity, and
+     atomic deduplication + ledger writes. Verify current RPC retention and
+     event formats against the Stellar Docs MCP before coding.
+  4. Design auth/tenant isolation and operator workflows, then webhook
+     subscription/delivery if still in scope.
+- Use `.claude/skills/database-migration/SKILL.md` for the first product schema
+  and migration. Never auto-migrate at boot.
+- Verify protocol/SDK claims against official docs and releases. Keep the
+  Stellar Dev plugin/skill as orientation, not unquestioned authority.
+- Known validation boundaries: CI workflow YAML and its commands were verified
+  locally, but GitHub-hosted CI has not executed because this local repository
+  has no remote/push. Claude Code plugins must be installed per user (see
+  `docs/development/local-setup.md`); the interactive CLI was unavailable in
+  this environment, so `.claude` configuration was validated structurally plus
+  via the live Stellar Docs MCP initialize handshake.
+- Verification entry points: `pnpm verify`, `pnpm contracts:check` (Stellar CLI
+  30.x on PATH), `pnpm verify:all`. Update docs/ADRs in the same commit as
+  behavior changes; do not add co-author trailers unless requested.
