@@ -7,8 +7,4 @@ export function registerInvoiceRoutes(app: FastifyInstance, service: InvoiceServ
     const invoice = service.create(request.body);
     return reply.status(201).send(invoice);
   });
-
-  app.get<{ Params: { id: string } }>('/invoices/:id', async (request) => {
-    return service.get(request.params.id);
-  });
 }

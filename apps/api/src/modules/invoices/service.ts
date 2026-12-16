@@ -89,26 +89,4 @@ export class InvoiceService {
 
     return record;
   }
-
-  get(id: unknown): InvoiceRecord {
-    const invoiceId = parseInput(z.uuid(), id);
-    const record = this.db
-      .select({
-        id: invoices.id,
-        customerId: invoices.customerId,
-        reference: invoices.reference,
-        assetContractId: invoices.assetContractId,
-        amountMinor: invoices.amountMinor,
-        createdAt: invoices.createdAt,
-      })
-      .from(invoices)
-      .where(eq(invoices.id, invoiceId))
-      .get();
-
-    if (!record) {
-      throw new AppError('invoice_not_found', 'Invoice not found', 404);
-    }
-
-    return record;
-  }
 }

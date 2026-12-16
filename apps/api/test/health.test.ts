@@ -36,10 +36,13 @@ describe('GET /health', () => {
   it('does not expose product routes or an accidental catch-all', async () => {
     const app = makeApp();
 
-    for (const url of ['/v1/accounts', '/v1/payments', '/v1/reconciliations']) {
+    for (const url of ['/accounts', '/reconciliations', '/does-not-exist']) {
       const response = await app.inject({ method: 'GET', url });
       expect(response.statusCode).toBe(404);
     }
+
+    const unknownApiRoute = await app.inject({ method: 'GET', url: '/v1/accounts' });
+    expect(unknownApiRoute.statusCode).toBe(404);
   });
 });
 

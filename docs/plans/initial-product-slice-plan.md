@@ -30,7 +30,7 @@ mainnet deployment, or webhook delivery system.
 | 14  | `feat(api): add customer, invoice, and destination persistence`          | Drizzle schema, migration, repository helpers, migration tests                                    | Complete |
 | 15  | `feat(api): add authenticated issuance and attribution API`              | Config/auth, customer/invoice/destination services/routes, deterministic issuance tests, docs     | Complete |
 | 16  | `feat(worker): add verified idempotent RPC ingestion`                    | Ingestion schema/migration, RPC poller, cursor/retry/idempotency tests, worker lifecycle          | Complete |
-| 17  | `feat(api): add exact reconciliation queries`                            | Invoice balance responses, list/get reads, payments listing, tests                                | Planned  |
+| 17  | `feat(api): add exact reconciliation queries`                            | Invoice balance responses, list/get reads, payments listing, tests                                | Complete |
 | 18  | `docs: record initial product slice operations and CI validation`        | Docs/README/plan/CLAUDE updates, env examples, push/CI verification, handoff                      | Planned  |
 
 Every commit: format, lint, typecheck, targeted/full tests, relevant builds,
@@ -60,6 +60,7 @@ private `origin/main` after verification.
 | 14     | `pnpm verify`; `drizzle-kit check`; red schema tests before implementation; migration replay               | Passed; 191 tests (API 56); reviewed migration creates 3 tables/10 indexes/constraints                            |
 | 15     | `pnpm verify`; bundled server smoke (migrate, auth 401, create customer/invoice/destination); gitleaks dir | Passed; 228 tests (API 93, domain 69, stellar 51, web 15); no token in logs; no leaks                             |
 | 16     | `pnpm verify`; `drizzle-kit check`; ingestion tests with real SDK ScVal fixtures; gitleaks dir             | Passed; 261 tests (API 126, domain 69, stellar 51, web 15); retention gap/replay/verification fail-closed covered |
+| 17     | `pnpm verify`; gitleaks dir; integration flow API issuance → fake-RPC ingestion → reconciliation reads     | Passed; 265 tests (API 130, domain 69, stellar 51, web 15); exact large values and statuses verified              |
 
 ## Session handoff notes
 

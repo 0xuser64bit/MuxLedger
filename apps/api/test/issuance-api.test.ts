@@ -160,7 +160,12 @@ describe('POST /v1/invoices and GET /v1/invoices/:id', () => {
       headers: AUTH_HEADERS,
     });
     expect(fetched.statusCode).toBe(200);
-    expect(fetched.json()).toEqual(invoice);
+    expect(fetched.json()).toEqual({
+      ...invoice,
+      paidAmountMinor: '0',
+      outstandingAmountMinor: maxAmount,
+      status: 'unpaid',
+    });
   });
 
   it('rejects invalid amounts, missing customers, and duplicate references', async () => {
