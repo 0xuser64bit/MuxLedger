@@ -32,7 +32,8 @@
     "start:worker": "pnpm --filter @muxledger/api worker:start",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:context"
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:context",
+    "verify:all": "pnpm verify && pnpm contracts:check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

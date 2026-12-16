@@ -66,6 +66,7 @@ function parseFrontmatter(relativePath) {
 // 1. Required context files exist and are non-empty.
 const requiredFiles = [
   'CLAUDE.md',
+  '.env.example',
   '.mcp.json',
   '.claude/settings.json',
   '.claude/agents/stellar-protocol-reviewer.md',
@@ -90,7 +91,13 @@ const requiredFiles = [
   'docs/decisions/0004-stellar-integration-and-cap84.md',
   'docs/decisions/0005-soroban-contract-workspace.md',
   'docs/decisions/0006-ai-native-context-architecture.md',
+  'docs/development/local-setup.md',
+  'docs/development/environment.md',
+  'docs/development/testing.md',
+  'docs/development/debugging.md',
   'docs/plans/foundation-implementation-plan.md',
+  'SECURITY.md',
+  'apps/web/.env.example',
 ];
 for (const relativePath of requiredFiles) {
   const absolutePath = fromRoot(relativePath);

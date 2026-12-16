@@ -1,6 +1,6 @@
 # MuxLedger Foundation Implementation Plan
 
-Status: **In progress**
+Status: **In progress — milestones 1–9 verified; final docs and clean-clone validation in progress**
 Started: 2026-12-16
 Owner: Founding engineering / Claude Code
 
@@ -39,18 +39,19 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 
 ## Commit plan
 
-| #   | Commit                                                                          | Scope                                                                     | Status   |
-| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------- |
-| 1   | `chore: bootstrap pnpm workspace, tooling, and foundation plan`                 | Git, workspace, strict TS, ESLint, Prettier, lockfile, plan               | Complete |
-| 2   | `docs: define product context, architecture, and ADRs`                          | Product docs, architecture, ADR foundation, root README                   | Complete |
-| 3   | `feat(claude): add AI-native context, rules, agents, and docs MCP`              | Lean `CLAUDE.md`, path rules, reviewers, settings, context validator      | Complete |
-| 4   | `feat(domain): add safe uint64 and CAP-84 address primitives`                   | `packages/domain`, `packages/stellar`, Vitest, CAP-84 tests               | Complete |
-| 5   | `ci: add validation workflow, dependency updates, and secret scanning`          | GitHub Actions checks, Dependabot, gitleaks                               | Complete |
-| 6   | `feat(api): add Fastify API foundation with config, logging, and health checks` | API server, validated env, logger, errors, `/health`                      | Complete |
-| 7   | `feat(api): add SQLite persistence, migration workflow, and worker scaffold`    | Drizzle, migrations, `/ready`, worker entry, migration skill              | Complete |
-| 8   | `feat(web): add Next.js dashboard shell and API health probe`                   | Dashboard shell, server-only env, API health status                       | Complete |
-| 9   | `feat(contracts): scaffold Soroban workspace and verify WASM build`             | Rust toolchain, contract shell, tests, CLI build, CI job                  | Complete |
-| 10  | `docs: add development guide, environment example, and final validation`        | `.env.example`, development/security docs, final context and verification | Planned  |
+| #   | Commit                                                                          | Scope                                                                           | Status   |
+| --- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------- |
+| 1   | `chore: bootstrap pnpm workspace, tooling, and foundation plan`                 | Git, workspace, strict TS, ESLint, Prettier, lockfile, plan                     | Complete |
+| 2   | `docs: define product context, architecture, and ADRs`                          | Product docs, architecture, ADR foundation, root README                         | Complete |
+| 3   | `feat(claude): add AI-native context, rules, agents, and docs MCP`              | Lean `CLAUDE.md`, path rules, reviewers, settings, context validator            | Complete |
+| 4   | `feat(domain): add safe uint64 and CAP-84 address primitives`                   | `packages/domain`, `packages/stellar`, Vitest, CAP-84 tests                     | Complete |
+| 5   | `ci: add validation workflow, dependency updates, and secret scanning`          | GitHub Actions checks, Dependabot, gitleaks                                     | Complete |
+| 6   | `feat(api): add Fastify API foundation with config, logging, and health checks` | API server, validated env, logger, errors, `/health`                            | Complete |
+| 7   | `feat(api): add SQLite persistence, migration workflow, and worker scaffold`    | Drizzle, migrations, `/ready`, worker entry, migration skill                    | Complete |
+| 8   | `feat(web): add Next.js dashboard shell and API health probe`                   | Dashboard shell, server-only env, API health status                             | Complete |
+| 9   | `feat(contracts): scaffold Soroban workspace and verify WASM build`             | Rust toolchain, contract shell, tests, CLI build, CI job                        | Complete |
+| 10  | `docs: add environment examples and developer guides`                           | `.env.example`, development/security docs, updated README, CLAUDE.md, validator | Complete |
+| 11  | `docs: record clean-clone validation and finalize handoff`                      | Clean-clone verification, final plan status, session handoff notes              | Planned  |
 
 ## Security-critical invariants
 
@@ -77,6 +78,7 @@ reconciliation, authentication, custody, live indexing, and webhook delivery.
 | 7      | `pnpm verify`; `db:generate`, `drizzle-kit check`; bundled migrate CLI, server `/ready`, worker SIGTERM smoke | Passed; 106 JS tests (API 51, domain 34, stellar 21); migration replay idempotent; worker stays alive and logs shutdown |
 | 8      | `pnpm verify`; `next build`; production `next start` smoke with API up (Reachable) and down (Unavailable)     | Passed; 121 JS tests (web 15); dynamic page does not require API at build time                                          |
 | 9      | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:test`, `contracts:build` with Stellar CLI 30.1.0         | Passed; 1 Rust test; WASM built via `stellar contract build` (499 bytes, constructor only)                              |
+| 10     | `pnpm verify`; context validator on docs/examples; `gitleaks dir`                                             | Passed; 191 context checks, CLAUDE.md 124 lines, 29 Markdown files; no leaks found                                      |
 
 ## Session handoff notes
 

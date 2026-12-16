@@ -66,19 +66,25 @@ SQLite or Stellar adapters.
 Run commands from the repository root. Exact versions live in `package.json`,
 `pnpm-lock.yaml`, `contracts/Cargo.lock`, and `contracts/rust-toolchain.toml`.
 
-| Goal                       | Command                             |
-| -------------------------- | ----------------------------------- |
-| Install JS workspace       | `pnpm install --frozen-lockfile`    |
-| Format / verify formatting | `pnpm format` / `pnpm format:check` |
-| Lint                       | `pnpm lint`                         |
-| Typecheck all workspaces   | `pnpm typecheck`                    |
-| Run JS tests               | `pnpm test`                         |
-| Build apps                 | `pnpm build`                        |
-| Validate AI context files  | `pnpm check:context`                |
-| Full JS verification       | `pnpm verify`                       |
+| Goal                             | Command                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------- |
+| Install JS workspace             | `pnpm install --frozen-lockfile`                                              |
+| Local API env setup / validation | `cp .env.example apps/api/.env`, `pnpm env:check`                             |
+| Generate / apply DB migrations   | `pnpm db:generate` / `pnpm db:migrate`                                        |
+| Run API / web / worker locally   | `pnpm dev:api` / `pnpm dev:web` / `pnpm dev:worker`                           |
+| Format / verify formatting       | `pnpm format` / `pnpm format:check`                                           |
+| Lint / typecheck / JS tests      | `pnpm lint` / `pnpm typecheck` / `pnpm test`                                  |
+| Build apps                       | `pnpm build`                                                                  |
+| Validate AI context files        | `pnpm check:context`                                                          |
+| Full JS verification             | `pnpm verify`                                                                 |
+| Contracts fmt/clippy/test/build  | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:test`, `contracts:build` |
+| Full contracts verification      | `pnpm contracts:check` (needs Stellar CLI 30.x)                               |
+| Full repository verification     | `pnpm verify:all`                                                             |
 
-API, database, web, contract, and CI commands are documented in the root
-`README.md` and `docs/development/` as those workspaces are completed.
+Details for setup, environment, tests, and debugging are in
+`docs/development/local-setup.md`, `environment.md`, `testing.md`, and
+`debugging.md`. Run `pnpm contracts:*` from the root or `cargo`/`stellar` inside
+`contracts/` so `rust-toolchain.toml` is selected.
 
 ## Working rules
 
