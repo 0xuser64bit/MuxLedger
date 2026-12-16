@@ -1,12 +1,26 @@
-import type { Metadata } from 'next';
+import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/newsreader';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'MuxLedger — Engineering Foundation',
+  title: {
+    default: 'MuxLedger · Operator console',
+    template: '%s · MuxLedger',
+  },
   description:
-    'Foundation status for MuxLedger, Stellar-native virtual-account reconciliation infrastructure.',
+    'MuxLedger issues CAP-84 muxed contract destinations on Stellar, verifies incoming SAC payments from RPC, and reconciles them to customers and invoices with exact integer accounting.',
+  applicationName: 'MuxLedger',
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#0f211f',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

@@ -1,0 +1,72 @@
+'use client';
+
+import { useActionState, useState } from 'react';
+
+import { AlertIcon, EyeIcon, EyeOffIcon, LockIcon } from '../../components/icons';
+import { loginAction } from './actions';
+import styles from './login.module.css';
+
+export function LoginForm({ nextPath }: { readonly nextPath: string }) {
+  const [state, formAction] = useActionState(loginAction, { error: null });
+  const [showPassword, setShowPassword] = useState(false);
+
+  return (
+    <>
+      <h1 className={styles.formHeading}>Operator sign in</h1>
+      <p className={styles.formIntro}>
+        This console is restricted to the operator. Pages load server-side and your browser never
+        receives the API token.
+      </p>
+
+      <form action={formAction} className={styles.form}>
+        <input type="hidden" name="next" value={nextPath} />
+        <div className={styles.field}>
+          <label htmlFor="operator-password" className={styles.label}>
+            Operator password
+          </label>
+          <div className={styles.passwordWrap}>
+            <input
+              id="operator-password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              className={styles.input}
+              autoComplete="current-password"
+              autoFocus
+              required
+              placeholder="Enter your operator password"
+              aria-invalid={state.error ? true : undefined}
+              aria-describedby={state.error ? 'login-error' : undefined}
+            />
+            <button
+              type="button"
+              className={styles.reveal}
+              onClick={() => setShowPassword((shown) => !shown)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
+            </button>
+          </div>
+        </div>
+
+        {state.error ? (
+          <p id="login-error" className={styles.error} role="alert">
+            <AlertIcon size={16} />
+            <span>{state.error}</span>
+          </p>
+        ) : null}
+
+        <button type="submit" className={styles.submit}>
+          <LockIcon size={16} />
+          Sign in to console
+        </button>
+      </form>
+
+      <p className={styles.formMeta}>
+        <span>HttpOnly session cookie</span>
+        <span>12-hour expiry</span>
+        <span>Server-side API token</span>
+      </p>
+    </>
+  );
+}

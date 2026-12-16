@@ -1,0 +1,163 @@
+'use client';
+
+import Link from 'next/link';
+import { useActionState, useState } from 'react';
+
+import { createDestinationAction } from '../../app/actions/destinations';
+import type { ActionState } from '../../lib/action-state';
+import { SubmitButton } from '../submit-button';
+import { FormError, ui } from '../ui';
+import styles from '../forms.module.css';
+
+const INITIAL_STATE: ActionState = { status: 'idle', message: null };
+
+export interface DestinationCustomerOption {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface DestinationInvoiceOption {
+  readonly id: string;
+  readonly reference: string;
+  readonly customerName: string;
+}
+
+type TargetType = 'invoice' | 'customer';
+
+export function DestinationForm({
+  customers,
+  invoices,
+  initialInvoiceId,
+  initialCustomerId,
+}: {
+  readonly customers: readonly DestinationCustomerOption[];
+  readonly invoices: readonly DestinationInvoiceOption[];
+  readonly initialInvoiceId?: string;
+  readonly initialCustomerId?: string;
+}) {
+  const [state, formAction] = useActionState(createDestinationAction, INITIAL_STATE);
+  const validInitialInvoice =
+    initialInvoiceId && invoices.some((invoice) => invoice.id === initialInvoiceId)
+      ? initialInvoiceId
+      : undefined;
+  const validInitialCustomer =
+    initialCustomerId && customers.some((customer) => customer.id === initialCustomerId)
+      ? initialCustomerId
+      : undefined;
+
+  const [targetType, setTargetType] = useState<TargetType>(
+    validInitialInvoice !== undefined
+      ? 'invoice'
+      : validInitialCustomer !== undefined
+        ? 'customer'
+        : invoices.length > 0
+          ? 'invoice'
+          : 'customer',
+  );
+  const [tenantId, setTenantId] = useState(
+    validInitialInvoice ?? validInitialCustomer ?? invoices[0]?.id ?? customers[0]?.id ?? '',
+  );
+
+  const errors = state.fieldErrors ?? {};
+  const invoiceOptions = invoices;
+  const customerOptions = customers;
+
+  function selectType(nextType: TargetType) {
+    setTargetType(nextType);
+    if (nextType === 'invoice') {
+      setTenantId(validInitialInvoice ?? invoiceOptions[0]?.id ?? '');
+    } else {
+      setTenantId(validInitialCustomer ?? customerOptions[0]?.id ?? '');
+    }
+  }
+
+  const options =
+    targetType === 'invoice'
+      ? invoiceOptions.map((invoice) => ({
+          id: invoice.id,
+          label: `${invoice.reference} · ${invoice.customerName}`,
+        }))
+      : customerOptions.map((customer) => ({ id: customer.id, label: customer.name }));
+
+  return (
+    <form action={formAction} className={ui.formGrid} noValidate>
+      {state.status === 'error' && state.message ? <FormError message={state.message} /> : null}
+      <input type="hidden" name="targetType" value={targetType} />
+
+      <fieldset className={ui.field} style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className={ui.fieldLabel} style={{ marginBottom: '0.4rem' }}>
+          Attach destination to
+        </legend>
+        <div className={styles.targetSwitch}>
+          <label
+            className={`${styles.targetOption ?? ''} ${invoiceOptions.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
+          >
+            <input
+              type="radio"
+              name="targetTypeChoice"
+              value="invoice"
+              className={styles.targetInput}
+              checked={targetType === 'invoice'}
+              disabled={invoiceOptions.length === 0}
+              onChange={() => selectType('invoice')}
+            />
+            <span className={styles.targetTitle}>Invoice</span>
+            <span className={styles.targetHint}>
+              Reconciled against an expected amount on that invoice.
+            </span>
+          </label>
+          <label
+            className={`${styles.targetOption ?? ''} ${customerOptions.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
+          >
+            <input
+              type="radio"
+              name="targetTypeChoice"
+              value="customer"
+              className={styles.targetInput}
+              checked={targetType === 'customer'}
+              disabled={customerOptions.length === 0}
+              onChange={() => selectType('customer')}
+            />
+            <span className={styles.targetTitle}>Customer account</span>
+            <span className={styles.targetHint}>
+              Attributed to the customer without counting toward an invoice.
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div className={ui.field}>
+        <label htmlFor="destination-target" className={ui.fieldLabel}>
+          {targetType === 'invoice' ? 'Invoice' : 'Customer'}
+        </label>
+        <select
+          id="destination-target"
+          name="targetId"
+          className={ui.select}
+          value={tenantId}
+          onChange={(event) => setTenantId(event.target.value)}
+          aria-invalid={errors.targetId ? true : undefined}
+          aria-describedby={errors.targetId ? 'destination-target-error' : undefined}
+        >
+          {options.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        {errors.targetId ? (
+          <p id="destination-target-error" className={ui.fieldError}>
+            {errors.targetId}
+          </p>
+        ) : null}
+      </div>
+
+      <div className={ui.formActions}>
+        <SubmitButton pendingText="Issuing destination…">Issue destination</SubmitButton>
+        <Link href="/destinations" className={`${ui.btn} ${ui.btnGhost ?? ''}`}>
+          Cancel
+        </Link>
+      </div>
+    </form>
+  );
+}
