@@ -11,7 +11,7 @@ or real credentials.
 | ------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | All JS tests              | `pnpm test`                                                                     | Vitest in every workspace with a `test` script                        |
 | API only                  | `pnpm --filter @muxledger/api test`                                             | Config, auth, issuance, ingestion, reconciliation, schema, worker/CLI |
-| Web only                  | `pnpm --filter @muxledger/web test`                                             | Env parser and API health client                                      |
+| Web only                  | `pnpm --filter @muxledger/web test`                                             | Env, session, rate-limit, API client, exact formatting, console logic |
 | Domain/stellar            | `pnpm --filter @muxledger/domain test`, `pnpm --filter @muxledger/stellar test` | Exact i128/uint64, SDK address/event/RPC boundary                     |
 | Single file               | `pnpm --filter @muxledger/api test -- test/ingestion.test.ts`                   | Vitest from the package directory                                     |
 | Full JS verification      | `pnpm verify`                                                                   | Format check, lint, typecheck, tests, builds, AI context              |
@@ -73,21 +73,24 @@ or real credentials.
 - **Protocol fixtures:** verify against official docs/SDK; document provenance.
   Upgrades require updating fixtures/tests and ADRs.
 
-## Current coverage map (265 JS tests + 1 Rust test)
+## Current coverage map (346 JS tests + 1 Rust test)
 
-| Area                  | Tests                                                                                     | What is verified                                                                                                                                 |
-| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| API config/env        | `env.test.ts`                                                                             | Required/optional vars, enums/ranges, token/contract validation, RPC URL rules, ingestion parsing, placeholder production rejection, no raw echo |
-| Auth                  | `auth.test.ts`                                                                            | Bearer enforcement on `/v1`, scheme handling, 401 envelope + header, token not logged, public probes                                             |
-| Issuance API          | `issuance-api.test.ts`                                                                    | Customers, invoices (exact amounts/asset), destinations (customer/invoice/mismatch/collision retry/exhaustion), reads, validation/conflicts      |
-| Persistence           | `product-schema.test.ts`, `database.test.ts`, `migrations.test.ts`, `migrate-cli.test.ts` | Constraints, FK restrict, rollback, exact text preservation, committed migrations/replay, file persistence                                       |
-| Ingestion             | `ingestion.test.ts`                                                                       | Cursor/lag/gaps/pagination/bounds, verification, idempotent replay, unmatched, ignored/failed events, fail-closed errors, collision guard        |
-| Reconciliation        | `reconciliation.test.ts`                                                                  | Status derivation, exact big values, unmatched/customer-only exclusion, payment listing/order, auth/404/400                                      |
-| Errors/logging/health | `errors.test.ts`, `logger.test.ts`, `health.test.ts`, `load-dotenv.test.ts`               | Envelopes, unexpected error hiding, logs redaction, health/ready, env file precedence                                                            |
-| Worker                | `worker.test.ts`, `worker-main.test.ts`                                                   | Disabled/enabled runtime, sequential polls, error retry, abort/wait/idempotent stop, real child process keepalive/SIGTERM                        |
-| Domain                | 69 tests                                                                                  | `uint64`, `i128`, aggregate/sum, invoice balance status, no floats/numbers                                                                       |
-| Stellar adapter       | 51 tests                                                                                  | Address/CAP-84 validation/formatting, SAC event decoding (topics/data/extra keys/malformed), RPC URL/request validation                          |
-| Web                   | 15 tests                                                                                  | Server env validation, health client success/invalid/network/timeout, dynamic build smoke                                                        |
+| Area                  | Tests                                                                                                   | What is verified                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API config/env        | `env.test.ts`                                                                                           | Required/optional vars, enums/ranges, token/contract validation, RPC URL rules, ingestion parsing, placeholder production rejection, no raw echo |
+| Auth                  | `auth.test.ts`                                                                                          | Bearer enforcement on `/v1`, scheme handling, 401 envelope + header, token not logged, public probes                                             |
+| Issuance API          | `issuance-api.test.ts`                                                                                  | Customers, invoices (exact amounts/asset), destinations (customer/invoice/mismatch/collision retry/exhaustion), reads, validation/conflicts      |
+| Persistence           | `product-schema.test.ts`, `database.test.ts`, `migrations.test.ts`, `migrate-cli.test.ts`               | Constraints, FK restrict, rollback, exact text preservation, committed migrations/replay, file persistence                                       |
+| Ingestion             | `ingestion.test.ts`                                                                                     | Cursor/lag/gaps/pagination/bounds, verification, idempotent replay, unmatched, ignored/failed events, fail-closed errors, collision guard        |
+| Reconciliation        | `reconciliation.test.ts`                                                                                | Status derivation, exact big values, unmatched/customer-only exclusion, payment listing/order, auth/404/400                                      |
+| Errors/logging/health | `errors.test.ts`, `logger.test.ts`, `health.test.ts`, `load-dotenv.test.ts`, `security-headers.test.ts` | Envelopes, unexpected error hiding, logs redaction, health/ready, env file precedence, headers, 64 KiB body limit                                |
+| Operator API          | `operator-api.test.ts`                                                                                  | Customer/destination lists, payment filters/pagination, auth, `/v1/status` cursor telemetry/error codes/idle/retention                           |
+| Worker                | `worker.test.ts`, `worker-main.test.ts`                                                                 | Disabled/enabled runtime, sequential polls, error retry, abort/wait/idempotent stop, real child process keepalive/SIGTERM                        |
+| Backups               | `backup-cli.test.ts`                                                                                    | Online SQLite backup preserves schema/data; safe failure without destination                                                                     |
+| Domain                | 69 tests                                                                                                | `uint64`, `i128`, aggregate/sum, invoice balance status, no floats/numbers                                                                       |
+| Stellar adapter       | 51 tests                                                                                                | Address/CAP-84 validation/formatting, SAC event decoding (topics/data/extra keys/malformed), RPC URL/request validation                          |
+| Web config/auth       | `env.test.ts`, `session.test.ts`, `rate-limit.test.ts`                                                  | Server env validation/placeholder rejection, HMAC token sign/verify/expiry/tamper, password compare, safe redirects, login throttle              |
+| Web API client/data   | `api-client.test.ts`, `action-validation.test.ts`, `amount.test.ts`, `console.test.ts`                  | Bearer/typed responses/error mapping/timeouts, form→base-unit validation, exact string formatting, attribution/sorting/ingestion summaries       |
 
 ## CI
 
@@ -100,5 +103,8 @@ or real credentials.
 3. **Scan for secrets:** gitleaks 8.30.1 over full Git history.
 
 Actions are pinned to commit SHAs with `contents: read`. Guest CI runs on GitHub
-are recorded in `docs/plans/initial-product-slice-plan.md`; never claim a CI run
-passed without checking it.
+are recorded in `docs/plans/initial-product-slice-plan.md` and
+`docs/plans/production-release-plan.md`; never claim a CI run passed without
+checking it. Live production verification (HTTPS API, Vercel console, real
+testnet CAP-84 transfers, browser flows) is also recorded in the production
+release plan.

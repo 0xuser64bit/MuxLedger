@@ -29,15 +29,15 @@ paths:
   Muxed addresses are rejected in contract data storage keys.
 - Wrap SDK errors in safe adapter errors. Do not echo untrusted input or
   signing material into errors/logs, and never log private keys or secret seeds.
-- Future ingestion/RPC code must verify chain data, model at-least-once
-  delivery, and decode XDR/ScVal with official SDK types—not string matching.
-  No live RPC calls, transaction signing/submission, or key handling are part
-  of the foundation.
+- Ingestion/RPC code must verify chain data, model at-least-once delivery, and
+  decode XDR/ScVal with official SDK types—not string matching. No custody,
+  transaction signing/submission, or key handling exists in product code. Live
+  testnet transfers for demo verification were signed outside the repository.
 - Contracts are `#![no_std]`, target `wasm32v1-none`, and must be built with
   `stellar contract build` (never direct `cargo build` for the deployable Wasm).
   Keep `soroban-sdk` and Stellar CLI major versions aligned with the target
   protocol. Run `cargo fmt --all --check`, `cargo clippy --workspace
 --all-targets -- -D warnings`, and `cargo test --workspace` before committing.
-- Do not add product contract methods, storage, events, or authorization logic
-  during foundation work. Contract responsibilities require explicit design,
-  threat model, and security review first.
+- The contract crate remains a constructor-only shell. Do not add product
+  contract methods, storage, events, or authorization logic without explicit
+  design, threat model, security review, and an ADR.

@@ -107,7 +107,7 @@ production while running):
 
 ```bash
 sqlite3 apps/api/data/muxledger.db \
-  "select stream_key, next_ledger, updated_at from ingestion_cursors;
+  "select stream_key, next_ledger, updated_at, last_polled_at, last_poll_status, last_poll_error_code, latest_ledger, oldest_ledger from ingestion_cursors;
    select count(*), min(ledger), max(ledger) from chain_payments;
    select event_id, ledger, tx_hash from chain_payments order by ledger desc limit 5;"
 ```
@@ -141,18 +141,63 @@ unique ID and DB primary key.
   mutate a destination row. Destinations are immutable and no delete/update API
   exists.
 
-## Dashboard shows Unavailable
+## Operator console shows configuration or data errors
 
-The Next.js page dynamically probes `{API_BASE_URL}/health` with 1.5s timeout
-and `no-store`; it never exposes raw errors/bodies and uses no token.
+The console (ADR 0010) redirects unauthenticated requests to `/login`, validates
+server-side env at request time, and maps API errors to safe copy (never raw
+bodies or tokens).
 
-1. Confirm API is running: `curl http://127.0.0.1:3001/health`.
-2. Check `API_BASE_URL` in the web server environment; default
-   `http://127.0.0.1:3001`. In containers `localhost` is the web container, not
-   the API container.
-3. Network failure shows "could not be reached"; timeout shows timeout copy;
-   non-expected response shows invalid-response copy.
-4. `pnpm --filter @muxledger/web build` does not require a running API.
+1. **"Operator access needs configuration"** on `/login`: set server-side
+   `API_ACCESS_TOKEN`, `DASHBOARD_PASSWORD`, and `SESSION_SECRET` (plus
+   `API_BASE_URL`). Production also rejects example secrets and non-loopback
+   `http://` API URLs; errors list variable names only. Restart or redeploy.
+2. **Wrong password / throttled**: expected errors are inline. Failed attempts
+   are throttled per server instance by hashed client IP (8/10 min). Wait for
+   the retry window or restart the instance; never log or paste the password.
+3. **Stuck at login / session lost**: verify the cookie `muxledger_session` is
+   present with `HttpOnly`, `SameSite=Lax`, and `Secure` in production.
+   Rotating `SESSION_SECRET` intentionally invalidates every session.
+4. **Console shows an API error panel**: check server-side `API_BASE_URL` and
+   that `API_ACCESS_TOKEN` matches the API. From the web server/Vercel, confirm
+   `curl -fsS $API_BASE_URL/health` and `/ready`. `unauthorized` copy on pages
+   usually means token mismatch or rotation on one side only. Unknown routes and
+   unknown IDs render the not-found views.
+5. **Browser token leak check**: rendered HTML, JS bundles, and cookies must
+   contain only the session cookie, never `API_ACCESS_TOKEN`,
+   `DASHBOARD_PASSWORD`, or `SESSION_SECRET`. This is verified by tests and
+   Playwright checks.
+
+## Ingestion telemetry and production operations
+
+- `GET /v1/status` (authenticated) and `/network` read the cursor row plus
+  configured scope; they never call RPC. Status labels:
+  - `Ingestion disabled` when `INGESTION_ENABLED=false`;
+  - `Awaiting worker report` when no cursor row exists (worker not started or
+    initial health poll failed before cursor creation);
+  - `Ingestion halted on error` when `last_poll_status='failed'` (inspect
+    `last_poll_error_code` and worker logs; cursor did not advance);
+  - `Worker may be offline` when `last_polled_at` is older than
+    `max(3 × INGESTION_POLL_INTERVAL_MS, 15s)`;
+  - `Listening on testnet` when telemetry is fresh and the last poll was
+    `processed` or `idle`.
+- Stored error codes are stable (`STELLAR_RPC_ERROR`, `INVALID_SAC_EVENT`,
+  `INGESTION_RETENTION_GAP`, etc.) and never contain raw messages or payloads.
+- If the console reports stale or failed ingestion, check
+  `docker compose -f docker-compose.deploy.yml ps` and
+  `docker compose -f docker-compose.deploy.yml logs -f --tail=100 api worker`
+  on the VM; confirm `/ready` and the worker's `ingestion.*` log lines.
+
+## Deployment and backups
+
+- Production topology and commands: `docs/development/deployment.md`.
+- Backups: `pnpm db:backup ./path.db` (local) or
+  `docker compose -f docker-compose.deploy.yml run --rm api node dist/db/backup-cli.js /app/data/backups/<file>.db`
+  (VM). The CLI rejects missing destinations, same-path overwrites, and
+  in-memory DBs. Backups contain customer/payment data; keep them off Git and
+  copy them off-host.
+- `pnpm --filter @muxledger/web build` does not require a running API.
+- Never run migrations automatically at startup; after deploying new code run
+  the migration CLI explicitly before starting/restarting services.
 
 ## Database and migrations
 

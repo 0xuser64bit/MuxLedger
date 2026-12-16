@@ -59,16 +59,17 @@ and only runs install scripts for explicitly allowed packages (`esbuild`,
 
 ```bash
 cp .env.example apps/api/.env
-# Optional: only if overriding the default web API URL
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-`.env.example` supplies a valid development placeholder token and valid
+`.`env.example`supplies a valid development placeholder token and valid
 synthetic contract addresses so the app boots; production rejects those
-placeholders. Replace `API_ACCESS_TOKEN`, `STELLAR_CONTRACT_ID`, and
-`STELLAR_ASSET_CONTRACT_ID` with your real testnet values when operating the
-product slice. Keep `INGESTION_ENABLED=false` until those values are real and
-you are ready to call RPC.
+placeholders.`apps/web/.env.example`supplies the matching local API token,
+operator password, session secret, and display-only XLM metadata. Replace`API_ACCESS_TOKEN`, `DASHBOARD_PASSWORD`, `SESSION_SECRET`,
+`STELLAR_CONTRACT_ID`, and `STELLAR_ASSET_CONTRACT_ID`with unique real values
+for shared or production use. Keep`INGESTION_ENABLED=false` until the contract
+values are real and you are ready to call RPC. Production deployment steps are
+in [Deployment](deployment.md).
 
 Validate configuration:
 
@@ -86,17 +87,23 @@ pnpm db:migrate
 ```
 
 This creates `apps/api/data/muxledger.db` (ignored) and applies committed
-migrations: baseline, customers/invoices/destinations, and
-chain_payments/ingestion_cursors. Server and worker never auto-migrate. Schema
-changes use `.claude/skills/database-migration/SKILL.md`.
+migrations: baseline, customers/invoices/destinations,
+chain_payments/ingestion_cursors, and ingestion telemetry. Server and worker
+never auto-migrate. Schema changes use
+`.claude/skills/database-migration/SKILL.md`.
 
 ## 5. Run locally
 
 ```bash
 pnpm dev:api      # Fastify API on http://127.0.0.1:3001
-pnpm dev:web      # Next.js status shell on http://localhost:3000
+pnpm dev:web      # Operator console on http://localhost:3000
 pnpm dev:worker   # Lifecycle/ingestion worker (no RPC polling while INGESTION_ENABLED=false)
 ```
+
+Sign in at <http://localhost:3000/login> using the `DASHBOARD_PASSWORD` from
+`apps/web/.env.local` (`local-operator-password-change-me` with the example
+file). The console stores only an HttpOnly session cookie in the browser and
+calls the API server-side using `API_ACCESS_TOKEN`.
 
 Probes:
 
@@ -201,7 +208,7 @@ gitleaks dir . --config .gitleaks.toml --redact --verbose
 ## 7. Verify the workspace
 
 ```bash
-pnpm verify           # format, lint, typecheck, 265 tests, builds, AI context
+pnpm verify           # format, lint, typecheck, 346 tests, builds, AI context
 pnpm contracts:check  # Rust fmt/clippy/test + Stellar CLI WASM build
 pnpm verify:all       # both (requires Stellar CLI on PATH)
 ```

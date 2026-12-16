@@ -66,21 +66,38 @@ contract/SAC you intend to operate, and disable ingestion until they are real.
 
 ## Web server variables (`apps/web`)
 
-Validated in `apps/web/src/config/env.ts`.
+Validated in `apps/web/src/config/env.ts` (ADR 0010). All values are
+server-only; never use `NEXT_PUBLIC_*` for tokens, passwords, signing keys, or
+private API URLs.
 
-| Variable       | Required | Default                 | Allowed values / notes                                                                     |
-| -------------- | -------- | ----------------------- | ------------------------------------------------------------------------------------------ |
-| `API_BASE_URL` | No       | `http://127.0.0.1:3001` | Absolute `http://` or `https://` URL. Server-side use only for the public `/health` probe. |
+| Variable             | Required | Default                 | Allowed values / notes                                                                                                              |
+| -------------------- | -------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`           | No       | `development`           | `development`, `test`, or `production`. Next/Vercel sets this automatically.                                                        |
+| `API_BASE_URL`       | No       | `http://127.0.0.1:3001` | Absolute `http://` or `https://` URL. Production requires HTTPS unless the host is loopback.                                        |
+| `API_ACCESS_TOKEN`   | **Yes**  | —                       | 32–512 non-whitespace characters; must match the API bearer token. Server-only.                                                     |
+| `DASHBOARD_PASSWORD` | **Yes**  | —                       | 12–256 characters, no newlines. Operator sign-in password.                                                                          |
+| `SESSION_SECRET`     | **Yes**  | —                       | 32–512 non-whitespace characters. HMAC-SHA256 key for session tokens; rotating invalidates sessions.                                |
+| `ASSET_CODE`         | No       | unset                   | Optional display-only asset code (`[A-Za-z0-9]{1,12}`, normalized uppercase). Must be paired with `ASSET_DECIMALS`.                 |
+| `ASSET_DECIMALS`     | No       | unset                   | Optional display-only decimals (`0..18`). Must be paired with `ASSET_CODE`. Without metadata, amounts render as grouped base units. |
 
 `apps/web/.env.example`:
 
 ```dotenv
 API_BASE_URL=http://127.0.0.1:3001
+API_ACCESS_TOKEN=local-dev-token-change-me-0123456789abcdef
+DASHBOARD_PASSWORD=local-operator-password-change-me
+SESSION_SECRET=local-session-secret-change-me-0123456789abcdef
+ASSET_CODE=XLM
+ASSET_DECIMALS=7
 ```
 
-The dashboard has no product workflows and does not need `API_ACCESS_TOKEN`. If
-a future server-rendered dashboard calls `/v1`, its token must be a separate
-server-only variable and never `NEXT_PUBLIC_*`.
+Production rejects the example web secrets (`API_ACCESS_TOKEN`,
+`DASHBOARD_PASSWORD`, `SESSION_SECRET`) and any non-loopback `http://`
+`API_BASE_URL`. The browser never sees these variables: it receives only the
+`muxledger_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production,
+12-hour expiry). Local dev sign-in uses the example password above; replace all
+secrets for shared/production deployments. Full deployment values and commands
+are in [Deployment](deployment.md).
 
 ## Secrets and safety rules
 
@@ -112,3 +129,26 @@ no start ledger is configured; payments in earlier ledgers are not backfilled
 automatically. A cursor that falls behind the RPC retention window fails closed
 (`INGESTION_RETENTION_GAP`) rather than skipping ledgers. The worker never
 auto-runs migrations; run `pnpm db:migrate` before starting it.
+
+Each poll updates cursor telemetry (`last_polled_at`, `last_poll_status` of
+`idle`/`processed`/`failed`, `last_poll_error_code`, `latest_ledger`,
+`oldest_ledger`). `/v1/status` and the console `/network` page read these
+fields; the API never calls RPC itself. Telemetry stores stable codes only and
+never raw error messages or payloads. If the worker stops reporting before
+every stream has a cursor row, the console shows "Awaiting worker report"
+rather than claiming ingestion is healthy.
+
+## SQLite online backups
+
+`pnpm db:backup ./data/backup.db` runs `apps/api/src/db/backup-cli.ts` using
+the validated API env and better-sqlite3's online backup API. It refuses
+in-memory databases, missing destinations, and a destination equal to
+`DATABASE_PATH`. In Docker, run:
+
+```bash
+docker compose -f docker-compose.deploy.yml run --rm api \
+  node dist/db/backup-cli.js /app/data/backups/muxledger-$(date -u +%Y%m%dT%H%M%SZ).db
+```
+
+Backups contain customer and payment data; keep them off Git and copy them
+off-host. There is no scheduled backup service in the repository.

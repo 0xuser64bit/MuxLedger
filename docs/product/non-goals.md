@@ -13,12 +13,13 @@ The current slice must not implement or pretend to implement:
 2. **Custody or key management.** No private keys, seed phrases, hardware
    signers, key derivation, or secret storage for on-chain accounts.
 3. **Multi-user/multi-tenant auth.** One deployment serves one operator with one
-   `API_ACCESS_TOKEN`. No registration, login, sessions, roles, RBAC, or tenant
-   isolation.
+   `API_ACCESS_TOKEN`; the console adds only one operator password and stateless
+   signed session cookie. No registration, roles, RBAC, or tenant isolation.
 4. **Webhook delivery.** No outbound event notifications, subscriber secrets,
    retry workers, or dead-letter queues.
-5. **Operator dashboard workflows.** The web app remains a foundation-status
-   shell; product workflows are API-first until a focused UI design exists.
+5. **Multi-operator or workflow-approval console features.** The authenticated
+   operator console is implemented; user administration, approval chains,
+   manual overrides, exports, and reporting suites are not.
 6. **Mainnet or multi-asset operation.** Testnet, one configured pooled contract,
    and one configured SAC asset only.
 7. **Custom contract functionality.** No pooled-contract methods, storage,
@@ -31,11 +32,31 @@ The current slice must not implement or pretend to implement:
 10. **Fake completeness.** Placeholder routes, tables, jobs, or contract methods
     must not imply unbuilt capabilities.
 
+## Production console increment non-goals
+
+ADR 0010 accepts a single-operator console session model; it must not grow into
+multi-user identity, roles, or tenant isolation. In particular, the console is
+not:
+
+1. **A multi-user account system.** There is no registration, password reset,
+   OAuth, per-user session store, RBAC, or tenant boundary. One operator
+   password and one API token govern one deployment.
+2. **A token-exposing browser app.** The API bearer token never enters HTML,
+   browser storage, cookies, or client bundles. The session cookie proves
+   operator sign-in; it is not the API credential.
+3. **A custody or signing surface.** No wallet connection, key handling, or
+   transaction submission is added for UI convenience.
+4. **A manual ledger editor.** Payments and destinations stay immutable; the
+   console does not reassign attribution, delete destinations, or force invoice
+   status.
+5. **A scheduler or backup service.** Backups are explicit operator commands;
+   no cron service is included.
+
 ## Later product scope (requires explicit planning)
 
-- multi-tenant identity, role separation, API-key lifecycle, and audit trails;
+- multi-tenant identity, role separation, API-key lifecycle, per-session
+  revocation, and audit trails;
 - webhook subscriptions and reliable at-least-once delivery;
-- operator dashboard for issuance, payments, and reconciliation;
 - destination retirement/replacement policy and operator adjustments with audit;
 - archival backfill/rebuild after RPC retention gaps;
 - additional assets/contracts and mainnet operations.

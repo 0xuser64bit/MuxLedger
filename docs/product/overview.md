@@ -82,15 +82,14 @@ underlying contract holds the asset.
 
 ## Current status
 
-The **AI-native engineering foundation is complete and verified**, including
-workspace tooling, Fastify API, worker lifecycle, SQLite/Drizzle migrations,
-CAP-84 address primitives, Soroban toolchain shell, CI, and Claude Code context.
+The **engineering foundation and initial product slice are complete and
+verified**. The repository now also ships the **production console increment**
+(ADR 0010) and is deployed on Stellar testnet: a server-side-rendered operator
+console with HMAC-signed sessions, bearer-authenticated issuance and read APIs,
+verified idempotent Soroban RPC ingestion with cursor telemetry, and exact
+derived invoice reconciliation.
 
-The repository is now implementing the **initial product slice** defined in
-[Scope](scope.md) and ADRs 0007–0009: single-tenant bearer-authenticated API,
-CAP-84 destination issuance tied to customers/invoices, exact `i128` amounts,
-verified and idempotent Soroban RPC ingestion, and derived invoice
-reconciliation. It is still testnet-only, single-contract/single-asset, without
-custody/signing, webhooks, multi-tenant auth, or mainnet. Implementation status
-is tracked in the
-[initial product slice plan](../plans/initial-product-slice-plan.md).
+The live product remains testnet-only, single-tenant, and one-contract/one-SAC,
+without custody/signing, webhooks, multi-user roles/tenant isolation, mainnet,
+or custom contract logic. Implementation status is tracked in the
+[production release plan](../plans/production-release-plan.md).

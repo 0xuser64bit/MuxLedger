@@ -5,13 +5,13 @@ business will issue virtual payment destinations using Stellar CAP-84 muxed
 contract addresses (`W...`), associate them with customers/invoices, and
 reconcile incoming payments from verified Soroban RPC events.
 
-**Current phase: initial product slice implemented and verified.** ADRs 0007–0009
-define the accepted slice: single-tenant bearer auth, testnet-only
-one-contract/one-SAC scope, immutable CAP-84 destination issuance with
-customer/invoice attribution, exact `i128` amounts, verified idempotent worker
-RPC ingestion, and derived invoice reconciliation queries. Multi-tenant auth,
-mainnet, custody/signing, webhooks, dashboard product workflows, and custom
-contract logic remain out of scope unless explicitly requested with an ADR.
+**Current phase: production testnet product deployed and verified.** ADRs
+0007–0010 define the accepted scope: single-tenant bearer API, testnet-only
+one-contract/one-SAC ingestion, immutable CAP-84 destinations and exact `i128`
+reconciliation, plus a deployable authenticated operator console with
+server-side sessions and ingestion telemetry. Multi-user accounts/RBAC,
+mainnet, custody/signing, webhooks, and custom contract logic remain out of
+scope unless explicitly requested with an ADR.
 
 ## Critical invariants (never violate)
 
@@ -37,13 +37,18 @@ contract logic remain out of scope unless explicitly requested with an ADR.
    routes in constant time; health probes stay public. It authorizes only the
    off-chain API, never on-chain actions. No custody, signing, or transaction
    submission exists.
+9. **Browser session boundary.** The API token, operator password, and session
+   signing secret stay server-side. Browsers hold only the HMAC-signed
+   `HttpOnly` session cookie; console pages/actions call the API server-side.
 
 ## Architecture map
 
 ```text
-apps/api        Fastify /v1 (bearer auth, customers/invoices/destinations,
-                reconciliation reads) + worker ingestion + SQLite/Drizzle
-apps/web        Next.js App Router status shell (no token/DB/chain access yet)
+apps/api        Fastify /v1 (bearer auth, issuance, reconciliation, payments
+                filters, status telemetry) + worker ingestion + SQLite/Drizzle
+                + explicit migrations and online backup CLI
+apps/web        Authenticated Next.js operator console (server-side BFF,
+                HMAC sessions, exact display formatting, no DB/SDK access)
 packages/domain Exact uint64/i128 + invoice-balance primitives, zero runtime deps
 packages/stellar/ Only backend home for @stellar/stellar-sdk: addresses,
                 CAP-84 SAC event decoder, RPC client, test-only /testing subpath
@@ -54,8 +59,9 @@ docs/           Product, architecture, ADRs, development, plans
 
 Dependency direction: `apps/api → packages/stellar → packages/domain` and
 `apps/api → packages/domain`. `packages/domain` imports no frameworks, SDKs, or
-I/O. The worker never imports Fastify routes. `apps/web` calls only public API
-health, never SQLite, tokens, or Stellar adapters.
+I/O. The worker never imports Fastify routes. `apps/web` talks to the API only
+over HTTP from server-side code; it never imports SQLite/Drizzle or Stellar
+SDKs and never exposes tokens to browser bundles.
 
 ## Read only what the task needs
 
@@ -68,6 +74,7 @@ health, never SQLite, tokens, or Stellar adapters.
 | Stellar addresses, CAP-84, SDK, RPC, or contracts        | `docs/decisions/0004-stellar-integration-and-cap84.md`, `0005-soroban-contract-workspace.md`         |
 | Product slice status or resuming product work            | `docs/plans/initial-product-slice-plan.md`, `docs/product/scope.md`                                  |
 | Auth, network/config scope, issuance, ingestion          | ADRs `0007`, `0008`, `0009` in `docs/decisions/`                                                     |
+| Operator console, sessions, telemetry, deployment        | ADR `0010`, `docs/plans/production-release-plan.md`, `docs/development/deployment.md`                |
 | Setup, env vars, tests, debugging                        | `docs/development/` (see `local-setup.md`, `environment.md`, `testing.md`, `debugging.md`)           |
 | Foundation history                                       | `docs/plans/foundation-implementation-plan.md`                                                       |
 | Database schema or migration work                        | `.claude/skills/database-migration/SKILL.md` and `docs/decisions/0003-sqlite-drizzle-persistence.md` |
@@ -77,25 +84,26 @@ health, never SQLite, tokens, or Stellar adapters.
 Run commands from the repository root. Exact versions live in `package.json`,
 `pnpm-lock.yaml`, `contracts/Cargo.lock`, and `contracts/rust-toolchain.toml`.
 
-| Goal                             | Command                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------- |
-| Install JS workspace             | `pnpm install --frozen-lockfile`                                              |
-| Local API env setup / validation | `cp .env.example apps/api/.env`, `pnpm env:check`                             |
-| Generate / apply DB migrations   | `pnpm db:generate` / `pnpm db:migrate`                                        |
-| Run API / web / worker locally   | `pnpm dev:api` / `pnpm dev:web` / `pnpm dev:worker`                           |
-| Format / verify formatting       | `pnpm format` / `pnpm format:check`                                           |
-| Lint / typecheck / JS tests      | `pnpm lint` / `pnpm typecheck` / `pnpm test`                                  |
-| Build apps                       | `pnpm build`                                                                  |
-| Validate AI context files        | `pnpm check:context`                                                          |
-| Full JS verification             | `pnpm verify`                                                                 |
-| Contracts fmt/clippy/test/build  | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:test`, `contracts:build` |
-| Full contracts verification      | `pnpm contracts:check` (needs Stellar CLI 30.x)                               |
-| Full repository verification     | `pnpm verify:all`                                                             |
+| Goal                            | Command                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------- |
+| Install JS workspace            | `pnpm install --frozen-lockfile`                                                |
+| Local API/web env setup         | `cp .env.example apps/api/.env`, `cp apps/web/.env.example apps/web/.env.local` |
+| Generate / apply DB migrations  | `pnpm db:generate` / `pnpm db:migrate`                                          |
+| Online SQLite backup            | `pnpm db:backup ./data/backup.db`                                               |
+| Run API / web / worker locally  | `pnpm dev:api` / `pnpm dev:web` / `pnpm dev:worker`                             |
+| Format / verify formatting      | `pnpm format` / `pnpm format:check`                                             |
+| Lint / typecheck / JS tests     | `pnpm lint` / `pnpm typecheck` / `pnpm test`                                    |
+| Build apps                      | `pnpm build`                                                                    |
+| Validate AI context files       | `pnpm check:context`                                                            |
+| Full JS verification            | `pnpm verify`                                                                   |
+| Contracts fmt/clippy/test/build | `pnpm contracts:fmt`, `contracts:clippy`, `contracts:test`, `contracts:build`   |
+| Full contracts verification     | `pnpm contracts:check` (needs Stellar CLI 30.x)                                 |
+| Full repository verification    | `pnpm verify:all`                                                               |
 
-Details for setup, environment, tests, and debugging are in
-`docs/development/local-setup.md`, `environment.md`, `testing.md`, and
-`debugging.md`. Run `pnpm contracts:*` from the root or `cargo`/`stellar` inside
-`contracts/` so `rust-toolchain.toml` is selected.
+Details for setup, environment, tests, debugging, and production deployment are
+in `docs/development/local-setup.md`, `environment.md`, `testing.md`,
+`debugging.md`, and `deployment.md`. Run `pnpm contracts:*` from the root or
+`cargo`/`stellar` inside `contracts/` so `rust-toolchain.toml` is selected.
 
 ## Working rules
 

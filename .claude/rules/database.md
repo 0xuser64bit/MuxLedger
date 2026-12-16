@@ -8,8 +8,10 @@ paths:
 
 # Database Rules
 
-- Drizzle schema declarations live in `apps/api/src/db/schema.ts`. Do not create
-  product tables until the product design and migration are explicitly scoped.
+- Drizzle schema declarations live in `apps/api/src/db/schema.ts`. Product
+  schema changes require an explicit migration and tests. Migration `0003`
+  adds last-writer telemetry columns to `ingestion_cursors`; keep them nullable
+  and additive.
 - Generate migrations with `pnpm db:generate` after editing schema. Commit the
   generated SQL and `drizzle/meta/` journal. Never edit an applied migration;
   create a new migration to correct it.

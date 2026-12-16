@@ -44,8 +44,8 @@ under `.claude/rules/`.
 
 ## Current scope and implemented controls
 
-The engineering foundation and initial product slice are implemented. The
-product slice includes:
+The engineering foundation, initial product slice, and production console
+increment (ADR 0010) are implemented. The deployed product includes:
 
 - **Single-tenant bearer auth** for `/v1/*`: required `API_ACCESS_TOKEN`
   (32–512 non-whitespace chars), SHA-256 + `timingSafeEqual` comparison,
@@ -53,6 +53,21 @@ product slice includes:
   no token/header logging, no CORS. Production rejects the example token and
   example contract addresses. One token grants full access to this single
   tenant; there are no user accounts, roles, or tenant isolation.
+- **Statement console session boundary** (`apps/web`): the API token, operator
+  password, and `SESSION_SECRET` stay server-side in validated environment
+  variables. Browser sign-in compares `DASHBOARD_PASSWORD` in constant time,
+  throttles repeated failures in memory per instance using hashed client keys,
+  and sets an HMAC-SHA256 signed `muxledger_session` cookie
+  (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production, 12-hour
+  expiry). Post-login redirects accept only same-origin paths. Every console
+  page and server action re-verifies the session. Production rejects example
+  web secrets and non-loopback HTTP API URLs. All product API calls run
+  server-side; tokens never appear in HTML, cookies, or browser bundles.
+- **Hardened web/API responses:** API `/v1` responses set
+  `cache-control: no-store`, `nosniff`, frame deny, and no-referrer headers;
+  request bodies are capped at 64 KiB. The web app sets CSP
+  frame/base/form/object restrictions, frame deny, nosniff, referrer,
+  permissions, and HSTS headers and is marked `noindex`.
 - **Testnet-only, one-contract/one-SAC scope** validated through the official
   SDK; RPC URLs must be HTTPS or loopback HTTP and cannot embed credentials.
 - **Immutable CAP-84 destination issuance** with CSPRNG `uint64` decimal IDs,
@@ -62,16 +77,25 @@ product slice includes:
   asset-contract filter, strict CAP-84 SAC transfer decoding, confirmation lag,
   explicit cursor, retention-gap fail-closed policy, successful transaction and
   ledger/hash consistency checks, DB-enforced event-ID idempotency, atomic
-  payment insert, cursor advance only after complete successful scans.
+  payment insert, cursor advance only after complete successful scans, and
+  last-writer telemetry storing stable error codes only.
 - **Exact reconciliation** using positive `i128` canonical strings per row and
   `bigint` aggregates; invoice status is derived, never stored; unmatched and
-  customer-only payments are visible but excluded from invoice totals.
+  customer-only payments are visible but excluded from invoice totals. Web
+  display formatting uses string-based exact math with optional display-only
+  asset metadata.
+- **Explicit persistence operations:** additive migrations run only through
+  `db:migrate`/the migration CLI; an online SQLite backup CLI writes consistent
+  copies to a new path.
+- **Deployment isolation:** API/worker run on the Oracle VM behind Caddy TLS
+  with the API bound to loopback `127.0.0.1:4410`; the web console runs on
+  Vercel with server-only environment variables. Secrets exist only in ignored
+  `.env` files and platform environment configuration.
 
-The slice intentionally contains **no** custody, private keys, signing,
-transaction submission, fee sponsorship, multi-tenant auth, webhook delivery,
-mainnet support, custom contract methods, or product dashboard workflows.
-Anything that adds these needs explicit scope, an ADR, threat modeling, tests,
-and security review.
+The product intentionally contains **no** custody, private keys, signing,
+transaction submission, fee sponsorship, multi-user accounts/RBAC, webhook
+delivery, mainnet support, or custom contract methods. Anything that adds these
+needs explicit scope, an ADR, threat modeling, tests, and security review.
 
 ## Secrets and safe Git practices
 

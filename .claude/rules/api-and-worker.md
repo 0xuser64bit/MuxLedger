@@ -23,7 +23,14 @@ requestId } }`; log the underlying cause server-side only. Keep 404 responses
   in the same envelope with code `not_found`.
 - Use the injected structured logger (`request.log` / `app.log`), never
   `console.*`. Log JSON fields rather than string concatenation. Never log
-  tokens, cookies, authorization headers, private keys, or raw untrusted input.
+  tokens, cookies, passwords, authorization headers, private keys, or raw
+  untrusted input.
+- Ingestion telemetry stores only stable error codes and ledger counters; never
+  persist raw RPC messages/payloads. Only the worker writes cursor/telemetry
+  fields; `/v1/status` is read-only and never calls RPC.
+- Keep `/v1` responses JSON envelopes with `cache-control: no-store` and the
+  configured security headers; request bodies stay capped (64 KiB). New routes
+  stay inside the bearer-protected `/v1` plugin except `/health` and `/ready`.
 - The worker is a separate process entry point. It may share domain and
   persistence code with the API but must never import Fastify route modules or
   expose HTTP endpoints. Its `stop()` lifecycle must be idempotent, and startup
