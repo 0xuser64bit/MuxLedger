@@ -6,6 +6,8 @@ import process from 'node:process';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { TEST_API_ACCESS_TOKEN, TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID } from './helpers.js';
+
 const directories: string[] = [];
 
 afterEach(() => {
@@ -25,6 +27,9 @@ describe('worker entry point', () => {
         ...process.env,
         DATABASE_PATH: path.join(directory, 'worker.db'),
         LOG_LEVEL: 'info',
+        API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+        STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+        STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

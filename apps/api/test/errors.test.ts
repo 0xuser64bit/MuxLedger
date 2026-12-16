@@ -2,26 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
 import { AppError } from '../src/lib/errors.js';
-import { createLogger } from '../src/lib/logger.js';
-
-const testConfig = { NODE_ENV: 'test' as const, LOG_LEVEL: 'info' as const };
+import { makeTestEnv, migratedTestDatabase, testLogger } from './helpers.js';
 
 function makeLoggedApp() {
   const lines: string[] = [];
-  const logger = createLogger(testConfig, {
-    write(message: string): void {
-      lines.push(message);
-    },
+  const env = makeTestEnv({ LOG_LEVEL: 'info' });
+  const app = buildApp({
+    config: env,
+    logger: testLogger(env, lines),
+    database: migratedTestDatabase(),
   });
-  const database = {
-    ping(): void {
-      /* test fake: database is considered ready */
-    },
-    close(): void {
-      /* test fake: no resources to close */
-    },
-  };
-  const app = buildApp({ config: testConfig, logger, database });
   return {
     app,
     logs(): string {

@@ -211,6 +211,12 @@ importers:
 
   apps/api:
     dependencies:
+      '@muxledger/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@muxledger/stellar':
+        specifier: workspace:*
+        version: link:../../packages/stellar
       better-sqlite3:
         specifier: 13.2.0
         version: 13.2.0

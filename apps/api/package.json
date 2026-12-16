@@ -21,6 +21,8 @@
     "worker:start": "node dist/worker/main.js"
   },
   "dependencies": {
+    "@muxledger/domain": "workspace:*",
+    "@muxledger/stellar": "workspace:*",
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.10",

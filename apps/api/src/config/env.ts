@@ -1,4 +1,11 @@
+import { isContractAddress, isAllowedStellarRpcUrl } from '@muxledger/stellar';
 import { z } from 'zod';
+
+export const EXAMPLE_API_ACCESS_TOKEN = 'local-dev-token-change-me-0123456789abcdef';
+export const EXAMPLE_STELLAR_CONTRACT_ID =
+  'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+export const EXAMPLE_STELLAR_ASSET_CONTRACT_ID =
+  'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -12,6 +19,18 @@ const envSchema = z.object({
     .max(1024)
     .refine((value) => !value.includes('\0'))
     .default('./data/muxledger.db'),
+  API_ACCESS_TOKEN: z
+    .string()
+    .min(32)
+    .max(512)
+    .refine((value) => !/\s/.test(value)),
+  STELLAR_NETWORK: z.literal('testnet').default('testnet'),
+  STELLAR_RPC_URL: z
+    .string()
+    .refine(isAllowedStellarRpcUrl)
+    .default('https://soroban-testnet.stellar.org'),
+  STELLAR_CONTRACT_ID: z.string().refine(isContractAddress),
+  STELLAR_ASSET_CONTRACT_ID: z.string().refine(isContractAddress),
 });
 
 export type Env = Readonly<z.infer<typeof envSchema>>;
@@ -48,6 +67,7 @@ function formatIssue(issue: z.core.$ZodIssue): string {
 /**
  * Validates environment configuration once at process startup. Unknown
  * variables are ignored; invalid variables fail with a sanitized error.
+ * Placeholder values from `.env.example` are rejected in production.
  */
 export function loadEnv(source: Readonly<Record<string, string | undefined>>): Env {
   const result = envSchema.safeParse(source);
@@ -56,5 +76,23 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>>): E
     throw new EnvValidationError(result.error.issues.map(formatIssue));
   }
 
-  return Object.freeze(result.data);
+  const env = result.data;
+
+  if (env.NODE_ENV === 'production') {
+    const issues: string[] = [];
+    if (env.API_ACCESS_TOKEN === EXAMPLE_API_ACCESS_TOKEN) {
+      issues.push('API_ACCESS_TOKEN: must not use the example placeholder in production');
+    }
+    if (env.STELLAR_CONTRACT_ID === EXAMPLE_STELLAR_CONTRACT_ID) {
+      issues.push('STELLAR_CONTRACT_ID: must not use the example placeholder in production');
+    }
+    if (env.STELLAR_ASSET_CONTRACT_ID === EXAMPLE_STELLAR_ASSET_CONTRACT_ID) {
+      issues.push('STELLAR_ASSET_CONTRACT_ID: must not use the example placeholder in production');
+    }
+    if (issues.length > 0) {
+      throw new EnvValidationError(issues);
+    }
+  }
+
+  return Object.freeze(env);
 }

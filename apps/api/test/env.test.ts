@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { EnvValidationError, loadEnv } from '../src/config/env.js';
+import {
+  EXAMPLE_API_ACCESS_TOKEN,
+  EXAMPLE_STELLAR_ASSET_CONTRACT_ID,
+  EXAMPLE_STELLAR_CONTRACT_ID,
+  EnvValidationError,
+  loadEnv,
+} from '../src/config/env.js';
+import { TEST_API_ACCESS_TOKEN, TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID } from './helpers.js';
+
+const baseEnv = {
+  API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+  STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+  STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+};
 
 function expectEnvError(source: Record<string, string | undefined>): EnvValidationError {
   try {
@@ -16,38 +29,57 @@ function expectEnvError(source: Record<string, string | undefined>): EnvValidati
 }
 
 describe('loadEnv', () => {
-  it('returns safe development defaults when optional variables are absent', () => {
-    expect(loadEnv({})).toEqual({
+  it('returns safe defaults when optional variables are absent', () => {
+    expect(loadEnv(baseEnv)).toEqual({
       NODE_ENV: 'development',
       HOST: '127.0.0.1',
       PORT: 3001,
       LOG_LEVEL: 'info',
       DATABASE_PATH: './data/muxledger.db',
+      API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+      STELLAR_NETWORK: 'testnet',
+      STELLAR_RPC_URL: 'https://soroban-testnet.stellar.org',
+      STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+      STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
     });
   });
 
   it('parses explicit valid values and ignores unrelated environment variables', () => {
     expect(
       loadEnv({
+        ...baseEnv,
         NODE_ENV: 'production',
         HOST: ' 0.0.0.0 ',
         PORT: '8080',
         LOG_LEVEL: 'debug',
         DATABASE_PATH: './tmp/muxledger.db',
+        STELLAR_RPC_URL: 'https://rpc.example.test/stellar',
+        STELLAR_ASSET_CONTRACT_ID: 'CABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAFNSZ',
         PATH: '/usr/bin',
         UNRELATED_VALUE: 'ignored',
       }),
-    ).toEqual({
+    ).toMatchObject({
       NODE_ENV: 'production',
       HOST: '0.0.0.0',
       PORT: 8080,
       LOG_LEVEL: 'debug',
       DATABASE_PATH: './tmp/muxledger.db',
+      STELLAR_NETWORK: 'testnet',
+      STELLAR_RPC_URL: 'https://rpc.example.test/stellar',
     });
   });
 
+  it('accepts loopback http RPC URLs for local development', () => {
+    expect(
+      loadEnv({ ...baseEnv, STELLAR_RPC_URL: 'http://localhost:8000/rpc' }).STELLAR_RPC_URL,
+    ).toBe('http://localhost:8000/rpc');
+    expect(
+      loadEnv({ ...baseEnv, STELLAR_RPC_URL: 'http://127.0.0.1:8000/rpc' }).STELLAR_RPC_URL,
+    ).toBe('http://127.0.0.1:8000/rpc');
+  });
+
   it('accepts an in-memory SQLite path', () => {
-    expect(loadEnv({ DATABASE_PATH: ':memory:' }).DATABASE_PATH).toBe(':memory:');
+    expect(loadEnv({ ...baseEnv, DATABASE_PATH: ':memory:' }).DATABASE_PATH).toBe(':memory:');
   });
 
   it.each([
@@ -59,35 +91,65 @@ describe('loadEnv', () => {
     ['trace', 'trace'],
     ['silent', 'silent'],
   ] as const)('accepts log level %s', (input, expected) => {
-    expect(loadEnv({ LOG_LEVEL: input }).LOG_LEVEL).toBe(expected);
+    expect(loadEnv({ ...baseEnv, LOG_LEVEL: input }).LOG_LEVEL).toBe(expected);
   });
 
   it.each([
     ['lower bound port', '1'],
     ['upper bound port', '65535'],
   ])('accepts %s', (_label, port) => {
-    expect(loadEnv({ PORT: port }).PORT).toBe(Number(port));
+    expect(loadEnv({ ...baseEnv, PORT: port }).PORT).toBe(Number(port));
   });
 
-  it('reports all invalid variables without echoing their raw values', () => {
+  it('reports all missing required variables', () => {
+    const error = expectEnvError({});
+
+    expect(error.issues).toHaveLength(3);
+    const issues = error.issues.join('\n');
+    expect(issues).toContain('API_ACCESS_TOKEN');
+    expect(issues).toContain('STELLAR_CONTRACT_ID');
+    expect(issues).toContain('STELLAR_ASSET_CONTRACT_ID');
+  });
+
+  it('reports all invalid variables without echoing raw values', () => {
     const error = expectEnvError({
       NODE_ENV: 'staging-secret-value',
       HOST: '   ',
       PORT: 'not-a-port-secret',
       LOG_LEVEL: 'verbose-secret-value',
       DATABASE_PATH: '   ',
+      API_ACCESS_TOKEN: 'short-secret',
+      STELLAR_CONTRACT_ID: 'G-SECRET-CONTRACT',
+      STELLAR_ASSET_CONTRACT_ID: 'NOT-A-CONTRACT-SECRET',
+      STELLAR_NETWORK: 'mainnet-secret',
     });
 
-    expect(error.issues).toHaveLength(5);
+    expect(error.issues.length).toBeGreaterThanOrEqual(8);
     const issues = error.issues.join('\n');
-    expect(issues).toContain('NODE_ENV');
-    expect(issues).toContain('HOST');
-    expect(issues).toContain('PORT');
-    expect(issues).toContain('LOG_LEVEL');
-    expect(issues).toContain('DATABASE_PATH');
-    expect(error.message).not.toContain('staging-secret-value');
-    expect(error.message).not.toContain('not-a-port-secret');
-    expect(error.message).not.toContain('verbose-secret-value');
+    for (const variable of [
+      'NODE_ENV',
+      'HOST',
+      'PORT',
+      'LOG_LEVEL',
+      'DATABASE_PATH',
+      'API_ACCESS_TOKEN',
+      'STELLAR_CONTRACT_ID',
+      'STELLAR_ASSET_CONTRACT_ID',
+      'STELLAR_NETWORK',
+    ]) {
+      expect(issues).toContain(variable);
+    }
+    for (const secret of [
+      'staging-secret-value',
+      'not-a-port-secret',
+      'verbose-secret-value',
+      'short-secret',
+      'G-SECRET-CONTRACT',
+      'NOT-A-CONTRACT-SECRET',
+      'mainnet-secret',
+    ]) {
+      expect(error.message).not.toContain(secret);
+    }
   });
 
   it.each([
@@ -104,7 +166,54 @@ describe('loadEnv', () => {
     ['DATABASE_PATH whitespace', { DATABASE_PATH: '   ' }],
     ['DATABASE_PATH null byte', { DATABASE_PATH: './data/bad\u0000name.db' }],
     ['DATABASE_PATH too long', { DATABASE_PATH: 'a'.repeat(1025) }],
-  ])('rejects %s', (_label, source) => {
-    expectEnvError(source);
+    ['API token too short', { API_ACCESS_TOKEN: 'a'.repeat(31) }],
+    ['API token too long', { API_ACCESS_TOKEN: 'a'.repeat(513) }],
+    ['API token whitespace', { API_ACCESS_TOKEN: `${'a'.repeat(20)} ${'b'.repeat(20)}` }],
+    ['network mainnet', { STELLAR_NETWORK: 'mainnet' }],
+    ['network empty', { STELLAR_NETWORK: '' }],
+    ['RPC remote http', { STELLAR_RPC_URL: 'http://rpc.example.test' }],
+    ['RPC ftp', { STELLAR_RPC_URL: 'ftp://rpc.example.test' }],
+    ['RPC credentials', { STELLAR_RPC_URL: 'https://user:secret@rpc.example.test' }],
+    ['RPC invalid', { STELLAR_RPC_URL: 'not-a-url' }],
+    [
+      'contract account',
+      { STELLAR_CONTRACT_ID: 'GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ' },
+    ],
+    [
+      'contract invalid checksum',
+      { STELLAR_CONTRACT_ID: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KN' },
+    ],
+    [
+      'asset contract invalid',
+      { STELLAR_ASSET_CONTRACT_ID: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KN' },
+    ],
+  ])('rejects %s', (_label, override) => {
+    expectEnvError({ ...baseEnv, ...override });
+  });
+
+  it('rejects example placeholders in production without echoing values', () => {
+    const error = expectEnvError({
+      NODE_ENV: 'production',
+      API_ACCESS_TOKEN: EXAMPLE_API_ACCESS_TOKEN,
+      STELLAR_CONTRACT_ID: EXAMPLE_STELLAR_CONTRACT_ID,
+      STELLAR_ASSET_CONTRACT_ID: EXAMPLE_STELLAR_ASSET_CONTRACT_ID,
+    });
+
+    expect(error.issues).toHaveLength(3);
+    expect(error.issues.join('\n')).toContain('API_ACCESS_TOKEN');
+    expect(error.issues.join('\n')).toContain('STELLAR_CONTRACT_ID');
+    expect(error.issues.join('\n')).toContain('STELLAR_ASSET_CONTRACT_ID');
+    expect(error.message).not.toContain(EXAMPLE_API_ACCESS_TOKEN);
+  });
+
+  it('allows explicit non-placeholder production configuration', () => {
+    const env = loadEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      API_ACCESS_TOKEN: 'prod-token-0123456789abcdefghijklmnopqrstuvwxyz',
+      STELLAR_CONTRACT_ID: 'CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR',
+      STELLAR_ASSET_CONTRACT_ID: 'CABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAFNSZ',
+    });
+    expect(env.NODE_ENV).toBe('production');
   });
 });

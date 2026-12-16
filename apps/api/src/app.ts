@@ -3,15 +3,17 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyError } from 'fastify';
 
 import type { Env } from './config/env.js';
-import type { DatabaseHealth } from './db/client.js';
+import type { DatabaseClient } from './db/client.js';
 import { AppError, errorResponse } from './lib/errors.js';
 import { createLogger, type Logger } from './lib/logger.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerV1Routes, type ProductRuntime } from './routes/v1.js';
 
 export interface BuildAppOptions {
-  config: Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
+  config: Env;
   logger?: Logger;
-  database: DatabaseHealth;
+  database: DatabaseClient;
+  runtime?: ProductRuntime | undefined;
 }
 
 const CLIENT_ERROR_CODES: Readonly<Record<number, { code: string; message: string }>> = {
@@ -34,7 +36,12 @@ function isClientError(error: FastifyError): boolean {
  * instance directly; `server.ts` owns process lifecycle and listening. Closing
  * the app closes the injected database client.
  */
-export function buildApp({ config, logger = createLogger(config), database }: BuildAppOptions) {
+export function buildApp({
+  config,
+  logger = createLogger(config),
+  database,
+  runtime,
+}: BuildAppOptions) {
   const app = Fastify({
     loggerInstance: logger,
     genReqId: () => randomUUID(),
@@ -79,6 +86,7 @@ export function buildApp({ config, logger = createLogger(config), database }: Bu
   });
 
   void app.register(registerHealthRoutes, { database });
+  void app.register(registerV1Routes, { config, database, runtime });
 
   return app;
 }

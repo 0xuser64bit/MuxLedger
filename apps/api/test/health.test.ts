@@ -1,27 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
-import { createDatabase, type DatabaseHealth } from '../src/db/client.js';
-import { createLogger } from '../src/lib/logger.js';
-
-const testConfig = { NODE_ENV: 'test' as const, LOG_LEVEL: 'silent' as const };
+import type { DatabaseClient } from '../src/db/client.js';
+import { makeTestEnv, migratedTestDatabase, testLogger } from './helpers.js';
 
 const apps: ReturnType<typeof buildApp>[] = [];
 
-function silentLogger() {
-  return createLogger(testConfig, {
-    write(): void {
-      /* test sink: discard logs */
-    },
+function makeApp() {
+  const env = makeTestEnv();
+  const app = buildApp({
+    config: env,
+    logger: testLogger(env),
+    database: migratedTestDatabase(),
   });
-}
-
-function makeMemoryDatabase(): DatabaseHealth {
-  return createDatabase({ path: ':memory:' });
-}
-
-function makeApp(database: DatabaseHealth = makeMemoryDatabase()) {
-  const app = buildApp({ config: testConfig, logger: silentLogger(), database });
   apps.push(app);
   return app;
 }
@@ -63,20 +54,23 @@ describe('GET /ready', () => {
   });
 
   it('returns a generic 503 and logs server-side when the database check fails', async () => {
-    const database: DatabaseHealth = {
+    const env = makeTestEnv({ LOG_LEVEL: 'info' });
+    const realDatabase = migratedTestDatabase();
+    const logs: string[] = [];
+    const database: DatabaseClient = {
+      ...realDatabase,
       ping(): void {
         throw new Error('sqlite-internal-detail-that-must-not-leak');
       },
-      close(): void {
-        /* fake database has no resources to close */
-      },
     };
-    const app = makeApp(database);
+    const app = buildApp({ config: env, logger: testLogger(env, logs), database });
+    apps.push(app);
 
     const response = await app.inject({ method: 'GET', url: '/ready' });
 
     expect(response.statusCode).toBe(503);
     expect(response.json()).toEqual({ status: 'not_ready', checks: { database: 'error' } });
     expect(response.body).not.toContain('sqlite-internal-detail-that-must-not-leak');
+    expect(logs.join('')).toContain('readiness.failed');
   });
 });

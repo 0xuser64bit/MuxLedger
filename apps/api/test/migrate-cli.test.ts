@@ -7,6 +7,8 @@ import process from 'node:process';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { TEST_API_ACCESS_TOKEN, TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID } from './helpers.js';
+
 const directories: string[] = [];
 
 afterEach(() => {
@@ -25,6 +27,9 @@ describe('db:migrate CLI', () => {
       ...process.env,
       DATABASE_PATH: databasePath,
       LOG_LEVEL: 'silent',
+      API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+      STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+      STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
     };
 
     const first = spawnSync(tsxBin, ['src/db/migrate-cli.ts'], {

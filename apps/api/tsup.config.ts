@@ -13,4 +13,7 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   splitting: false,
+  // Workspace packages export TypeScript source; bundle them into the API
+  // artifacts so `node dist/*.js` runs without a separate package build step.
+  noExternal: ['@muxledger/domain', '@muxledger/stellar'],
 });
