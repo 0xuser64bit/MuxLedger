@@ -8,7 +8,7 @@ const CANONICAL_UNSIGNED_DECIMAL = /^(0|[1-9][0-9]*)$/;
  */
 export type Uint64String = string & { readonly __brand: 'Uint64String' };
 
-export type DomainErrorCode = 'INVALID_UINT64';
+export type DomainErrorCode = 'INVALID_I128' | 'INVALID_UINT64';
 
 export class DomainError extends Error {
   readonly code: DomainErrorCode;

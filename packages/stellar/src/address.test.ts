@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { StellarAddressError, parseStellarAddress } from './index.js';
+import {
+  StellarAddressError,
+  formatMuxedContractAddress,
+  isContractAddress,
+  parseStellarAddress,
+} from './index.js';
 
 // Fixtures verified against @stellar/stellar-sdk 17.5.0 and Stellar docs.
 const ACCOUNT = 'GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ';
@@ -114,5 +119,59 @@ describe('parseStellarAddress', () => {
     const error = expectInvalidAddress('SECRET-USER-INPUT');
 
     expect(error.message).not.toContain('SECRET-USER-INPUT');
+  });
+});
+
+describe('isContractAddress', () => {
+  it('accepts only SDK-validated C addresses', () => {
+    expect(isContractAddress(CONTRACT)).toBe(true);
+    expect(isContractAddress(ACCOUNT)).toBe(false);
+    expect(isContractAddress(MUXED_ACCOUNT)).toBe(false);
+    expect(isContractAddress(W_SEVEN)).toBe(false);
+    expect(isContractAddress('CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')).toBe(false);
+    expect(isContractAddress(CONTRACT.slice(0, -1) + 'N')).toBe(false);
+    expect(isContractAddress(null)).toBe(false);
+    expect(isContractAddress(123)).toBe(false);
+  });
+});
+
+describe('formatMuxedContractAddress', () => {
+  it.each([
+    ['zero', '0', W_ZERO],
+    ['seven', '7', W_SEVEN],
+    ['uint64 max', '18446744073709551615', W_MAX],
+  ])('formats %s into the canonical CAP-84 W address', (_label, id, expectedAddress) => {
+    const address = formatMuxedContractAddress(CONTRACT, id);
+
+    expect(address).toBe(expectedAddress);
+    expect(parseStellarAddress(address)).toMatchObject({
+      kind: 'muxedContract',
+      address: expectedAddress,
+      baseAddress: CONTRACT,
+      muxedId: id,
+    });
+  });
+
+  it('rejects invalid contracts or non-canonical identifiers with a safe error', () => {
+    for (const args of [
+      [ACCOUNT, '1'],
+      [W_SEVEN, '1'],
+      [CONTRACT, '01'],
+      [CONTRACT, '-1'],
+      [CONTRACT, '18446744073709551616'],
+      [CONTRACT, 7],
+      [CONTRACT, 7n],
+      [null, '1'],
+    ] as const) {
+      expect(() => formatMuxedContractAddress(args[0], args[1])).toThrow(StellarAddressError);
+    }
+
+    try {
+      formatMuxedContractAddress('INVALID-SECRET-CONTRACT', 'INVALID-SECRET-ID');
+      throw new Error('Expected an error');
+    } catch (error) {
+      expect(error).toBeInstanceOf(StellarAddressError);
+      expect((error as Error).message).not.toContain('INVALID-SECRET');
+    }
   });
 });

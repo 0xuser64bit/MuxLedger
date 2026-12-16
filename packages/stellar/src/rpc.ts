@@ -1,0 +1,347 @@
+import { URL } from 'node:url';
+
+import type { ScVal } from '@stellar/stellar-sdk/xdr';
+import { Server } from '@stellar/stellar-sdk/rpc';
+
+import { isContractAddress } from './address.js';
+import type { StellarContractEvent } from './sac-events.js';
+
+const MAX_U32 = 0xffffffff;
+const MAX_RPC_TIMEOUT_MS = 2_147_483_647;
+const MAX_EVENT_LIMIT = 10_000;
+
+export type RpcOperation = 'config' | 'getEvents' | 'getHealth' | 'getTransaction';
+
+export class StellarRpcError extends Error {
+  readonly code = 'STELLAR_RPC_ERROR';
+  readonly operation: RpcOperation;
+
+  constructor(operation: RpcOperation, message = 'Stellar RPC request failed') {
+    super(message);
+    this.name = 'StellarRpcError';
+    this.operation = operation;
+  }
+}
+
+export interface StellarRpcHealth {
+  readonly status: 'healthy';
+  readonly latestLedger: number;
+  readonly oldestLedger: number;
+  readonly ledgerRetentionWindow: number;
+}
+
+export interface StellarEventsRangeRequest {
+  readonly contractIds: readonly string[];
+  readonly startLedger: number;
+  readonly endLedger: number;
+  readonly limit?: number;
+}
+
+export interface StellarEventsCursorRequest {
+  readonly contractIds: readonly string[];
+  readonly cursor: string;
+  readonly limit?: number;
+}
+
+export type StellarEventsRequest = StellarEventsRangeRequest | StellarEventsCursorRequest;
+
+export interface StellarEventsPage {
+  readonly events: readonly StellarContractEvent[];
+  readonly cursor: string;
+  readonly latestLedger: number;
+  readonly oldestLedger: number;
+}
+
+export interface StellarTransactionResult {
+  readonly status: 'SUCCESS' | 'FAILED' | 'NOT_FOUND';
+  readonly txHash: string;
+  readonly ledger: number | null;
+}
+
+export interface SorobanRpcClient {
+  getHealth(): Promise<StellarRpcHealth>;
+  getEvents(request: StellarEventsRequest): Promise<StellarEventsPage>;
+  getTransaction(txHash: string): Promise<StellarTransactionResult>;
+}
+
+export interface SorobanRpcClientOptions {
+  readonly rpcUrl: string;
+  readonly timeoutMs?: number;
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname === '[::1]'
+  );
+}
+
+/**
+ * Accepts HTTPS RPC URLs and HTTP only for loopback hosts. Embedded credentials
+ * are rejected so secrets never live in a committed or logged URL.
+ */
+export function isAllowedStellarRpcUrl(value: unknown): value is string {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.hostname.length === 0) {
+      return false;
+    }
+    if (url.protocol === 'https:') {
+      return true;
+    }
+    return url.protocol === 'http:' && isLoopbackHostname(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function parseLedgerValue(value: unknown, operation: RpcOperation): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > MAX_U32) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid ledger value');
+  }
+  return value;
+}
+
+function parseNonNegativeInteger(
+  value: unknown,
+  operation: RpcOperation,
+  maximum = Number.MAX_SAFE_INTEGER,
+): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > maximum) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid numeric value');
+  }
+  return value;
+}
+
+function parseNonEmptyString(value: unknown, operation: RpcOperation): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid string value');
+  }
+  return value;
+}
+
+function validateEventRequest(request: StellarEventsRequest): void {
+  if (
+    !Array.isArray(request.contractIds) ||
+    request.contractIds.length === 0 ||
+    request.contractIds.length > 5 ||
+    !request.contractIds.every((contractId) => isContractAddress(contractId))
+  ) {
+    throw new StellarRpcError('getEvents', 'Invalid contract filter');
+  }
+
+  const limit = request.limit ?? 100;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_EVENT_LIMIT) {
+    throw new StellarRpcError('getEvents', 'Invalid event limit');
+  }
+
+  if ('cursor' in request) {
+    if (typeof request.cursor !== 'string' || request.cursor.length === 0) {
+      throw new StellarRpcError('getEvents', 'Invalid event cursor');
+    }
+    return;
+  }
+
+  if (
+    !Number.isSafeInteger(request.startLedger) ||
+    !Number.isSafeInteger(request.endLedger) ||
+    request.startLedger < 0 ||
+    request.startLedger > MAX_U32 ||
+    request.endLedger < 0 ||
+    request.endLedger > MAX_U32 ||
+    request.endLedger <= request.startLedger
+  ) {
+    throw new StellarRpcError('getEvents', 'Invalid event ledger range');
+  }
+}
+
+function mapEvent(raw: unknown): StellarContractEvent {
+  const operation: RpcOperation = 'getEvents';
+
+  if (typeof raw !== 'object' || raw === null) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event');
+  }
+
+  const event = raw as Record<string, unknown>;
+  const contract =
+    event.contractId && typeof event.contractId === 'object' && 'contractId' in event.contractId
+      ? (event.contractId as { contractId: () => string }).contractId()
+      : null;
+
+  if (contract !== null && !isContractAddress(contract)) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event contract');
+  }
+
+  if (event.type !== 'contract' && event.type !== 'system') {
+    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event type');
+  }
+
+  if (!Array.isArray(event.topic) || event.value === undefined) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned invalid event data');
+  }
+
+  if (
+    event.inSuccessfulContractCall !== undefined &&
+    typeof event.inSuccessfulContractCall !== 'boolean'
+  ) {
+    throw new StellarRpcError(operation, 'Stellar RPC returned invalid event success state');
+  }
+
+  const mapped: StellarContractEvent = {
+    id: parseNonEmptyString(event.id, operation),
+    type: event.type,
+    ledger: parseLedgerValue(event.ledger, operation),
+    ledgerClosedAt: parseNonEmptyString(event.ledgerClosedAt, operation),
+    transactionIndex: parseNonNegativeInteger(event.transactionIndex, operation, MAX_U32),
+    operationIndex: parseNonNegativeInteger(event.operationIndex, operation, MAX_U32),
+    txHash: parseNonEmptyString(event.txHash, operation).toLowerCase(),
+    contractId: contract,
+    topics: event.topic as readonly ScVal[],
+    value: event.value as ScVal,
+    ...(typeof event.inSuccessfulContractCall === 'boolean'
+      ? { inSuccessfulContractCall: event.inSuccessfulContractCall }
+      : {}),
+  };
+
+  return mapped;
+}
+
+/**
+ * Creates the official Soroban RPC client boundary for the product slice.
+ * Raw SDK/transport errors are replaced with safe errors that do not expose
+ * URLs, payloads, or arbitrary RPC text.
+ */
+export function createSorobanRpcClient({
+  rpcUrl,
+  timeoutMs = 10_000,
+}: SorobanRpcClientOptions): SorobanRpcClient {
+  if (!isAllowedStellarRpcUrl(rpcUrl)) {
+    throw new StellarRpcError('config', 'Invalid Stellar RPC URL');
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_RPC_TIMEOUT_MS) {
+    throw new StellarRpcError('config', 'Invalid Stellar RPC timeout');
+  }
+
+  const url = new URL(rpcUrl);
+  const server = new Server(rpcUrl, {
+    allowHttp: url.protocol === 'http:',
+    timeout: timeoutMs,
+  });
+
+  return {
+    async getHealth(): Promise<StellarRpcHealth> {
+      let raw: unknown;
+      try {
+        raw = await server.getHealth();
+      } catch {
+        throw new StellarRpcError('getHealth');
+      }
+
+      if (typeof raw !== 'object' || raw === null) {
+        throw new StellarRpcError('getHealth', 'Stellar RPC returned an invalid health response');
+      }
+      const health = raw as Record<string, unknown>;
+      if (health.status !== 'healthy') {
+        throw new StellarRpcError('getHealth', 'Stellar RPC is not healthy');
+      }
+
+      return {
+        status: 'healthy',
+        latestLedger: parseLedgerValue(health.latestLedger, 'getHealth'),
+        oldestLedger: parseLedgerValue(health.oldestLedger, 'getHealth'),
+        ledgerRetentionWindow: parseNonNegativeInteger(
+          health.ledgerRetentionWindow,
+          'getHealth',
+          MAX_U32,
+        ),
+      };
+    },
+
+    async getEvents(request: StellarEventsRequest): Promise<StellarEventsPage> {
+      validateEventRequest(request);
+
+      const filters = [
+        {
+          type: 'contract' as const,
+          contractIds: [...request.contractIds],
+        },
+      ];
+      const limit = request.limit ?? 100;
+
+      let raw: unknown;
+      try {
+        raw =
+          'cursor' in request
+            ? await server.getEvents({ cursor: request.cursor, filters, limit })
+            : await server.getEvents({
+                startLedger: request.startLedger,
+                endLedger: request.endLedger,
+                filters,
+                limit,
+              });
+      } catch {
+        throw new StellarRpcError('getEvents');
+      }
+
+      if (typeof raw !== 'object' || raw === null) {
+        throw new StellarRpcError('getEvents', 'Stellar RPC returned an invalid events response');
+      }
+      const page = raw as Record<string, unknown>;
+      if (!Array.isArray(page.events)) {
+        throw new StellarRpcError('getEvents', 'Stellar RPC returned invalid events');
+      }
+
+      return {
+        events: page.events.map(mapEvent),
+        cursor: parseNonEmptyString(page.cursor, 'getEvents'),
+        latestLedger: parseLedgerValue(page.latestLedger, 'getEvents'),
+        oldestLedger: parseLedgerValue(page.oldestLedger, 'getEvents'),
+      };
+    },
+
+    async getTransaction(txHash: string): Promise<StellarTransactionResult> {
+      if (typeof txHash !== 'string' || txHash.length === 0) {
+        throw new StellarRpcError('getTransaction', 'Invalid transaction hash');
+      }
+
+      let raw: unknown;
+      try {
+        raw = await server.getTransaction(txHash);
+      } catch {
+        throw new StellarRpcError('getTransaction');
+      }
+
+      if (typeof raw !== 'object' || raw === null) {
+        throw new StellarRpcError(
+          'getTransaction',
+          'Stellar RPC returned an invalid transaction response',
+        );
+      }
+      const transaction = raw as Record<string, unknown>;
+      const responseHash = parseNonEmptyString(transaction.txHash, 'getTransaction').toLowerCase();
+
+      if (transaction.status === 'SUCCESS' || transaction.status === 'FAILED') {
+        return {
+          status: transaction.status,
+          txHash: responseHash,
+          ledger: parseLedgerValue(transaction.ledger, 'getTransaction'),
+        };
+      }
+
+      if (transaction.status === 'NOT_FOUND') {
+        return { status: 'NOT_FOUND', txHash: responseHash, ledger: null };
+      }
+
+      throw new StellarRpcError(
+        'getTransaction',
+        'Stellar RPC returned an invalid transaction status',
+      );
+    },
+  };
+}

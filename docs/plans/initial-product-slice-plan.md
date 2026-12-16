@@ -26,7 +26,7 @@ mainnet deployment, or webhook delivery system.
 | #   | Commit                                                                   | Scope                                                                                             | Status   |
 | --- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | -------- |
 | 12  | `docs: define initial product scope, auth, issuance, and ingestion ADRs` | ADRs 0007–0009, product docs, this plan, context validator                                        | Complete |
-| 13  | `feat(domain): add exact i128 amounts and CAP-84 address encoding`       | Exact amount/invoice-balance primitives, SDK-backed W encoding, SAC event and RPC adapters, tests | Planned  |
+| 13  | `feat(domain): add exact i128 amounts and CAP-84 address encoding`       | Exact amount/invoice-balance primitives, SDK-backed W encoding, SAC event and RPC adapters, tests | Complete |
 | 14  | `feat(api): add customer, invoice, and destination persistence`          | Drizzle schema, migration, repository helpers, migration tests                                    | Planned  |
 | 15  | `feat(api): add authenticated issuance and attribution API`              | Config/auth, customer/invoice/destination services/routes, deterministic issuance tests, docs     | Planned  |
 | 16  | `feat(worker): add verified idempotent RPC ingestion`                    | Ingestion schema/migration, RPC poller, cursor/retry/idempotency tests, worker lifecycle          | Planned  |
@@ -53,9 +53,10 @@ private `origin/main` after verification.
 
 ## Verification log
 
-| Commit | Checks                                                 | Result                                                    |
-| ------ | ------------------------------------------------------ | --------------------------------------------------------- |
-| 12     | `pnpm verify`; context validator; local `gitleaks dir` | Passed; 121 tests unchanged; 213 context checks; no leaks |
+| Commit | Checks                                                                | Result                                                                                |
+| ------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 12     | `pnpm verify`; context validator; local `gitleaks dir`                | Passed; 121 tests unchanged; 213 context checks; no leaks                             |
+| 13     | `pnpm verify`; red tests observed before implementation; gitleaks dir | Passed; 186 tests (domain 69, stellar 51, API 51, web 15); typecheck/lint/build clean |
 
 ## Session handoff notes
 

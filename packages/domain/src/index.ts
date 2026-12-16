@@ -1,4 +1,13 @@
 export {
+  I128_MAX,
+  calculateInvoiceBalance,
+  formatNonNegativeInteger,
+  parsePositiveI128,
+  type I128Amount,
+  type InvoiceBalance,
+  type InvoiceStatus,
+} from './amount.js';
+export {
   DomainError,
   UINT64_MAX,
   isUint64,
