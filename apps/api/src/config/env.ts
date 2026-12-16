@@ -33,7 +33,21 @@ const envSchema = z.object({
   STELLAR_ASSET_CONTRACT_ID: z.string().refine(isContractAddress),
 });
 
-export type Env = Readonly<z.infer<typeof envSchema>>;
+const MAX_LEDGER = 4_294_967_295;
+const envSchemaWithIngestion = envSchema.extend({
+  INGESTION_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  INGESTION_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(5000),
+  INGESTION_CONFIRMATION_LAG: z.coerce.number().int().min(0).max(100).default(1),
+  INGESTION_START_LEDGER: z.preprocess(
+    (value) => (value === '' || value === undefined ? undefined : value),
+    z.coerce.number().int().min(0).max(MAX_LEDGER).optional(),
+  ),
+});
+
+export type Env = Readonly<z.infer<typeof envSchemaWithIngestion>>;
 
 export class EnvValidationError extends Error {
   readonly issues: readonly string[];
@@ -70,7 +84,7 @@ function formatIssue(issue: z.core.$ZodIssue): string {
  * Placeholder values from `.env.example` are rejected in production.
  */
 export function loadEnv(source: Readonly<Record<string, string | undefined>>): Env {
-  const result = envSchema.safeParse(source);
+  const result = envSchemaWithIngestion.safeParse(source);
 
   if (!result.success) {
     throw new EnvValidationError(result.error.issues.map(formatIssue));

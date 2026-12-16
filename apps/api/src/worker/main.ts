@@ -1,9 +1,12 @@
 import process from 'node:process';
 
+import { createSorobanRpcClient } from '@muxledger/stellar';
+
 import { loadLocalEnvFile } from '../config/load-dotenv.js';
 import { loadRuntimeConfigOrExit } from '../config/load-runtime-config.js';
 import { createDatabase, type DatabaseClient } from '../db/client.js';
 import { createLogger, type Logger } from '../lib/logger.js';
+import { IngestionService } from '../modules/ingestion/service.js';
 import { startWorker, type WorkerRuntime } from './runtime.js';
 
 function waitForShutdownSignal(logger: Logger, runtime: WorkerRuntime): Promise<void> {
@@ -61,7 +64,30 @@ async function main(): Promise<void> {
 
   let runtime: WorkerRuntime;
   try {
-    runtime = startWorker({ logger, database });
+    let ingestion: IngestionService | undefined;
+
+    if (config.INGESTION_ENABLED) {
+      const rpc = createSorobanRpcClient({
+        rpcUrl: config.STELLAR_RPC_URL,
+        timeoutMs: 10_000,
+      });
+      ingestion = new IngestionService({
+        database,
+        rpc,
+        logger,
+        contractId: config.STELLAR_CONTRACT_ID,
+        assetContractId: config.STELLAR_ASSET_CONTRACT_ID,
+        confirmationLag: config.INGESTION_CONFIRMATION_LAG,
+        startLedger: config.INGESTION_START_LEDGER,
+      });
+    }
+
+    runtime = startWorker({
+      logger,
+      database,
+      ingestion,
+      pollIntervalMs: config.INGESTION_POLL_INTERVAL_MS,
+    });
   } catch (error) {
     logger.fatal({ err: error }, 'worker.start_failed');
     try {

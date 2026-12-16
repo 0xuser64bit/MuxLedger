@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createLogger } from '../src/lib/logger.js';
-import { startWorker } from '../src/worker/runtime.js';
+import { IngestionAbortedError } from '../src/modules/ingestion/errors.js';
+import { startWorker, type WorkerIngestion } from '../src/worker/runtime.js';
 
 function captureLogs() {
   const lines: string[] = [];
@@ -40,12 +41,19 @@ function makeFakeDatabase() {
   };
 }
 
+const runtimes: { stop(): Promise<void> }[] = [];
+
+afterEach(async () => {
+  await Promise.all(runtimes.splice(0).map((runtime) => runtime.stop()));
+});
+
 describe('startWorker', () => {
-  it('checks database readiness, logs start, and stops idempotently', async () => {
+  it('checks database readiness, logs disabled ingestion, and stops idempotently', async () => {
     const capture = captureLogs();
     const { calls, database } = makeFakeDatabase();
 
     const runtime = startWorker({ logger: capture.logger, database });
+    runtimes.push(runtime);
     expect(calls).toEqual({ pings: 1, closes: 0 });
 
     await runtime.stop();
@@ -54,6 +62,7 @@ describe('startWorker', () => {
     expect(calls).toEqual({ pings: 1, closes: 1 });
     expect(capture.entries().map((entry) => entry.msg)).toEqual([
       'worker.started',
+      'worker.ingestion_disabled',
       'worker.stopped',
     ]);
   });
@@ -73,5 +82,100 @@ describe('startWorker', () => {
     expect(() => startWorker({ logger: capture.logger, database })).toThrow('database unavailable');
     expect(calls.closes).toBe(0);
     expect(capture.entries()).toHaveLength(0);
+  });
+
+  it('polls sequentially, logs failures safely, and aborts/waits on stop', async () => {
+    const capture = captureLogs();
+    const { calls, database } = makeFakeDatabase();
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let polls = 0;
+    let pollStartedResolve: (() => void) | undefined;
+    const pollStarted = new Promise<void>((resolve) => {
+      pollStartedResolve = resolve;
+    });
+    let releaseSecondPoll: (() => void) | undefined;
+
+    const ingestion: WorkerIngestion = {
+      async pollOnce(signal?: AbortSignal): Promise<void> {
+        polls += 1;
+        const pollNumber = polls;
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        pollStartedResolve?.();
+
+        try {
+          if (pollNumber === 1) {
+            return;
+          }
+          await new Promise<void>((resolve, reject) => {
+            releaseSecondPoll = resolve;
+            if (signal?.aborted) {
+              reject(new IngestionAbortedError());
+              return;
+            }
+            signal?.addEventListener(
+              'abort',
+              () => {
+                reject(new IngestionAbortedError());
+              },
+              { once: true },
+            );
+          });
+        } finally {
+          inFlight -= 1;
+        }
+      },
+    };
+
+    const runtime = startWorker({
+      logger: capture.logger,
+      database,
+      ingestion,
+      pollIntervalMs: 5,
+    });
+    runtimes.push(runtime);
+
+    await pollStarted;
+    await vi.waitFor(() => expect(polls).toBeGreaterThanOrEqual(2));
+    expect(maxInFlight).toBe(1);
+
+    const stopped = runtime.stop();
+    releaseSecondPoll?.();
+    await stopped;
+
+    expect(calls.closes).toBe(1);
+    expect(inFlight).toBe(0);
+    expect(capture.entries().map((entry) => entry.msg)).toEqual(
+      expect.arrayContaining(['worker.started', 'worker.ingestion_enabled', 'worker.stopped']),
+    );
+  });
+
+  it('logs poll failures and keeps retrying without crashing', async () => {
+    const capture = captureLogs();
+    const { database } = makeFakeDatabase();
+    let polls = 0;
+    const ingestion: WorkerIngestion = {
+      async pollOnce(): Promise<void> {
+        polls += 1;
+        throw new Error('RPC unavailable');
+      },
+    };
+
+    const runtime = startWorker({
+      logger: capture.logger,
+      database,
+      ingestion,
+      pollIntervalMs: 5,
+    });
+    runtimes.push(runtime);
+
+    await vi.waitFor(() => expect(polls).toBeGreaterThanOrEqual(2));
+    expect(
+      capture.entries().filter((entry) => entry.msg === 'ingestion.poll_failed'),
+    ).not.toHaveLength(0);
+
+    await runtime.stop();
+    expect(capture.entries().map((entry) => entry.msg)).toContain('worker.stopped');
   });
 });

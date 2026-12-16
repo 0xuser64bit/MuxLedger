@@ -41,6 +41,40 @@ describe('loadEnv', () => {
       STELLAR_RPC_URL: 'https://soroban-testnet.stellar.org',
       STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
       STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+      INGESTION_ENABLED: false,
+      INGESTION_POLL_INTERVAL_MS: 5000,
+      INGESTION_CONFIRMATION_LAG: 1,
+    });
+  });
+
+  it('parses worker ingestion configuration exactly', () => {
+    expect(
+      loadEnv({
+        ...baseEnv,
+        INGESTION_ENABLED: 'true',
+        INGESTION_POLL_INTERVAL_MS: '1500',
+        INGESTION_CONFIRMATION_LAG: '0',
+        INGESTION_START_LEDGER: '123456',
+      }),
+    ).toMatchObject({
+      INGESTION_ENABLED: true,
+      INGESTION_POLL_INTERVAL_MS: 1500,
+      INGESTION_CONFIRMATION_LAG: 0,
+      INGESTION_START_LEDGER: 123456,
+    });
+
+    expect(
+      loadEnv({
+        ...baseEnv,
+        INGESTION_ENABLED: 'false',
+        INGESTION_POLL_INTERVAL_MS: '300000',
+        INGESTION_CONFIRMATION_LAG: '100',
+        INGESTION_START_LEDGER: '',
+      }),
+    ).toMatchObject({
+      INGESTION_ENABLED: false,
+      INGESTION_POLL_INTERVAL_MS: 300000,
+      INGESTION_CONFIRMATION_LAG: 100,
     });
   });
 
@@ -187,6 +221,18 @@ describe('loadEnv', () => {
       'asset contract invalid',
       { STELLAR_ASSET_CONTRACT_ID: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KN' },
     ],
+    ['ingestion enabled empty', { INGESTION_ENABLED: '' }],
+    ['ingestion enabled invalid', { INGESTION_ENABLED: 'yes' }],
+    ['ingestion enabled uppercase', { INGESTION_ENABLED: 'TRUE' }],
+    ['poll interval too low', { INGESTION_POLL_INTERVAL_MS: '999' }],
+    ['poll interval too high', { INGESTION_POLL_INTERVAL_MS: '300001' }],
+    ['poll interval fractional', { INGESTION_POLL_INTERVAL_MS: '1000.5' }],
+    ['confirmation lag negative', { INGESTION_CONFIRMATION_LAG: '-1' }],
+    ['confirmation lag too high', { INGESTION_CONFIRMATION_LAG: '101' }],
+    ['start ledger negative', { INGESTION_START_LEDGER: '-1' }],
+    ['start ledger too high', { INGESTION_START_LEDGER: '4294967296' }],
+    ['start ledger fractional', { INGESTION_START_LEDGER: '1.5' }],
+    ['start ledger not numeric', { INGESTION_START_LEDGER: 'abc' }],
   ])('rejects %s', (_label, override) => {
     expectEnvError({ ...baseEnv, ...override });
   });

@@ -1,4 +1,4 @@
-import { index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * Drizzle schema for MuxLedger's off-chain SQLite database.
@@ -48,3 +48,35 @@ export const destinations = sqliteTable(
     index('destinations_invoice_id_idx').on(table.invoiceId),
   ],
 );
+
+export const chainPayments = sqliteTable(
+  'chain_payments',
+  {
+    eventId: text('event_id').primaryKey(),
+    contractId: text('contract_id').notNull(),
+    assetContractId: text('asset_contract_id').notNull(),
+    muxedId: text('muxed_id').notNull(),
+    destinationId: text('destination_id').references(() => destinations.id, {
+      onDelete: 'restrict',
+    }),
+    fromAddress: text('from_address').notNull(),
+    amountMinor: text('amount_minor').notNull(),
+    txHash: text('tx_hash').notNull(),
+    ledger: integer('ledger').notNull(),
+    transactionIndex: integer('transaction_index').notNull(),
+    operationIndex: integer('operation_index').notNull(),
+    eventLedgerClosedAt: text('event_ledger_closed_at').notNull(),
+    ingestedAt: text('ingested_at').notNull(),
+  },
+  (table) => [
+    index('chain_payments_contract_muxed_id_idx').on(table.contractId, table.muxedId),
+    index('chain_payments_destination_id_idx').on(table.destinationId),
+    index('chain_payments_ledger_idx').on(table.ledger),
+  ],
+);
+
+export const ingestionCursors = sqliteTable('ingestion_cursors', {
+  streamKey: text('stream_key').primaryKey(),
+  nextLedger: integer('next_ledger').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});

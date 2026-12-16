@@ -1,0 +1,422 @@
+import {
+  parseSacTransferEvent,
+  type SacTransferPayment,
+  type SorobanRpcClient,
+  type StellarContractEvent,
+  type StellarEventsPage,
+  type StellarRpcHealth,
+} from '@muxledger/stellar';
+import { and, eq } from 'drizzle-orm';
+
+import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
+import { chainPayments, destinations, ingestionCursors } from '../../db/schema.js';
+import type { Logger } from '../../lib/logger.js';
+import { IngestionAbortedError, IngestionError } from './errors.js';
+
+const DEFAULT_PAGE_LIMIT = 100;
+const DEFAULT_MAX_PAGES = 1000;
+
+export interface IngestionServiceDeps {
+  readonly database: DatabaseClient;
+  readonly rpc: SorobanRpcClient;
+  readonly logger: Logger;
+  readonly contractId: string;
+  readonly assetContractId: string;
+  readonly confirmationLag: number;
+  readonly startLedger?: number | undefined;
+  readonly now?: () => Date;
+  readonly pageLimit?: number;
+  readonly maxPages?: number;
+}
+
+export type IngestionPollResult =
+  | {
+      readonly status: 'idle';
+      readonly nextLedger: number;
+      readonly latestLedger: number;
+    }
+  | {
+      readonly status: 'processed';
+      readonly fromLedger: number;
+      readonly toLedger: number;
+      readonly nextLedger: number;
+      readonly latestLedger: number;
+      readonly pages: number;
+      readonly inserted: number;
+      readonly duplicates: number;
+      readonly ignored: number;
+      readonly unmatched: number;
+    };
+
+interface PollCounts {
+  inserted: number;
+  duplicates: number;
+  ignored: number;
+  unmatched: number;
+}
+
+function assertNotAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new IngestionAbortedError();
+  }
+}
+
+/**
+ * Applies verified SAC payments from Stellar RPC into the off-chain ledger.
+ *
+ * The stream cursor advances only after a complete successful range scan.
+ * Payment insertion is keyed by the RPC event id in the database, so retries
+ * and overlapping scans are idempotent. All verification or RPC failures abort
+ * the scan without advancing the cursor.
+ */
+export class IngestionService {
+  readonly streamKey: string;
+  private readonly db: DrizzleDatabase;
+  private readonly rpc: SorobanRpcClient;
+  private readonly logger: Logger;
+  private readonly contractId: string;
+  private readonly assetContractId: string;
+  private readonly confirmationLag: number;
+  private readonly startLedger: number | undefined;
+  private readonly now: () => Date;
+  private readonly pageLimit: number;
+  private readonly maxPages: number;
+
+  constructor({
+    database,
+    rpc,
+    logger,
+    contractId,
+    assetContractId,
+    confirmationLag,
+    startLedger,
+    now = () => new Date(),
+    pageLimit = DEFAULT_PAGE_LIMIT,
+    maxPages = DEFAULT_MAX_PAGES,
+  }: IngestionServiceDeps) {
+    this.db = database.db;
+    this.rpc = rpc;
+    this.logger = logger;
+    this.contractId = contractId;
+    this.assetContractId = assetContractId;
+    this.confirmationLag = confirmationLag;
+    this.startLedger = startLedger;
+    this.now = now;
+    this.pageLimit = pageLimit;
+    this.maxPages = maxPages;
+    this.streamKey = `testnet:${assetContractId}:${contractId}`;
+  }
+
+  private readCursor(): number | undefined {
+    const row = this.db
+      .select({ nextLedger: ingestionCursors.nextLedger })
+      .from(ingestionCursors)
+      .where(eq(ingestionCursors.streamKey, this.streamKey))
+      .get();
+    return row?.nextLedger;
+  }
+
+  private ensureCursor(health: StellarRpcHealth): number {
+    const existing = this.readCursor();
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    let initialLedger: number;
+    if (this.startLedger !== undefined) {
+      if (this.startLedger < health.oldestLedger || this.startLedger > health.latestLedger) {
+        throw new IngestionError(
+          'INGESTION_START_LEDGER_OUT_OF_RETENTION',
+          'Configured ingestion start ledger is outside the RPC retained history',
+        );
+      }
+      initialLedger = this.startLedger;
+    } else {
+      initialLedger = health.latestLedger;
+    }
+
+    this.db
+      .insert(ingestionCursors)
+      .values({
+        streamKey: this.streamKey,
+        nextLedger: initialLedger,
+        updatedAt: this.now().toISOString(),
+      })
+      .onConflictDoNothing({ target: ingestionCursors.streamKey })
+      .run();
+
+    const stored = this.readCursor();
+    if (stored === undefined) {
+      throw new IngestionError('INGESTION_INVALID_CURSOR', 'Failed to initialize ingestion cursor');
+    }
+
+    this.logger.info(
+      { streamKey: this.streamKey, nextLedger: stored },
+      'ingestion.cursor_initialized',
+    );
+    return stored;
+  }
+
+  async pollOnce(signal?: AbortSignal): Promise<IngestionPollResult> {
+    assertNotAborted(signal);
+    const health = await this.rpc.getHealth();
+    assertNotAborted(signal);
+
+    const nextLedger = this.ensureCursor(health);
+
+    if (nextLedger < health.oldestLedger) {
+      this.logger.error(
+        {
+          streamKey: this.streamKey,
+          nextLedger,
+          oldestLedger: health.oldestLedger,
+          latestLedger: health.latestLedger,
+        },
+        'ingestion.retention_gap',
+      );
+      throw new IngestionError(
+        'INGESTION_RETENTION_GAP',
+        'Ingestion cursor precedes the RPC retained history',
+      );
+    }
+
+    const safeUpper = health.latestLedger - this.confirmationLag;
+    if (safeUpper < nextLedger) {
+      return {
+        status: 'idle',
+        nextLedger,
+        latestLedger: health.latestLedger,
+      };
+    }
+
+    const fromLedger = nextLedger;
+    const toLedger = safeUpper;
+    const counts: PollCounts = { inserted: 0, duplicates: 0, ignored: 0, unmatched: 0 };
+    let pages = 0;
+    let cursor: string | undefined;
+    const seenCursors = new Set<string>();
+    let reachedUpperBound = false;
+
+    this.logger.info({ streamKey: this.streamKey, fromLedger, toLedger }, 'ingestion.poll_started');
+
+    while (true) {
+      assertNotAborted(signal);
+      if (pages >= this.maxPages) {
+        throw new IngestionError(
+          'INGESTION_PAGE_LIMIT',
+          'Ingestion scan exceeded the maximum page count',
+        );
+      }
+
+      let page: StellarEventsPage;
+      if (cursor === undefined) {
+        page = await this.rpc.getEvents({
+          contractIds: [this.assetContractId],
+          startLedger: fromLedger,
+          endLedger: toLedger + 1,
+          limit: this.pageLimit,
+        });
+      } else {
+        page = await this.rpc.getEvents({
+          contractIds: [this.assetContractId],
+          cursor,
+          limit: this.pageLimit,
+        });
+      }
+
+      pages += 1;
+      assertNotAborted(signal);
+
+      for (const event of page.events) {
+        assertNotAborted(signal);
+        if (event.ledger > toLedger) {
+          reachedUpperBound = true;
+          break;
+        }
+        if (event.ledger < fromLedger) {
+          throw new IngestionError(
+            'INGESTION_UNEXPECTED_LEDGER',
+            'RPC returned an event outside the requested ledger range',
+          );
+        }
+        await this.processEvent(event, counts, signal);
+      }
+
+      if (reachedUpperBound || page.events.length < this.pageLimit) {
+        break;
+      }
+
+      if (!page.cursor || seenCursors.has(page.cursor)) {
+        throw new IngestionError(
+          'INGESTION_INVALID_CURSOR',
+          'RPC returned a repeated or missing pagination cursor',
+        );
+      }
+      seenCursors.add(page.cursor);
+      cursor = page.cursor;
+    }
+
+    this.db
+      .update(ingestionCursors)
+      .set({ nextLedger: toLedger + 1, updatedAt: this.now().toISOString() })
+      .where(eq(ingestionCursors.streamKey, this.streamKey))
+      .run();
+
+    this.logger.info(
+      {
+        streamKey: this.streamKey,
+        fromLedger,
+        toLedger,
+        pages,
+        inserted: counts.inserted,
+        duplicates: counts.duplicates,
+        ignored: counts.ignored,
+        unmatched: counts.unmatched,
+      },
+      'ingestion.poll_completed',
+    );
+
+    return {
+      status: 'processed',
+      fromLedger,
+      toLedger,
+      nextLedger: toLedger + 1,
+      latestLedger: health.latestLedger,
+      pages,
+      inserted: counts.inserted,
+      duplicates: counts.duplicates,
+      ignored: counts.ignored,
+      unmatched: counts.unmatched,
+    };
+  }
+
+  private async processEvent(
+    event: StellarContractEvent,
+    counts: PollCounts,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const classification = parseSacTransferEvent(event, {
+      assetContractId: this.assetContractId,
+      destinationContractId: this.contractId,
+    });
+
+    if (classification.kind === 'ignored') {
+      counts.ignored += 1;
+      this.logger.debug(
+        { streamKey: this.streamKey, eventId: event.id, reason: classification.reason },
+        'ingestion.event_ignored',
+      );
+      return;
+    }
+
+    const payment = classification.payment;
+    assertNotAborted(signal);
+
+    const transaction = await this.rpc.getTransaction(payment.txHash);
+    assertNotAborted(signal);
+
+    if (transaction.status === 'FAILED') {
+      counts.ignored += 1;
+      this.logger.warn(
+        {
+          streamKey: this.streamKey,
+          eventId: payment.eventId,
+          txHash: payment.txHash,
+          reason: 'failed_transaction',
+        },
+        'ingestion.event_ignored',
+      );
+      return;
+    }
+
+    if (transaction.status !== 'SUCCESS') {
+      throw new IngestionError(
+        'INGESTION_TRANSACTION_UNVERIFIED',
+        'Transaction could not be verified as successful',
+      );
+    }
+
+    if (
+      transaction.ledger !== event.ledger ||
+      transaction.txHash.toLowerCase() !== payment.txHash.toLowerCase()
+    ) {
+      throw new IngestionError(
+        'INGESTION_TRANSACTION_MISMATCH',
+        'Transaction verification did not match the event',
+      );
+    }
+
+    const outcome = this.persistPayment(payment);
+
+    if (!outcome.inserted) {
+      counts.duplicates += 1;
+      this.logger.debug(
+        { streamKey: this.streamKey, eventId: payment.eventId },
+        'ingestion.event_duplicate',
+      );
+      return;
+    }
+
+    counts.inserted += 1;
+    if (outcome.destinationId === null) {
+      counts.unmatched += 1;
+    }
+
+    this.logger.info(
+      {
+        streamKey: this.streamKey,
+        eventId: payment.eventId,
+        ledger: payment.ledger,
+        txHash: payment.txHash,
+        destinationId: outcome.destinationId,
+      },
+      'ingestion.event_ingested',
+    );
+  }
+
+  private persistPayment(payment: SacTransferPayment): {
+    inserted: boolean;
+    destinationId: string | null;
+  } {
+    const ingestedAt = this.now().toISOString();
+
+    return this.db.transaction((tx) => {
+      const destination = tx
+        .select({ id: destinations.id })
+        .from(destinations)
+        .where(
+          and(
+            eq(destinations.contractId, payment.contractId),
+            eq(destinations.muxedId, payment.muxedId),
+          ),
+        )
+        .get();
+      const destinationId = destination?.id ?? null;
+
+      const result = tx
+        .insert(chainPayments)
+        .values({
+          eventId: payment.eventId,
+          contractId: payment.contractId,
+          assetContractId: payment.assetContractId,
+          muxedId: payment.muxedId,
+          destinationId,
+          fromAddress: payment.fromAddress,
+          amountMinor: payment.amountMinor,
+          txHash: payment.txHash.toLowerCase(),
+          ledger: payment.ledger,
+          transactionIndex: payment.transactionIndex,
+          operationIndex: payment.operationIndex,
+          eventLedgerClosedAt: payment.ledgerClosedAt,
+          ingestedAt,
+        })
+        .onConflictDoNothing({ target: chainPayments.eventId })
+        .run();
+
+      return {
+        inserted: result.changes > 0,
+        destinationId,
+      };
+    });
+  }
+}

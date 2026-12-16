@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { isUniqueConstraintError } from '../../db/errors.js';
-import { customers, destinations, invoices } from '../../db/schema.js';
+import { chainPayments, customers, destinations, invoices } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { parseInput, validationError } from '../../lib/validation.js';
 
@@ -110,6 +110,17 @@ export class DestinationService {
         .where(and(eq(destinations.contractId, this.contractId), eq(destinations.muxedId, muxedId)))
         .get();
       if (existing) {
+        continue;
+      }
+
+      const existingPayment = this.db
+        .select({ eventId: chainPayments.eventId })
+        .from(chainPayments)
+        .where(
+          and(eq(chainPayments.contractId, this.contractId), eq(chainPayments.muxedId, muxedId)),
+        )
+        .get();
+      if (existingPayment) {
         continue;
       }
 
