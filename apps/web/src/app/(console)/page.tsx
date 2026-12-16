@@ -232,8 +232,8 @@ export default async function OverviewPage() {
                 <span className={styles.positionUnit}>{collectedUnit}</span>
               </div>
               <p className={styles.positionCaption}>
-                Verified payments attributed to {pluralize(invoices.length, 'invoice')} · exact
-                integer base units from {pluralize(payments.length, 'verified payment')}.
+                Attributed totals across {pluralize(invoices.length, 'invoice')} · exact integer
+                base units from {pluralize(payments.length, 'verified payment')}.
               </p>
 
               <div className={styles.positionGauge}>
