@@ -1,10 +1,21 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { useFormStatus } from 'react-dom';
 
 import { AlertIcon, EyeIcon, EyeOffIcon, LockIcon } from '../../components/icons';
 import { loginAction } from './actions';
 import styles from './login.module.css';
+
+function LoginSubmitButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className={styles.submit} disabled={pending} aria-disabled={pending}>
+      <LockIcon size={16} />
+      {pending ? 'Signing in…' : 'Sign in to console'}
+    </button>
+  );
+}
 
 export function LoginForm({ nextPath }: { readonly nextPath: string }) {
   const [state, formAction] = useActionState(loginAction, { error: null });
@@ -56,10 +67,7 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
           </p>
         ) : null}
 
-        <button type="submit" className={styles.submit}>
-          <LockIcon size={16} />
-          Sign in to console
-        </button>
+        <LoginSubmitButton />
       </form>
 
       <p className={styles.formMeta}>
