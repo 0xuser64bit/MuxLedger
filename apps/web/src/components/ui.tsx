@@ -49,22 +49,6 @@ export function AttributionBadge({ kind }: { readonly kind: AttributionKind }) {
   );
 }
 
-export function StatusPill({
-  tone,
-  children,
-}: {
-  readonly tone: 'neutral' | 'danger';
-  readonly children: ReactNode;
-}) {
-  return (
-    <span
-      className={`${styles.badge} ${tone === 'danger' ? styles.badgeDanger : styles.badgeNeutral}`}
-    >
-      {children}
-    </span>
-  );
-}
-
 export function PageHeader({
   title,
   description,
@@ -126,21 +110,6 @@ export function PanelBody({
 }) {
   return (
     <div className={`${styles.panelBody} ${flush ? styles.panelBodyFlush : ''}`}>{children}</div>
-  );
-}
-
-export function SectionHeader({
-  title,
-  action,
-}: {
-  readonly title: string;
-  readonly action?: ReactNode | undefined;
-}) {
-  return (
-    <div className={styles.sectionHeader}>
-      <h2 className={styles.sectionTitle}>{title}</h2>
-      {action}
-    </div>
   );
 }
 

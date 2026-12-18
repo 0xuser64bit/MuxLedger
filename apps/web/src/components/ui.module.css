@@ -149,19 +149,6 @@
   padding: 0;
 }
 
-.sectionHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.85rem;
-}
-
-.sectionTitle {
-  font-family: var(--font-serif);
-  font-size: 1.2rem;
-}
-
 .sectionLink {
   display: inline-flex;
   align-items: center;
@@ -219,18 +206,6 @@
   background: var(--blue-soft);
   border-color: #bdd4e8;
   color: var(--blue);
-}
-
-.badgeNeutral {
-  background: var(--paper-100);
-  border-color: var(--line-soft);
-  color: var(--text-soft);
-}
-
-.badgeDanger {
-  background: var(--rose-soft);
-  border-color: var(--rose-line);
-  color: var(--rose);
 }
 
 .attributionInvoice {
