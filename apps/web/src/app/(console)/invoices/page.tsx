@@ -222,7 +222,9 @@ export default async function InvoicesPage({
                   <th className={ui.num}>Received</th>
                   <th className={ui.num}>Outstanding</th>
                   <th>Progress</th>
-                  <th aria-label="Open invoice" />
+                  <th>
+                    <span className="srOnly">Open invoice</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>

@@ -43,3 +43,6 @@ pnpm-debug.log*
 .idea/
 .vscode/
 .vercel
+
+# Generated browser test artifacts
+output/

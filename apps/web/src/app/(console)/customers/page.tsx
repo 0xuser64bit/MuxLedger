@@ -167,7 +167,9 @@ export default async function CustomersPage({
                   <th className={ui.num}>Received</th>
                   <th className={ui.num}>Outstanding</th>
                   <th>Added</th>
-                  <th aria-label="Open customer" />
+                  <th>
+                    <span className="srOnly">Open customer</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
