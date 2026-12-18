@@ -59,7 +59,7 @@ export function CopyButton({
         <span>{state === 'copied' ? 'Copied' : state === 'error' ? 'Copy failed' : label}</span>
       )}
       <span className="srOnly" aria-live="polite">
-        {state === 'copied' ? 'Copied to clipboard' : ''}
+        {state === 'copied' ? 'Copied to clipboard' : state === 'error' ? 'Copy failed' : ''}
       </span>
     </button>
   );

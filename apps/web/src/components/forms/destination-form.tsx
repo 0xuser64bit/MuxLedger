@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { createDestinationAction } from '../../app/actions/destinations';
 import type { ActionState } from '../../lib/action-state';
+import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
 import { FormError, ui } from '../ui';
 import styles from '../forms.module.css';
@@ -36,6 +37,7 @@ export function DestinationForm({
   readonly initialCustomerId?: string;
 }) {
   const [state, formAction] = useActionState(createDestinationAction, INITIAL_STATE);
+  useFocusOnActionError(state);
   const validInitialInvoice =
     initialInvoiceId && invoices.some((invoice) => invoice.id === initialInvoiceId)
       ? initialInvoiceId

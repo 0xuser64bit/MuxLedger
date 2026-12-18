@@ -205,7 +205,7 @@ export function EmptyState({
 
 export function FormError({ message }: { readonly message: string }) {
   return (
-    <p className={styles.formError} role="alert">
+    <p data-form-error className={styles.formError} role="alert" tabIndex={-1}>
       <AlertIcon size={16} />
       <span>{message}</span>
     </p>

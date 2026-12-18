@@ -6,6 +6,7 @@ import { useActionState, useState } from 'react';
 import { createInvoiceAction } from '../../app/actions/invoices';
 import type { AssetDisplayConfig } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
+import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { formatAmount, groupDecimalString, parseAmountToMinor } from '../../lib/amount';
 import { SubmitButton } from '../submit-button';
 import { FormError, ui } from '../ui';
@@ -28,6 +29,7 @@ export function InvoiceForm({
   readonly initialCustomerId?: string;
 }) {
   const [state, formAction] = useActionState(createInvoiceAction, INITIAL_STATE);
+  useFocusOnActionError(state);
   const defaultCustomerId =
     initialCustomerId && customers.some((customer) => customer.id === initialCustomerId)
       ? initialCustomerId

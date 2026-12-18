@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { createCustomerAction } from '../../app/actions/customers';
 import type { ActionState } from '../../lib/action-state';
+import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
 import { FormError, ui } from '../ui';
 
@@ -12,6 +13,7 @@ const INITIAL_STATE: ActionState = { status: 'idle', message: null };
 
 export function CustomerForm() {
   const [state, formAction] = useActionState(createCustomerAction, INITIAL_STATE);
+  useFocusOnActionError(state);
   const [name, setName] = useState('');
   const [externalRef, setExternalRef] = useState('');
   const errors = state.fieldErrors ?? {};

@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 
 import { issueInvoiceDestinationAction } from '../../app/actions/invoices';
 import type { ActionState } from '../../lib/action-state';
+import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { PlusIcon } from '../icons';
 import { SubmitButton } from '../submit-button';
 import { FormError, FormSuccess } from '../ui';
@@ -13,6 +14,7 @@ const INITIAL_STATE: ActionState = { status: 'idle', message: null };
 
 export function IssueDestinationButton({ invoiceId }: { readonly invoiceId: string }) {
   const [state, formAction] = useActionState(issueInvoiceDestinationAction, INITIAL_STATE);
+  useFocusOnActionError(state);
 
   return (
     <form action={formAction} className={styles.inlineForm}>
