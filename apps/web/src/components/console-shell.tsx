@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
 import { logoutAction } from '../app/login/actions';
 import {
@@ -79,6 +79,9 @@ export function ConsoleShell({
 }) {
   const pathname = usePathname() ?? '/';
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -88,17 +91,26 @@ export function ConsoleShell({
     if (!menuOpen) {
       return;
     }
+    closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    const handleFocusOut = (event: FocusEvent) => {
+      if (!sidebarRef.current?.contains(event.relatedTarget as Node | null)) {
         setMenuOpen(false);
       }
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
+    sidebarRef.current?.addEventListener('focusout', handleFocusOut);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      sidebarRef.current?.removeEventListener('focusout', handleFocusOut);
     };
   }, [menuOpen]);
 
@@ -118,6 +130,7 @@ export function ConsoleShell({
           <span className={styles.brandName}>MuxLedger</span>
         </Link>
         <button
+          ref={menuButtonRef}
           type="button"
           className={styles.menuButton}
           aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
@@ -134,6 +147,7 @@ export function ConsoleShell({
       ) : null}
 
       <aside
+        ref={sidebarRef}
         id="console-navigation"
         className={`${styles.sidebar ?? ''} ${menuOpen ? (styles.sidebarOpen ?? '') : ''}`}
       >
@@ -148,6 +162,7 @@ export function ConsoleShell({
             </span>
           </Link>
           <button
+            ref={closeButtonRef}
             type="button"
             className={styles.sidebarClose}
             aria-label="Close navigation"
