@@ -54,7 +54,9 @@ The reconciliation core is intentionally narrow:
 - Optional display-only `ASSET_CODE`/`ASSET_DECIMALS` formatting on the web
   server; API and storage remain exact integer base units.
 - Authenticated `GET /v1/customers`, filtered `GET /v1/destinations`, filtered
-  and paginated `GET /v1/payments`, and read-only `GET /v1/status`.
+  and paginated `GET /v1/payments`, read-only `GET /v1/status`, and paginated
+  `/v1/operator/*` console read views with server-side search, filters, joined
+  labels, counts, and exact filtered totals.
 - Additive ingestion telemetry migration (`0003_ingestion_telemetry`) and
   operator-facing stale/failed worker states.
 - Docker deployment of API/worker behind Caddy TLS on the Oracle VM, Vercel

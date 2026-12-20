@@ -14,7 +14,9 @@ paths:
   `app.inject()` without opening a port. Keep `src/server.ts` limited to
   composition, listening, and graceful shutdown (`SIGINT`/`SIGTERM`).
 - Route handlers stay thin: validate/parse input, call a service, return a
-  typed result. Business rules belong in domain/application modules, not in
+  typed result. Operator console lists use the bearer-protected `/v1/operator/*`
+  paginated read views (server-side literal search, filters, joins, exact
+  totals); keep the existing resource endpoints and response shapes compatible. Business rules belong in domain/application modules, not in
   route callbacks. Do not add product routes during foundation work.
 - Use the centralized error model. Expected failures throw `AppError` with a
   stable code and safe public message. Unknown errors return HTTP 500 with

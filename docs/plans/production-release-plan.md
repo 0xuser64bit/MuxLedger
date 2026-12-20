@@ -94,3 +94,18 @@ commit without co-author trailers, and push to `origin/main`.
 4. Destination retirement/manual adjustment workflows with audit records.
 5. Archival backfill/gap-repair tooling, mainnet readiness, and multi-asset
    configuration only after explicit operational and security decisions.
+
+## Post-release hardening (2026-12-20)
+
+- Added the paginated `/v1/operator/*` read model, migration `0004` ordering
+  indexes, and console integration. At 6,000 payments `/payments` HTML dropped
+  from 30.5 MB to ~151 KB, client navigation from ~315 ms to ~65 ms locally,
+  and full loads from 23–47 requests to 17 with zero automatic prefetch renders.
+- Fixed auth deep-link preservation (proxy + action `next`), customer received
+  totals including customer-account payments, stale form errors, drawer/login
+  focus, copy/pending layout shifts, long-string overflow, invalid-UUID 404s,
+  accessible link names, API client body timeouts, RPC event error wrapping,
+  cursor-ahead ingestion failure, and relative-time formatting.
+- Verified with Playwright interaction/axe sweeps on desktop/mobile, 6k-payment
+  pagination/search tests, empty/error/session-expiry states, migration replay,
+  and `pnpm verify`.

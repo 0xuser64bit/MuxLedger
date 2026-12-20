@@ -87,7 +87,9 @@ server-only environment variables; the browser only holds an HMAC-signed
 | `/payments`                 | Verified payments with attribution tabs/search (invoice, customer account, unmatched)    |
 | `/network`                  | Configured testnet scope, worker cursor telemetry, and security boundaries               |
 
-Console design is responsive, keyboard accessible, and uses self-hosted
+Console lists paginate 25 rows from the `/v1/operator/*` read model and
+disable eager link prefetch so dynamic routes are not rendered for every
+visible link. Console design is responsive, keyboard accessible, and uses self-hosted
 variable fonts with reduced-motion support. Invoices show only verified
 payments attributed through their destinations; unmatched and customer-only
 payments remain visible on Payments/Overview without affecting invoice totals.
@@ -97,19 +99,24 @@ payments remain visible on Payments/Overview without affecting invoice totals.
 - **Public probes:** `GET /health`, `GET /ready`.
 - **Authenticated (`/v1`, `Authorization: Bearer <API_ACCESS_TOKEN>`):**
 
-| Method & path              | Behavior                                                                                                       |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/customers`       | Create customer (`name`, optional unique `externalRef`)                                                        |
-| `GET /v1/customers`        | List customers                                                                                                 |
-| `GET /v1/customers/:id`    | Read customer                                                                                                  |
-| `POST /v1/invoices`        | Create invoice for customer (`reference`, exact positive `i128` `amountMinor` base-unit string)                |
-| `GET /v1/invoices`         | List invoices with derived paid/outstanding/status                                                             |
-| `GET /v1/invoices/:id`     | Read invoice reconciliation: `paidAmountMinor`, `outstandingAmountMinor`, `unpaid`/`partial`/`paid`/`overpaid` |
-| `POST /v1/destinations`    | Issue immutable `W...` destination for a customer or invoice                                                   |
-| `GET /v1/destinations`     | List destinations, optionally filtered by `customerId` or `invoiceId`                                          |
-| `GET /v1/destinations/:id` | Read destination                                                                                               |
-| `GET /v1/payments`         | List verified payments; optional `invoiceId`, `customerId`, `destinationId`, `unmatched`, `limit`/`offset`     |
-| `GET /v1/status`           | Read configured Stellar scope and worker ingestion cursor/telemetry                                            |
+| Method & path                   | Behavior                                                                                                          |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/customers`            | Create customer (`name`, optional unique `externalRef`)                                                           |
+| `GET /v1/customers`             | List customers                                                                                                    |
+| `GET /v1/customers/:id`         | Read customer                                                                                                     |
+| `POST /v1/invoices`             | Create invoice for customer (`reference`, exact positive `i128` `amountMinor` base-unit string)                   |
+| `GET /v1/invoices`              | List invoices with derived paid/outstanding/status; optional `customerId`                                         |
+| `GET /v1/invoices/:id`          | Read invoice reconciliation: `paidAmountMinor`, `outstandingAmountMinor`, `unpaid`/`partial`/`paid`/`overpaid`    |
+| `POST /v1/destinations`         | Issue immutable `W...` destination for a customer or invoice                                                      |
+| `GET /v1/destinations`          | List destinations, optionally filtered by `customerId` or `invoiceId`                                             |
+| `GET /v1/destinations/:id`      | Read destination                                                                                                  |
+| `GET /v1/payments`              | List verified payments; optional `invoiceId`, `customerId`, `destinationId`, `unmatched`, `limit`/`offset`        |
+| `GET /v1/operator/overview`     | Console read model: counts, exact totals, newest payments, attention invoices                                     |
+| `GET /v1/operator/customers`    | Paginated/searchable customers with invoice counts and exact received (incl. customer-account)/outstanding totals |
+| `GET /v1/operator/invoices`     | Paginated/searchable invoices (`status`, `q`) with customer names, counts, exact filtered totals                  |
+| `GET /v1/operator/destinations` | Paginated/searchable destinations with customer/invoice labels and linked/customer-only counts                    |
+| `GET /v1/operator/payments`     | Paginated/searchable payments (`attribution`, `q`) with labels, tab counts, exact filtered total                  |
+| `GET /v1/status`                | Read configured Stellar scope and worker ingestion cursor/telemetry                                               |
 
 Errors use `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`
 with `cache-control: no-store` and conservative security headers on `/v1`.

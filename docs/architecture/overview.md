@@ -134,6 +134,9 @@ Fastify route modules. Domain code imports no frameworks, SDKs, or I/O. Only
   invoices, immutable CAP-84 destinations, verified idempotent RPC ingestion in
   the worker, derived reconciliation queries, and payment listing/filtering.
 - Production increment: authenticated responsive operator console (`apps/web`),
+  paginated `/v1/operator/*` read views with server-side search/filters/joined labels/exact totals,
+  additive read-model ordering indexes (migration `0004`), no-prefetch client navigation with
+  pending link announcements and deep-link-preserving auth proxy,
   server-side session login/throttling, operator status/telemetry reads, list
   and filter endpoints, hardened headers/body cap, SQLite online backups,
   Docker/Caddy/Vercel deployment.

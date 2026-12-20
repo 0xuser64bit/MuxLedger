@@ -37,7 +37,7 @@ Browser → GET /login (Next.js, dynamic)
   → loadOperatorEnv(): API_BASE_URL, API_ACCESS_TOKEN, DASHBOARD_PASSWORD,
     SESSION_SECRET, optional ASSET_CODE/ASSET_DECIMALS
   → if no valid session: render login story + password form
-  → if session valid: redirect /
+  → if session valid: redirect safeNextPath(next or /)
   → if env invalid: generic configuration notice; no form
 
 POST /login server action (loginAction)
@@ -210,6 +210,34 @@ GET /v1/payments (auth)
 
 GET /v1/customers and GET /v1/destinations?customerId=&invoiceId=
   → ordered records for console lists; invalid UUID filters → 400
+
+GET /v1/operator/overview
+  → counts (customers/invoices/destinations/payments/unmatched/invoice-attributed/open)
+  → exact invoice expected/collected/outstanding totals (bigint + SQLite aggregate)
+  → newest 5 payments and top 4 open invoices with joined customer/invoice labels
+
+GET /v1/operator/{customers,invoices,destinations,payments}
+  → Zod query: q (trimmed literal, max 100), limit 1..100 (default 25),
+    offset 0..1,000,000; invoices add status; payments add attribution
+  → SQL joins for customer/invoice/display labels; muxledger_contains literal
+    case-folded search; newest-first ordering using read-model indexes
+  → exact per-invoice balances via domain functions; q-aware counts; exact
+    filtered totals (muxledger_sum_amounts aggregate or bigint reduction)
+  → paginated items + total/limit/offset; invalid queries → 400 envelope
+
+GET /v1/invoices?customerId=
+  → customer-scoped invoice list for customer detail pages (invalid UUID → 400)
+
+Console lists
+  → 25-row pages from /v1/operator/*; tabs/search preserve query or reset page;
+    out-of-range page redirects to last page; server totals drive summaries
+  → customer received includes invoice + customer-account payments; invoice
+    totals remain invoice-attributed only
+
+Unauthenticated GET/HEAD console navigation
+  → proxy verifies session token → /login?next=<safe path+query> → login
+    returns to validated next path (already-authenticated login also honours next)
+  → server action session expiry redirects to /login?next=<action page path>
 
 Console display formatting
   → API amounts stay canonical base-unit strings

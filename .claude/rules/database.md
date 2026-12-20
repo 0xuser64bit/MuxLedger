@@ -10,8 +10,11 @@ paths:
 
 - Drizzle schema declarations live in `apps/api/src/db/schema.ts`. Product
   schema changes require an explicit migration and tests. Migration `0003`
-  adds last-writer telemetry columns to `ingestion_cursors`; keep them nullable
-  and additive.
+  adds last-writer telemetry columns to `ingestion_cursors`; migration `0004`
+  adds additive read-model ordering indexes. `src/db/client.ts` registers
+  per-connection read helpers (`muxledger_contains` literal case-folded search
+  and `muxledger_sum_amounts` exact decimal aggregate); they are not schema
+  objects. Keep schema/data changes additive and replay-safe.
 - Generate migrations with `pnpm db:generate` after editing schema. Commit the
   generated SQL and `drizzle/meta/` journal. Never edit an applied migration;
   create a new migration to correct it.

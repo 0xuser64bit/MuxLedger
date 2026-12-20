@@ -28,3 +28,4 @@ record context, the decision, consequences, and alternatives considered.
 | [0008](0008-cap84-destination-issuance-and-attribution.md)      | CAP-84 issuance, exact amounts, and attribution schema              | Accepted |
 | [0009](0009-verified-rpc-ingestion-and-reconciliation.md)       | Verified, idempotent RPC ingestion and reconciliation               | Accepted |
 | [0010](0010-operator-console-and-ingestion-telemetry.md)        | Operator console, server-side session auth, and ingestion telemetry | Accepted |
+| [0011](0011-operator-read-model-and-navigation.md)              | Operator read model, pagination, and navigation performance         | Accepted |

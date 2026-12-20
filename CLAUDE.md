@@ -45,7 +45,8 @@ scope unless explicitly requested with an ADR.
 
 ```text
 apps/api        Fastify /v1 (bearer auth, issuance, reconciliation, payments
-                filters, status telemetry) + worker ingestion + SQLite/Drizzle
+                filters, paginated operator read views, status telemetry)
+                + worker ingestion + SQLite/Drizzle
                 + explicit migrations and online backup CLI
 apps/web        Authenticated Next.js operator console (server-side BFF,
                 HMAC sessions, exact display formatting, no DB/SDK access)
