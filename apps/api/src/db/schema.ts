@@ -7,12 +7,16 @@ import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqli
  * integer base units stored as canonical decimal TEXT; never REAL. Histories
  * are append-only for destinations and payments; foreign keys restrict deletes.
  */
-export const customers = sqliteTable('customers', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  externalRef: text('external_ref').unique(),
-  createdAt: text('created_at').notNull(),
-});
+export const customers = sqliteTable(
+  'customers',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    externalRef: text('external_ref').unique(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [index('customers_created_at_id_idx').on(table.createdAt, table.id)],
+);
 
 export const invoices = sqliteTable(
   'invoices',
@@ -26,7 +30,10 @@ export const invoices = sqliteTable(
     amountMinor: text('amount_minor').notNull(),
     createdAt: text('created_at').notNull(),
   },
-  (table) => [index('invoices_customer_id_idx').on(table.customerId)],
+  (table) => [
+    index('invoices_customer_id_idx').on(table.customerId),
+    index('invoices_created_at_id_idx').on(table.createdAt, table.id),
+  ],
 );
 
 export const destinations = sqliteTable(
@@ -46,6 +53,7 @@ export const destinations = sqliteTable(
     uniqueIndex('destinations_contract_muxed_id_unique').on(table.contractId, table.muxedId),
     index('destinations_customer_id_idx').on(table.customerId),
     index('destinations_invoice_id_idx').on(table.invoiceId),
+    index('destinations_created_at_id_idx').on(table.createdAt, table.id),
   ],
 );
 
@@ -72,6 +80,12 @@ export const chainPayments = sqliteTable(
     index('chain_payments_contract_muxed_id_idx').on(table.contractId, table.muxedId),
     index('chain_payments_destination_id_idx').on(table.destinationId),
     index('chain_payments_ledger_idx').on(table.ledger),
+    index('chain_payments_newest_idx').on(
+      table.ledger,
+      table.transactionIndex,
+      table.operationIndex,
+      table.eventId,
+    ),
   ],
 );
 

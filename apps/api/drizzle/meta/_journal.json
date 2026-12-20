@@ -29,6 +29,13 @@
       "when": 1797417579739,
       "tag": "0003_ingestion_telemetry",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797755179598,
+      "tag": "0004_operator_read_model_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -20,12 +20,17 @@ const paymentsQuerySchema = z
     path: ['limit'],
   });
 
+const invoiceListQuerySchema = z.object({
+  customerId: z.uuid().optional(),
+});
+
 export function registerReconciliationRoutes(
   app: FastifyInstance,
   service: ReconciliationService,
 ): void {
-  app.get('/invoices', async () => {
-    return service.listInvoices();
+  app.get('/invoices', async (request) => {
+    const query = parseInput(invoiceListQuerySchema, request.query ?? {});
+    return service.listInvoices(query);
   });
 
   app.get<{ Params: { id: string } }>('/invoices/:id', async (request) => {

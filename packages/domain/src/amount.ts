@@ -2,6 +2,7 @@ import { DomainError } from './uint64.js';
 
 const I128_MAX_DECIMAL = '170141183460469231731687303715884105727';
 const CANONICAL_POSITIVE_DECIMAL = /^[1-9][0-9]*$/;
+const CANONICAL_NON_NEGATIVE_DECIMAL = /^(0|[1-9][0-9]*)$/;
 
 /**
  * A positive signed 128-bit integer amount in an asset's integer base units,
@@ -65,17 +66,7 @@ export function formatNonNegativeInteger(value: unknown): string {
  * exact expected amount and the verified amounts attributed to it. Status is
  * never stored or computed from floating-point arithmetic.
  */
-export function calculateInvoiceBalance(
-  expectedAmountMinor: unknown,
-  paidAmountsMinor: readonly unknown[],
-): InvoiceBalance {
-  const expected = parsePositiveI128(expectedAmountMinor);
-  let paid = 0n;
-
-  for (const rawAmount of paidAmountsMinor) {
-    paid += BigInt(parsePositiveI128(rawAmount));
-  }
-
+function deriveInvoiceBalance(expected: I128Amount, paid: bigint): InvoiceBalance {
   const expectedValue = BigInt(expected);
   const outstanding = paid >= expectedValue ? 0n : expectedValue - paid;
 
@@ -95,6 +86,39 @@ export function calculateInvoiceBalance(
     outstandingAmountMinor: formatNonNegativeInteger(outstanding),
     status,
   };
+}
+
+export function calculateInvoiceBalance(
+  expectedAmountMinor: unknown,
+  paidAmountsMinor: readonly unknown[],
+): InvoiceBalance {
+  const expected = parsePositiveI128(expectedAmountMinor);
+  let paid = 0n;
+
+  for (const rawAmount of paidAmountsMinor) {
+    paid += BigInt(parsePositiveI128(rawAmount));
+  }
+
+  return deriveInvoiceBalance(expected, paid);
+}
+
+/**
+ * Derives an invoice balance from a pre-aggregated non-negative paid total.
+ * The paid total may exceed i128 when several payments are summed, matching
+ * the aggregate semantics of `calculateInvoiceBalance`.
+ */
+export function calculateInvoiceBalanceFromPaidTotal(
+  expectedAmountMinor: unknown,
+  paidAmountMinor: unknown,
+): InvoiceBalance {
+  const expected = parsePositiveI128(expectedAmountMinor);
+  if (
+    typeof paidAmountMinor !== 'string' ||
+    !CANONICAL_NON_NEGATIVE_DECIMAL.test(paidAmountMinor)
+  ) {
+    throw new DomainError('INVALID_I128', 'paid total must be a canonical non-negative decimal');
+  }
+  return deriveInvoiceBalance(expected, BigInt(paidAmountMinor));
 }
 
 export const I128_MAX: I128Amount = parsePositiveI128(I128_MAX_DECIMAL);

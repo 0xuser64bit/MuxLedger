@@ -1,6 +1,7 @@
 export {
   I128_MAX,
   calculateInvoiceBalance,
+  calculateInvoiceBalanceFromPaidTotal,
   formatNonNegativeInteger,
   parsePositiveI128,
   type I128Amount,

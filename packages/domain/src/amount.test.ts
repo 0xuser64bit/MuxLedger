@@ -4,6 +4,7 @@ import {
   DomainError,
   I128_MAX,
   calculateInvoiceBalance,
+  calculateInvoiceBalanceFromPaidTotal,
   formatNonNegativeInteger,
   parsePositiveI128,
 } from './index.js';
@@ -135,5 +136,40 @@ describe('calculateInvoiceBalance', () => {
     expect(() => calculateInvoiceBalance('0', [])).toThrow(DomainError);
     expect(() => calculateInvoiceBalance('100', ['01'])).toThrow(DomainError);
     expect(() => calculateInvoiceBalance('100', [1])).toThrow(DomainError);
+  });
+});
+
+describe('calculateInvoiceBalanceFromPaidTotal', () => {
+  it('derives statuses from an exact pre-aggregated non-negative total', () => {
+    expect(calculateInvoiceBalanceFromPaidTotal('1000', '0')).toEqual({
+      paidAmountMinor: '0',
+      outstandingAmountMinor: '1000',
+      status: 'unpaid',
+    });
+    expect(calculateInvoiceBalanceFromPaidTotal('1000', '550')).toEqual({
+      paidAmountMinor: '550',
+      outstandingAmountMinor: '450',
+      status: 'partial',
+    });
+    expect(calculateInvoiceBalanceFromPaidTotal('1000', '1000').status).toBe('paid');
+    expect(calculateInvoiceBalanceFromPaidTotal('1000', '1001')).toEqual({
+      paidAmountMinor: '1001',
+      outstandingAmountMinor: '0',
+      status: 'overpaid',
+    });
+    expect(
+      calculateInvoiceBalanceFromPaidTotal(MAX, '340282366920938463463374607431768211454'),
+    ).toEqual({
+      paidAmountMinor: '340282366920938463463374607431768211454',
+      outstandingAmountMinor: '0',
+      status: 'overpaid',
+    });
+  });
+
+  it('rejects malformed expected and paid totals', () => {
+    expect(() => calculateInvoiceBalanceFromPaidTotal('0', '0')).toThrow(DomainError);
+    expect(() => calculateInvoiceBalanceFromPaidTotal('1', '01')).toThrow(DomainError);
+    expect(() => calculateInvoiceBalanceFromPaidTotal('1', '-1')).toThrow(DomainError);
+    expect(() => calculateInvoiceBalanceFromPaidTotal('1', 1)).toThrow(DomainError);
   });
 });

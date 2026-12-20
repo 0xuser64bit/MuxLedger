@@ -87,9 +87,20 @@ describe('runMigrations', () => {
 
     expect(migrationsFolder).toBe(path.join(process.cwd(), 'drizzle'));
     expect(() => runMigrations(database, migrationsFolder)).not.toThrow();
-    expect(migrationCount(database)).toBe(4);
+    expect(migrationCount(database)).toBe(5);
     expect(() => runMigrations(database, migrationsFolder)).not.toThrow();
-    expect(migrationCount(database)).toBe(4);
+    expect(migrationCount(database)).toBe(5);
+    const indexes = database.sqlite
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('customers_created_at_id_idx', 'invoices_created_at_id_idx', 'destinations_created_at_id_idx', 'chain_payments_newest_idx') ORDER BY name",
+      )
+      .all() as { name: string }[];
+    expect(indexes.map((row) => row.name)).toEqual([
+      'chain_payments_newest_idx',
+      'customers_created_at_id_idx',
+      'destinations_created_at_id_idx',
+      'invoices_created_at_id_idx',
+    ]);
   });
 
   it('resolves the migrations folder when running from bundled dist output', () => {

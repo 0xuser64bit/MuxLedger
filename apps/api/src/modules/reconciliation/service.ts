@@ -96,7 +96,7 @@ export class ReconciliationService {
     return this.withBalance(invoice);
   }
 
-  listInvoices(): ReconciledInvoice[] {
+  listInvoices(query: { readonly customerId?: string | undefined } = {}): ReconciledInvoice[] {
     const rows = this.db
       .select({
         id: invoices.id,
@@ -107,6 +107,7 @@ export class ReconciliationService {
         createdAt: invoices.createdAt,
       })
       .from(invoices)
+      .where(query.customerId === undefined ? undefined : eq(invoices.customerId, query.customerId))
       .orderBy(asc(invoices.createdAt), asc(invoices.id))
       .all();
 
