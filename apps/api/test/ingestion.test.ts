@@ -277,6 +277,49 @@ describe('IngestionService cursor and retention policy', () => {
     expect(logs.join('')).toContain('ingestion.retention_gap');
   });
 
+  it('fails closed when the stored cursor is ahead of the RPC latest ledger', async () => {
+    const database = setupDatabase();
+    database.db
+      .insert(ingestionCursors)
+      .values({ streamKey: STREAM_KEY, nextLedger: 103, updatedAt: NOW().toISOString() })
+      .run();
+    const { rpc, state } = makeFakeRpc(health({ latestLedger: 100, oldestLedger: 50 }), []);
+    const logs: string[] = [];
+    const service = makeService(database, rpc, {}, logs);
+
+    await expectIngestionError(service.pollOnce(), 'INGESTION_CURSOR_AHEAD');
+
+    expect(cursorValue(database)).toBe(103);
+    expect(state.eventsCalls).toHaveLength(0);
+    expect(logs.join('')).toContain('ingestion.cursor_ahead');
+    const row = database.db
+      .select({
+        lastStatus: ingestionCursors.lastPollStatus,
+        code: ingestionCursors.lastPollErrorCode,
+      })
+      .from(ingestionCursors)
+      .get();
+    expect(row).toEqual({ lastStatus: 'failed', code: 'INGESTION_CURSOR_AHEAD' });
+  });
+
+  it('allows a cursor one ledger past latest as an idle zero-lag stream', async () => {
+    const database = setupDatabase();
+    database.db
+      .insert(ingestionCursors)
+      .values({ streamKey: STREAM_KEY, nextLedger: 101, updatedAt: NOW().toISOString() })
+      .run();
+    const { rpc, state } = makeFakeRpc(health({ latestLedger: 100, oldestLedger: 50 }), []);
+    const service = makeService(database, rpc, { confirmationLag: 0 });
+
+    await expect(service.pollOnce()).resolves.toEqual({
+      status: 'idle',
+      nextLedger: 101,
+      latestLedger: 100,
+    });
+    expect(state.eventsCalls).toHaveLength(0);
+    expect(cursorValue(database)).toBe(101);
+  });
+
   it('aborts before work when the signal is already aborted', async () => {
     const database = setupDatabase();
     const { rpc, state } = makeFakeRpc(health(), []);

@@ -243,6 +243,25 @@ export class IngestionService {
           'Ingestion cursor precedes the RPC retained history',
         );
       }
+
+      // A cursor one ledger past latest is an idle stream with zero
+      // confirmation lag; anything further ahead means the RPC history
+      // regressed (for example a network reset) and must fail closed.
+      if (nextLedger > health.latestLedger + 1) {
+        this.logger.error(
+          {
+            streamKey: this.streamKey,
+            nextLedger,
+            oldestLedger: health.oldestLedger,
+            latestLedger: health.latestLedger,
+          },
+          'ingestion.cursor_ahead',
+        );
+        throw new IngestionError(
+          'INGESTION_CURSOR_AHEAD',
+          'Ingestion cursor is ahead of the RPC latest ledger',
+        );
+      }
     } catch (error) {
       if (!(error instanceof IngestionAbortedError)) {
         this.recordTelemetry({

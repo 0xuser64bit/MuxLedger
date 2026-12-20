@@ -169,17 +169,38 @@ function mapEvent(raw: unknown): StellarContractEvent {
   }
 
   const event = raw as Record<string, unknown>;
-  const contract =
-    event.contractId && typeof event.contractId === 'object' && 'contractId' in event.contractId
-      ? (event.contractId as { contractId: () => string }).contractId()
-      : null;
+  let contract: string | null = null;
 
-  if (contract !== null && !isContractAddress(contract)) {
-    throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event contract');
+  if (event.contractId !== undefined && event.contractId !== null) {
+    const candidate = event.contractId;
+    if (typeof candidate !== 'object' || !('contractId' in candidate)) {
+      throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event contract');
+    }
+    const getter = (candidate as { contractId?: unknown }).contractId;
+    if (typeof getter !== 'function') {
+      throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event contract');
+    }
+    let value: unknown;
+    try {
+      value = (getter as () => unknown).call(candidate);
+    } catch {
+      throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event contract');
+    }
+    if (typeof value !== 'string' || !isContractAddress(value)) {
+      throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event contract');
+    }
+    contract = value;
   }
 
   if (event.type !== 'contract' && event.type !== 'system') {
     throw new StellarRpcError(operation, 'Stellar RPC returned an invalid event type');
+  }
+
+  if (event.type === 'contract' && contract === null) {
+    throw new StellarRpcError(
+      operation,
+      'Stellar RPC returned a contract event without a contract',
+    );
   }
 
   if (!Array.isArray(event.topic) || event.value === undefined) {
