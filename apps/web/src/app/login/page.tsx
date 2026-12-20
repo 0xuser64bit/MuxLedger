@@ -32,6 +32,10 @@ export default async function LoginPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const params = await searchParams;
+  const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
+  const nextPath = safeNextPath(rawNext);
+
   let env: OperatorEnv | null;
   try {
     env = loadOperatorEnv();
@@ -43,14 +47,10 @@ export default async function LoginPage({
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
     if (verifySessionToken(token, { secret: env.SESSION_SECRET })) {
-      redirect('/');
+      redirect(nextPath);
     }
   }
   const configured = env !== null;
-
-  const params = await searchParams;
-  const rawNext = Array.isArray(params.next) ? params.next[0] : params.next;
-  const nextPath = safeNextPath(rawNext);
 
   return (
     <main className={styles.page}>

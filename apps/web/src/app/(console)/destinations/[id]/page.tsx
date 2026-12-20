@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Link } from '../../../../components/app-link';
 import { notFound } from 'next/navigation';
 import { renderSVG } from 'uqr';
 
@@ -31,7 +31,12 @@ import {
   type Invoice,
   type Payment,
 } from '../../../../lib/api-client';
-import { sortPaymentsNewest, stellarExpertTxUrl } from '../../../../lib/console';
+import {
+  sortPaymentsNewest,
+  stellarExpertContractUrl,
+  stellarExpertTxUrl,
+} from '../../../../lib/console';
+import { isUuid } from '../../../../lib/ids';
 import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
 
@@ -43,6 +48,9 @@ export default async function DestinationDetailPage({
   readonly params: Promise<{ readonly id: string }>;
 }) {
   const { id } = await params;
+  if (!isUuid(id)) {
+    notFound();
+  }
   const { api, asset } = await loadConsoleContext();
 
   let destination: Destination;
@@ -127,13 +135,14 @@ export default async function DestinationDetailPage({
               <CopyButton value={destination.address} label="Copy W… address" />
             </span>
             <a
-              href={`https://stellar.expert/explorer/testnet/contract/${destination.contractId}`}
+              href={stellarExpertContractUrl(destination.contractId)}
               target="_blank"
               rel="noreferrer noopener"
               className={styles.plaqueLink}
             >
               View pooled contract
               <ExternalLinkIcon size={13} />
+              <span className="srOnly"> (opens on Stellar Expert in a new tab)</span>
             </a>
           </div>
           <div className={styles.plaqueMeta}>
@@ -279,12 +288,12 @@ export default async function DestinationDetailPage({
                             target="_blank"
                             rel="noreferrer noopener"
                             className={styles.expertLink}
-                            aria-label={`View transaction ${payment.txHash} on Stellar Expert`}
                           >
                             <span className="mono">
                               {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
                             </span>
                             <ExternalLinkIcon size={13} />
+                            <span className="srOnly"> (opens on Stellar Expert in a new tab)</span>
                           </a>
                         </td>
                       </tr>

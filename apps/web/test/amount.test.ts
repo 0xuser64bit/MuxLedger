@@ -11,7 +11,6 @@ import {
   paymentProgressPercent,
   subtractDecimalStrings,
   sumDecimalStrings,
-  toCanonicalMajorString,
   truncateMiddle,
 } from '../src/lib/amount.js';
 
@@ -102,9 +101,6 @@ describe('exact amount helpers', () => {
   });
 
   it('formats canonical major strings and identifiers', () => {
-    expect(toCanonicalMajorString('10000000', 7)).toBe('1.0000000');
-    expect(toCanonicalMajorString('5', 2)).toBe('0.05');
-    expect(toCanonicalMajorString('42', 0)).toBe('42');
     expect(truncateMiddle('GD66IDID76GFI3D7E3KQ4IKSZGA3YFQ764NGW4ULMN3JCM3RO4MPONIG')).toBe(
       'GD66IDID…MPONIG',
     );
@@ -118,6 +114,8 @@ describe('exact amount helpers', () => {
     expect(formatDate('invalid')).toBe('Unknown date');
     const now = Date.parse('2026-12-16T12:10:00.000Z');
     expect(formatRelativeTime('2026-12-16T12:10:00.000Z', now)).toBe('just now');
+    expect(formatRelativeTime('2026-12-16T12:09:15.000Z', now)).toBe('just now');
+    expect(formatRelativeTime('2026-12-16T12:09:00.000Z', now)).toBe('1m ago');
     expect(formatRelativeTime('2026-12-16T12:05:00.000Z', now)).toBe('5m ago');
     expect(formatRelativeTime('2026-12-16T10:00:00.000Z', now)).toBe('2h ago');
     expect(formatRelativeTime('2026-12-14T12:00:00.000Z', now)).toBe('2d ago');

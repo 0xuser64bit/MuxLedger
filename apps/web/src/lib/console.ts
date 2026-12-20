@@ -1,4 +1,4 @@
-import type { Invoice, OperatorStatus, Payment } from './api-client';
+import type { OperatorStatus, Payment } from './api-client';
 
 export const STELLAR_EXPERT_TESTNET = 'https://stellar.expert/explorer/testnet';
 
@@ -20,6 +20,71 @@ export function stellarExpertTxUrl(txHash: string): string {
 
 export function stellarExpertContractUrl(contractId: string): string {
   return `${STELLAR_EXPERT_TESTNET}/contract/${encodeURIComponent(contractId)}`;
+}
+
+export const CONSOLE_PAGE_SIZE = 25;
+const MAX_PAGE_NUMBER = 40_000;
+
+/** Parses a 1-based page query parameter; invalid or out-of-range values reset to page 1. */
+export function parsePageParam(value: string | string[] | undefined): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === undefined || !/^[1-9][0-9]*$/.test(raw)) {
+    return 1;
+  }
+  const page = Number(raw);
+  return Number.isSafeInteger(page) && page <= MAX_PAGE_NUMBER ? page : 1;
+}
+
+export function totalPagesFor(total: number, limit: number = CONSOLE_PAGE_SIZE): number {
+  if (!Number.isFinite(total) || total <= 0 || limit <= 0) {
+    return 1;
+  }
+  return Math.max(1, Math.ceil(total / limit));
+}
+
+/** Builds a compact page-number window with ellipses for large result sets. */
+export function paginationItems(
+  current: number,
+  totalPages: number,
+): readonly (number | 'ellipsis')[] {
+  if (totalPages <= 1) {
+    return [];
+  }
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const items: (number | 'ellipsis')[] = [1];
+  if (current > 4) {
+    items.push('ellipsis');
+  }
+  const start = Math.max(2, current - 1);
+  const end = Math.min(totalPages - 1, current + 1);
+  for (let page = start; page <= end; page += 1) {
+    items.push(page);
+  }
+  if (current < totalPages - 3) {
+    items.push('ellipsis');
+  }
+  items.push(totalPages);
+  return items;
+}
+
+export function buildPageHref(
+  basePath: string,
+  query: Readonly<Record<string, string | undefined>>,
+  page: number,
+): string {
+  return `${basePath}${buildQueryString({
+    ...query,
+    page: page > 1 ? String(page) : undefined,
+  })}`;
+}
+
+export function pageRangeLabel(total: number, offset: number, count: number): string {
+  if (total === 0 || count === 0) {
+    return '0';
+  }
+  return `${offset + 1}–${offset + count}`;
 }
 
 export function buildQueryString(params: Readonly<Record<string, string | undefined>>): string {
@@ -105,6 +170,15 @@ export function summarizeIngestion(
   const staleThreshold = Math.max(pollIntervalMs * 3, 15_000);
   const stale = Number.isNaN(reportedMs) || nowMs - reportedMs > staleThreshold;
 
+  if (cursor.lastStatus === null) {
+    return {
+      tone: 'warn',
+      label: 'Awaiting first poll',
+      detail: 'The worker initialized its cursor but has not completed an ingestion poll yet.',
+      stale: true,
+    };
+  }
+
   if (cursor.lastStatus === 'failed') {
     return {
       tone: 'danger',
@@ -142,8 +216,4 @@ export function summarizeIngestion(
     detail,
     stale: false,
   };
-}
-
-export function invoiceIsOpen(status: Invoice['status']): boolean {
-  return status === 'unpaid' || status === 'partial';
 }

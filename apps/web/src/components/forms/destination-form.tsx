@@ -1,10 +1,15 @@
 'use client';
 
-import Link from 'next/link';
+import { Link } from '../app-link';
 import { useActionState, useState } from 'react';
 
 import { createDestinationAction } from '../../app/actions/destinations';
 import type { ActionState } from '../../lib/action-state';
+import {
+  shouldShowFormError,
+  useEditedFields,
+  visibleFieldErrors,
+} from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
 import { FormError, ui } from '../ui';
@@ -38,6 +43,7 @@ export function DestinationForm({
 }) {
   const [state, formAction] = useActionState(createDestinationAction, INITIAL_STATE);
   useFocusOnActionError(state);
+  const { editedFields, markEdited } = useEditedFields(state);
   const validInitialInvoice =
     initialInvoiceId && invoices.some((invoice) => invoice.id === initialInvoiceId)
       ? initialInvoiceId
@@ -60,11 +66,13 @@ export function DestinationForm({
     validInitialInvoice ?? validInitialCustomer ?? invoices[0]?.id ?? customers[0]?.id ?? '',
   );
 
-  const errors = state.fieldErrors ?? {};
+  const errors = visibleFieldErrors(state, editedFields);
+  const showError = shouldShowFormError(state, editedFields, errors);
   const invoiceOptions = invoices;
   const customerOptions = customers;
 
   function selectType(nextType: TargetType) {
+    markEdited('targetId');
     setTargetType(nextType);
     if (nextType === 'invoice') {
       setTenantId(validInitialInvoice ?? invoiceOptions[0]?.id ?? '');
@@ -83,7 +91,7 @@ export function DestinationForm({
 
   return (
     <form action={formAction} className={ui.formGrid} noValidate>
-      {state.status === 'error' && state.message ? <FormError message={state.message} /> : null}
+      {showError && state.message ? <FormError message={state.message} /> : null}
       <input type="hidden" name="targetType" value={targetType} />
 
       <fieldset className={ui.field} style={{ border: 0, padding: 0, margin: 0 }}>
@@ -137,7 +145,10 @@ export function DestinationForm({
           name="targetId"
           className={ui.select}
           value={tenantId}
-          onChange={(event) => setTenantId(event.target.value)}
+          onChange={(event) => {
+            markEdited('targetId');
+            setTenantId(event.target.value);
+          }}
           aria-invalid={errors.targetId ? true : undefined}
           aria-describedby={errors.targetId ? 'destination-target-error' : undefined}
         >

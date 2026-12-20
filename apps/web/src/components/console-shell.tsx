@@ -1,6 +1,7 @@
 'use client';
 
-import Link from 'next/link';
+import { Link } from './app-link';
+import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
@@ -46,6 +47,14 @@ function isActive(pathname: string, item: NavItemDefinition): boolean {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
+function NavPendingIndicator() {
+  const { pending } = useLinkStatus();
+  if (!pending) {
+    return null;
+  }
+  return <span className={styles.navPending} aria-hidden="true" />;
+}
+
 function NavLink({
   item,
   pathname,
@@ -66,6 +75,7 @@ function NavLink({
     >
       <Icon size={18} className={styles.navIcon} />
       <span>{item.label}</span>
+      <NavPendingIndicator />
     </Link>
   );
 }
@@ -82,6 +92,7 @@ export function ConsoleShell({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const restoreFocusOnClose = useRef(false);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -89,17 +100,56 @@ export function ConsoleShell({
 
   useEffect(() => {
     if (!menuOpen) {
+      if (restoreFocusOnClose.current) {
+        restoreFocusOnClose.current = false;
+        menuButtonRef.current?.focus();
+      }
       return;
     }
+
     closeButtonRef.current?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        restoreFocusOnClose.current = true;
         setMenuOpen(false);
-        menuButtonRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab') {
+        return;
+      }
+      const sidebar = sidebarRef.current;
+      if (!sidebar) {
+        return;
+      }
+      const focusable = Array.from(
+        sidebar.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getClientRects().length > 0);
+      if (focusable.length === 0) {
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        return;
+      }
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !sidebar.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     const handleFocusOut = (event: FocusEvent) => {
-      if (!sidebarRef.current?.contains(event.relatedTarget as Node | null)) {
+      const next = event.relatedTarget;
+      if (next instanceof Node && !sidebarRef.current?.contains(next)) {
+        restoreFocusOnClose.current = false;
         setMenuOpen(false);
       }
     };
@@ -114,7 +164,10 @@ export function ConsoleShell({
     };
   }, [menuOpen]);
 
-  const closeMenu = () => setMenuOpen(false);
+  const closeMenu = (restoreFocus = false) => {
+    restoreFocusOnClose.current = restoreFocus;
+    setMenuOpen(false);
+  };
 
   return (
     <div className={styles.shell}>
@@ -133,26 +186,29 @@ export function ConsoleShell({
           ref={menuButtonRef}
           type="button"
           className={styles.menuButton}
-          aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
+          aria-label="Open navigation"
           aria-expanded={menuOpen}
           aria-controls="console-navigation"
-          onClick={() => setMenuOpen((open) => !open)}
+          aria-hidden={menuOpen ? true : undefined}
+          tabIndex={menuOpen ? -1 : undefined}
+          onClick={() => setMenuOpen(true)}
         >
           {menuOpen ? <CloseIcon size={19} /> : <MenuIcon size={19} />}
         </button>
       </header>
 
       {menuOpen ? (
-        <div className={styles.mobileScrim} aria-hidden="true" onClick={closeMenu} />
+        <div className={styles.mobileScrim} aria-hidden="true" onClick={() => closeMenu(true)} />
       ) : null}
 
       <aside
         ref={sidebarRef}
         id="console-navigation"
+        aria-label="Console navigation"
         className={`${styles.sidebar ?? ''} ${menuOpen ? (styles.sidebarOpen ?? '') : ''}`}
       >
         <div className={styles.sidebarTop}>
-          <Link href="/" className={styles.brand} onClick={closeMenu}>
+          <Link href="/" className={styles.brand} onClick={() => closeMenu(false)}>
             <span className={styles.brandMark}>
               <BrandGlyph size={23} />
             </span>
@@ -166,7 +222,7 @@ export function ConsoleShell({
             type="button"
             className={styles.sidebarClose}
             aria-label="Close navigation"
-            onClick={closeMenu}
+            onClick={() => closeMenu(true)}
           >
             <CloseIcon size={18} />
           </button>
@@ -175,11 +231,21 @@ export function ConsoleShell({
         <nav className={styles.nav} aria-label="Primary">
           <p className={styles.navLabel}>Workspace</p>
           {WORKSPACE_ITEMS.map((item) => (
-            <NavLink key={item.href} item={item} pathname={pathname} onNavigate={closeMenu} />
+            <NavLink
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              onNavigate={() => closeMenu(false)}
+            />
           ))}
           <p className={styles.navLabel}>System</p>
           {SYSTEM_ITEMS.map((item) => (
-            <NavLink key={item.href} item={item} pathname={pathname} onNavigate={closeMenu} />
+            <NavLink
+              key={item.href}
+              item={item}
+              pathname={pathname}
+              onNavigate={() => closeMenu(false)}
+            />
           ))}
         </nav>
 

@@ -98,6 +98,9 @@ describe('operator session tokens', () => {
     expect(safeNextPath('')).toBe('/');
     expect(safeNextPath(undefined)).toBe('/');
     expect(safeNextPath(`/${'a'.repeat(600)}`)).toBe('/');
+    expect(safeNextPath('/login')).toBe('/');
+    expect(safeNextPath('/login?next=/invoices')).toBe('/');
+    expect(safeNextPath('/login/extra')).toBe('/');
   });
 
   it('produces hardened cookie options', () => {

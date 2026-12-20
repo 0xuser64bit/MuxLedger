@@ -1,11 +1,20 @@
-import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
+import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
 import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
+import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import { EmptyState, ErrorPanel, PageHeader, Panel, ui } from '../../../components/ui';
 import { formatDate } from '../../../lib/amount';
-import { buildQueryString, pluralize, sortByCreatedAtDesc } from '../../../lib/console';
+import {
+  CONSOLE_PAGE_SIZE,
+  buildPageHref,
+  pageRangeLabel,
+  parsePageParam,
+  pluralize,
+  totalPagesFor,
+} from '../../../lib/console';
 import { loadConsoleContext, safePageError } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -23,16 +32,16 @@ export default async function DestinationsPage({
   const { api } = await loadConsoleContext();
   const params = await searchParams;
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
+  const requestedPage = parsePageParam(firstParam(params.page));
+  const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
-  let destinations;
-  let invoices;
-  let customers;
+  let data;
   try {
-    [destinations, invoices, customers] = await Promise.all([
-      api.getDestinations(),
-      api.getInvoices(),
-      api.getCustomers(),
-    ]);
+    data = await api.getDestinationsPage({
+      ...(query.length > 0 ? { q: query } : {}),
+      limit: CONSOLE_PAGE_SIZE,
+      offset,
+    });
   } catch (caught) {
     return (
       <>
@@ -42,25 +51,11 @@ export default async function DestinationsPage({
     );
   }
 
-  const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
-  const customersById = new Map(customers.map((customer) => [customer.id, customer]));
-  const sorted = sortByCreatedAtDesc(destinations);
-
-  const normalizedQuery = query.toLowerCase();
-  const filtered = sorted.filter((destination) => {
-    if (normalizedQuery.length === 0) {
-      return true;
-    }
-    const customer = customersById.get(destination.customerId);
-    const invoice =
-      destination.invoiceId !== null ? invoicesById.get(destination.invoiceId) : undefined;
-    return (
-      destination.address.toLowerCase().includes(normalizedQuery) ||
-      destination.muxedId.includes(normalizedQuery) ||
-      (customer?.name.toLowerCase().includes(normalizedQuery) ?? false) ||
-      (invoice?.reference.toLowerCase().includes(normalizedQuery) ?? false)
-    );
-  });
+  const totalPages = totalPagesFor(data.total);
+  const queryParams = { q: query.length > 0 ? query : undefined };
+  if (requestedPage > totalPages) {
+    redirect(buildPageHref('/destinations', queryParams, totalPages));
+  }
 
   return (
     <>
@@ -83,6 +78,7 @@ export default async function DestinationsPage({
           <div className={styles.searchWrap}>
             <SearchIcon size={16} className={styles.searchIcon} />
             <input
+              key={query}
               type="search"
               name="q"
               defaultValue={query}
@@ -100,7 +96,7 @@ export default async function DestinationsPage({
           </button>
           {query.length > 0 ? (
             <Link
-              href={`/destinations${buildQueryString({})}`}
+              href="/destinations"
               className={`${ui.btn} ${ui.btnGhost ?? ''} ${ui.btnSmall ?? ''}`}
             >
               Clear
@@ -109,56 +105,49 @@ export default async function DestinationsPage({
         </form>
       </div>
 
-      {destinations.length > 0 ? (
+      {data.total > 0 ? (
         <div className={styles.summaryBar}>
           <span>
-            Showing {filtered.length} of {pluralize(destinations.length, 'destination')}
+            Showing {pageRangeLabel(data.total, data.offset, data.items.length)} of{' '}
+            {pluralize(data.total, 'destination')}
           </span>
           <span>
-            Invoice-linked{' '}
-            <strong>
-              {destinations.filter((destination) => destination.invoiceId !== null).length}
-            </strong>
+            Invoice-linked <strong>{data.counts.invoiceLinked}</strong>
           </span>
           <span>
-            Customer-only{' '}
-            <strong>
-              {destinations.filter((destination) => destination.invoiceId === null).length}
-            </strong>
+            Customer-only <strong>{data.counts.customerOnly}</strong>
           </span>
         </div>
       ) : null}
 
       <Panel>
-        {destinations.length === 0 ? (
-          <EmptyState
-            title="No destinations issued yet"
-            description="Issue a W… address for an invoice or customer account. Payers send the asset to it; MuxLedger verifies and attributes the payment."
-            action={
-              <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-                <PlusIcon size={16} />
-                Issue destination
-              </Link>
-            }
-          />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            title="No destinations match this search"
-            description="Try part of a W… address, a muxed ID, a customer name, or an invoice reference."
-            action={
-              <Link href="/destinations" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
-                Clear search
-              </Link>
-            }
-          />
+        {data.items.length === 0 ? (
+          query.length > 0 ? (
+            <EmptyState
+              title="No destinations match this search"
+              description="Try part of a W… address, a muxed ID, a customer name, or an invoice reference."
+              action={
+                <Link href="/destinations" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                  Clear search
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No destinations issued yet"
+              description="Issue a W… address for an invoice or customer account. Payers send the asset to it; MuxLedger verifies and attributes the payment."
+              action={
+                <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                  <PlusIcon size={16} />
+                  Issue destination
+                </Link>
+              }
+            />
+          )
         ) : (
           <div className={styles.destinationRows}>
-            {filtered.map((destination) => {
-              const customer = customersById.get(destination.customerId);
-              const invoice =
-                destination.invoiceId !== null
-                  ? invoicesById.get(destination.invoiceId)
-                  : undefined;
+            {data.items.map((destination) => {
+              const hasInvoice = destination.invoiceId !== null;
               return (
                 <article key={destination.id} className={styles.destinationRow}>
                   <div className={styles.destinationRowMain}>
@@ -173,11 +162,16 @@ export default async function DestinationsPage({
                       />
                     </div>
                     <div className={styles.destinationRowMeta}>
-                      <span>{customer?.name ?? 'Unknown customer'}</span>
+                      <Link href={`/customers/${destination.customerId}`} className={ui.rowLink}>
+                        {destination.customerName}
+                      </Link>
                       <span aria-hidden="true">·</span>
-                      {invoice ? (
-                        <Link href={`/invoices/${invoice.id}`} className={ui.rowLink}>
-                          {invoice.reference}
+                      {hasInvoice ? (
+                        <Link
+                          href={`/invoices/${destination.invoiceId ?? ''}`}
+                          className={ui.rowLink}
+                        >
+                          {destination.invoiceReference ?? 'Invoice'}
                         </Link>
                       ) : (
                         <span>Customer account</span>
@@ -189,10 +183,10 @@ export default async function DestinationsPage({
                   <div className={styles.destinationRowSide}>
                     <span
                       className={`${ui.badge} ${
-                        invoice ? (ui.attributionInvoice ?? '') : (ui.attributionCustomer ?? '')
+                        hasInvoice ? (ui.attributionInvoice ?? '') : (ui.attributionCustomer ?? '')
                       }`}
                     >
-                      {invoice ? 'Invoice' : 'Customer account'}
+                      {hasInvoice ? 'Invoice' : 'Customer account'}
                     </span>
                     <span className={styles.destinationRowDate}>
                       Issued {formatDate(destination.createdAt)}
@@ -211,6 +205,14 @@ export default async function DestinationsPage({
           </div>
         )}
       </Panel>
+
+      <Pagination
+        page={requestedPage}
+        total={data.total}
+        limit={CONSOLE_PAGE_SIZE}
+        basePath="/destinations"
+        query={queryParams}
+      />
     </>
   );
 }

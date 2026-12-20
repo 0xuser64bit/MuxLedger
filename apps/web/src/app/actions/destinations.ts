@@ -13,7 +13,7 @@ export async function createDestinationAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const env = await requireOperatorEnv();
+  const env = await requireOperatorEnv('/destinations/new');
   const parsed = parseDestinationForm(formData);
   if (!parsed.ok) {
     return {

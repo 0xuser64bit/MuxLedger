@@ -157,6 +157,25 @@
   opacity: 0.82;
 }
 
+.navPending {
+  position: absolute;
+  top: 50%;
+  right: 0.7rem;
+  width: 0.72rem;
+  height: 0.72rem;
+  border: 1.5px solid rgba(246, 242, 230, 0.25);
+  border-top-color: var(--accent-bright);
+  border-radius: 50%;
+  animation: navSpin 800ms linear infinite;
+  transform: translateY(-50%);
+}
+
+@keyframes navSpin {
+  to {
+    transform: translateY(-50%) rotate(360deg);
+  }
+}
+
 .sidebarFooter {
   display: grid;
   gap: 0.6rem;

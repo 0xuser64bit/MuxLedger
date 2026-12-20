@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import type { OperatorStatus, Payment } from '../src/lib/api-client.js';
 import {
+  CONSOLE_PAGE_SIZE,
+  buildPageHref,
   buildQueryString,
-  invoiceIsOpen,
+  pageRangeLabel,
+  paginationItems,
+  parsePageParam,
   paymentAttribution,
   pluralize,
   sortByCreatedAtDesc,
@@ -11,6 +15,7 @@ import {
   stellarExpertContractUrl,
   stellarExpertTxUrl,
   summarizeIngestion,
+  totalPagesFor,
 } from '../src/lib/console.js';
 
 const BASE_STATUS: OperatorStatus = {
@@ -86,6 +91,19 @@ describe('summarizeIngestion', () => {
 
     const cursor = BASE_STATUS.ingestion.cursor;
     if (!cursor) throw new Error('fixture cursor missing');
+    expect(
+      summarizeIngestion(
+        {
+          ...BASE_STATUS,
+          ingestion: {
+            ...BASE_STATUS.ingestion,
+            cursor: { ...cursor, lastStatus: null, lastPolledAt: null },
+          },
+        },
+        NOW,
+      ),
+    ).toMatchObject({ tone: 'warn', label: 'Awaiting first poll', stale: true });
+
     const failed = summarizeIngestion(
       {
         ...BASE_STATUS,
@@ -158,9 +176,45 @@ describe('payment and sorting helpers', () => {
     expect(stellarExpertContractUrl('C123')).toBe(
       'https://stellar.expert/explorer/testnet/contract/C123',
     );
-    expect(invoiceIsOpen('partial')).toBe(true);
-    expect(invoiceIsOpen('unpaid')).toBe(true);
-    expect(invoiceIsOpen('paid')).toBe(false);
-    expect(invoiceIsOpen('overpaid')).toBe(false);
+  });
+});
+
+describe('pagination helpers', () => {
+  it('parses page parameters conservatively', () => {
+    expect(parsePageParam(undefined)).toBe(1);
+    expect(parsePageParam('')).toBe(1);
+    expect(parsePageParam('0')).toBe(1);
+    expect(parsePageParam('-2')).toBe(1);
+    expect(parsePageParam('01')).toBe(1);
+    expect(parsePageParam('2')).toBe(2);
+    expect(parsePageParam(['3', '4'])).toBe(3);
+    expect(parsePageParam('999999')).toBe(1);
+  });
+
+  it('computes total pages and page range labels', () => {
+    expect(totalPagesFor(0)).toBe(1);
+    expect(totalPagesFor(1)).toBe(1);
+    expect(totalPagesFor(CONSOLE_PAGE_SIZE + 1)).toBe(2);
+    expect(totalPagesFor(6000)).toBe(240);
+    expect(pageRangeLabel(0, 0, 0)).toBe('0');
+    expect(pageRangeLabel(6000, 25, 25)).toBe('26–50');
+  });
+
+  it('builds a compact accessible page window', () => {
+    expect(paginationItems(1, 1)).toEqual([]);
+    expect(paginationItems(1, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(paginationItems(1, 10)).toEqual([1, 2, 'ellipsis', 10]);
+    expect(paginationItems(4, 10)).toEqual([1, 3, 4, 5, 'ellipsis', 10]);
+    expect(paginationItems(8, 10)).toEqual([1, 'ellipsis', 7, 8, 9, 10]);
+    expect(paginationItems(10, 10)).toEqual([1, 'ellipsis', 9, 10]);
+    expect(paginationItems(120, 240)).toEqual([1, 'ellipsis', 119, 120, 121, 'ellipsis', 240]);
+  });
+
+  it('builds page links while preserving query filters', () => {
+    expect(buildPageHref('/payments', { q: 'acme', attribution: 'invoice' }, 1)).toBe(
+      '/payments?q=acme&attribution=invoice',
+    );
+    expect(buildPageHref('/payments', { q: 'acme' }, 3)).toBe('/payments?q=acme&page=3');
+    expect(buildPageHref('/invoices', {}, 2)).toBe('/invoices?page=2');
   });
 });

@@ -13,7 +13,7 @@ export async function createCustomerAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const env = await requireOperatorEnv();
+  const env = await requireOperatorEnv('/customers/new');
   const parsed = parseCustomerForm(formData);
   if (!parsed.ok) {
     return {

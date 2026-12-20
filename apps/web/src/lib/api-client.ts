@@ -82,6 +82,100 @@ const operatorStatusSchema = z.object({
   }),
 });
 
+const nonNegativeCountSchema = z.number().int().nonnegative();
+
+const paginationFields = {
+  total: nonNegativeCountSchema,
+  limit: z.number().int().positive(),
+  offset: nonNegativeCountSchema,
+};
+
+const customerListItemSchema = customerSchema.extend({
+  invoiceCount: nonNegativeCountSchema,
+  receivedAmountMinor: canonicalAmountSchema,
+  outstandingAmountMinor: canonicalAmountSchema,
+});
+
+const customersPageSchema = z.object({
+  items: z.array(customerListItemSchema),
+  ...paginationFields,
+  totals: z.object({
+    receivedAmountMinor: canonicalAmountSchema,
+    outstandingAmountMinor: canonicalAmountSchema,
+  }),
+});
+
+const invoiceWithCustomerSchema = invoiceSchema.extend({
+  customerName: z.string().min(1),
+});
+
+const invoicesPageSchema = z.object({
+  items: z.array(invoiceWithCustomerSchema),
+  ...paginationFields,
+  counts: z.object({
+    all: nonNegativeCountSchema,
+    unpaid: nonNegativeCountSchema,
+    partial: nonNegativeCountSchema,
+    paid: nonNegativeCountSchema,
+    overpaid: nonNegativeCountSchema,
+  }),
+  totals: z.object({
+    expectedAmountMinor: canonicalAmountSchema,
+    receivedAmountMinor: canonicalAmountSchema,
+    outstandingAmountMinor: canonicalAmountSchema,
+  }),
+});
+
+const destinationWithDisplaySchema = destinationSchema.extend({
+  customerName: z.string().min(1),
+  invoiceReference: z.string().min(1).nullable(),
+});
+
+const destinationsPageSchema = z.object({
+  items: z.array(destinationWithDisplaySchema),
+  ...paginationFields,
+  counts: z.object({
+    invoiceLinked: nonNegativeCountSchema,
+    customerOnly: nonNegativeCountSchema,
+  }),
+});
+
+const paymentWithDisplaySchema = paymentSchema.extend({
+  customerName: z.string().min(1).nullable(),
+  invoiceReference: z.string().min(1).nullable(),
+});
+
+const paymentsPageSchema = z.object({
+  items: z.array(paymentWithDisplaySchema),
+  ...paginationFields,
+  counts: z.object({
+    all: nonNegativeCountSchema,
+    invoice: nonNegativeCountSchema,
+    customer: nonNegativeCountSchema,
+    unmatched: nonNegativeCountSchema,
+  }),
+  filteredAmountMinor: canonicalAmountSchema,
+});
+
+const overviewSchema = z.object({
+  counts: z.object({
+    customers: nonNegativeCountSchema,
+    invoices: nonNegativeCountSchema,
+    destinations: nonNegativeCountSchema,
+    payments: nonNegativeCountSchema,
+    unmatchedPayments: nonNegativeCountSchema,
+    invoiceAttributedPayments: nonNegativeCountSchema,
+    openInvoices: nonNegativeCountSchema,
+  }),
+  totals: z.object({
+    expectedAmountMinor: canonicalAmountSchema,
+    collectedAmountMinor: canonicalAmountSchema,
+    outstandingAmountMinor: canonicalAmountSchema,
+  }),
+  recentPayments: z.array(paymentWithDisplaySchema),
+  attentionInvoices: z.array(invoiceWithCustomerSchema),
+});
+
 const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.string().min(1),
@@ -98,6 +192,15 @@ export type Destination = Readonly<z.infer<typeof destinationSchema>>;
 export type Payment = Readonly<z.infer<typeof paymentSchema>>;
 export type IngestionCursorStatus = Readonly<z.infer<typeof ingestionCursorSchema>>;
 export type OperatorStatus = Readonly<z.infer<typeof operatorStatusSchema>>;
+export type CustomerListItem = Readonly<z.infer<typeof customerListItemSchema>>;
+export type CustomersPage = Readonly<z.infer<typeof customersPageSchema>>;
+export type InvoiceWithCustomer = Readonly<z.infer<typeof invoiceWithCustomerSchema>>;
+export type InvoicesPage = Readonly<z.infer<typeof invoicesPageSchema>>;
+export type DestinationWithDisplay = Readonly<z.infer<typeof destinationWithDisplaySchema>>;
+export type DestinationsPage = Readonly<z.infer<typeof destinationsPageSchema>>;
+export type PaymentWithDisplay = Readonly<z.infer<typeof paymentWithDisplaySchema>>;
+export type PaymentsPage = Readonly<z.infer<typeof paymentsPageSchema>>;
+export type Overview = Readonly<z.infer<typeof overviewSchema>>;
 
 export type ApiClientErrorKind = 'http' | 'network' | 'timeout' | 'invalid_response';
 
@@ -178,6 +281,20 @@ export interface PaymentQuery {
   readonly offset?: number | undefined;
 }
 
+export interface ConsoleListQuery {
+  readonly q?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly offset?: number | undefined;
+}
+
+export interface ConsoleInvoiceQuery extends ConsoleListQuery {
+  readonly status?: InvoiceStatus | undefined;
+}
+
+export interface ConsolePaymentQuery extends ConsoleListQuery {
+  readonly attribution?: 'invoice' | 'customer' | 'unmatched' | undefined;
+}
+
 export interface CreateCustomerInput {
   readonly name: string;
   readonly externalRef?: string | null | undefined;
@@ -197,12 +314,17 @@ export interface CreateDestinationInput {
 export interface ApiClient {
   getCustomers(): Promise<Customer[]>;
   getCustomer(id: string): Promise<Customer>;
-  getInvoices(): Promise<Invoice[]>;
+  getInvoices(query?: { readonly customerId?: string | undefined }): Promise<Invoice[]>;
   getInvoice(id: string): Promise<Invoice>;
   getDestinations(filters?: DestinationFilters): Promise<Destination[]>;
   getDestination(id: string): Promise<Destination>;
   getPayments(query?: PaymentQuery): Promise<Payment[]>;
   getStatus(): Promise<OperatorStatus>;
+  getOverview(): Promise<Overview>;
+  getCustomersPage(query?: ConsoleListQuery): Promise<CustomersPage>;
+  getInvoicesPage(query?: ConsoleInvoiceQuery): Promise<InvoicesPage>;
+  getDestinationsPage(query?: ConsoleListQuery): Promise<DestinationsPage>;
+  getPaymentsPage(query?: ConsolePaymentQuery): Promise<PaymentsPage>;
   createCustomer(input: CreateCustomerInput): Promise<Customer>;
   createInvoice(input: CreateInvoiceInput): Promise<InvoiceRecord>;
   createDestination(input: CreateDestinationInput): Promise<Destination>;
@@ -243,69 +365,80 @@ export function createApiClient({
       init.body = JSON.stringify(options.body);
     }
 
-    let response: Response;
+    const timeoutError = () =>
+      new ApiClientError(
+        'timeout',
+        'The MuxLedger API took too long to respond. Try again.',
+        null,
+        null,
+      );
+
     try {
-      response = await fetchImpl(`${normalizedBaseUrl}${path}`, init);
-    } catch (error) {
-      if (isAbortError(error)) {
+      let response: Response;
+      try {
+        response = await fetchImpl(`${normalizedBaseUrl}${path}`, init);
+      } catch (error) {
+        if (isAbortError(error) || controller.signal.aborted) {
+          throw timeoutError();
+        }
         throw new ApiClientError(
-          'timeout',
-          'The MuxLedger API took too long to respond. Try again.',
+          'network',
+          'The MuxLedger API could not be reached. Try again shortly.',
           null,
           null,
         );
       }
-      throw new ApiClientError(
-        'network',
-        'The MuxLedger API could not be reached. Try again shortly.',
-        null,
-        null,
-      );
+
+      if (!response.ok) {
+        let code: string | null = null;
+        try {
+          const parsed = errorEnvelopeSchema.safeParse(await response.json());
+          if (parsed.success) {
+            code = parsed.data.error.code;
+          }
+        } catch (error) {
+          if (controller.signal.aborted || isAbortError(error)) {
+            throw timeoutError();
+          }
+          code = null;
+        }
+        throw new ApiClientError(
+          'http',
+          apiErrorMessage(code, response.status),
+          response.status,
+          code,
+        );
+      }
+
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch (error) {
+        if (controller.signal.aborted || isAbortError(error)) {
+          throw timeoutError();
+        }
+        throw new ApiClientError(
+          'invalid_response',
+          'The MuxLedger API returned an unexpected response.',
+          response.status,
+          null,
+        );
+      }
+
+      const parsed = schema.safeParse(body);
+      if (!parsed.success) {
+        throw new ApiClientError(
+          'invalid_response',
+          'The MuxLedger API returned an unexpected response.',
+          response.status,
+          null,
+        );
+      }
+
+      return parsed.data;
     } finally {
       clearTimeout(timeout);
     }
-
-    if (!response.ok) {
-      let code: string | null = null;
-      try {
-        const parsed = errorEnvelopeSchema.safeParse(await response.json());
-        if (parsed.success) {
-          code = parsed.data.error.code;
-        }
-      } catch {
-        code = null;
-      }
-      throw new ApiClientError(
-        'http',
-        apiErrorMessage(code, response.status),
-        response.status,
-        code,
-      );
-    }
-
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      throw new ApiClientError(
-        'invalid_response',
-        'The MuxLedger API returned an unexpected response.',
-        response.status,
-        null,
-      );
-    }
-
-    const parsed = schema.safeParse(body);
-    if (!parsed.success) {
-      throw new ApiClientError(
-        'invalid_response',
-        'The MuxLedger API returned an unexpected response.',
-        response.status,
-        null,
-      );
-    }
-
-    return parsed.data;
   }
 
   function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
@@ -322,7 +455,11 @@ export function createApiClient({
   return {
     getCustomers: () => request('/v1/customers', z.array(customerSchema)),
     getCustomer: (id) => request(`/v1/customers/${encodeURIComponent(id)}`, customerSchema),
-    getInvoices: () => request('/v1/invoices', z.array(invoiceSchema)),
+    getInvoices: (query = {}) =>
+      request(
+        `/v1/invoices${buildQuery({ customerId: query.customerId })}`,
+        z.array(invoiceSchema),
+      ),
     getInvoice: (id) => request(`/v1/invoices/${encodeURIComponent(id)}`, invoiceSchema),
     getDestinations: (filters = {}) =>
       request(
@@ -347,6 +484,45 @@ export function createApiClient({
         z.array(paymentSchema),
       ),
     getStatus: () => request('/v1/status', operatorStatusSchema),
+    getOverview: () => request('/v1/operator/overview', overviewSchema),
+    getCustomersPage: (query = {}) =>
+      request(
+        `/v1/operator/customers${buildQuery({
+          q: query.q,
+          limit: query.limit,
+          offset: query.offset,
+        })}`,
+        customersPageSchema,
+      ),
+    getInvoicesPage: (query = {}) =>
+      request(
+        `/v1/operator/invoices${buildQuery({
+          q: query.q,
+          status: query.status,
+          limit: query.limit,
+          offset: query.offset,
+        })}`,
+        invoicesPageSchema,
+      ),
+    getDestinationsPage: (query = {}) =>
+      request(
+        `/v1/operator/destinations${buildQuery({
+          q: query.q,
+          limit: query.limit,
+          offset: query.offset,
+        })}`,
+        destinationsPageSchema,
+      ),
+    getPaymentsPage: (query = {}) =>
+      request(
+        `/v1/operator/payments${buildQuery({
+          q: query.q,
+          attribution: query.attribution,
+          limit: query.limit,
+          offset: query.offset,
+        })}`,
+        paymentsPageSchema,
+      ),
     createCustomer: (input) =>
       request('/v1/customers', customerSchema, { method: 'POST', body: input }),
     createInvoice: (input) =>

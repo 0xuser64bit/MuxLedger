@@ -35,7 +35,10 @@ export function SubmitButton({
       disabled={pending}
       aria-disabled={pending}
     >
-      {pending ? pendingText : children}
+      <span className={ui.btnLabels}>
+        <span className={`${ui.btnLabel} ${pending ? ui.btnLabelHidden : ''}`}>{children}</span>
+        <span className={`${ui.btnLabel} ${pending ? '' : ui.btnLabelHidden}`}>{pendingText}</span>
+      </span>
     </button>
   );
 }

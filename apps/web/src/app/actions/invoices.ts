@@ -13,7 +13,7 @@ export async function createInvoiceAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const env = await requireOperatorEnv();
+  const env = await requireOperatorEnv('/invoices/new');
   const parsed = parseInvoiceForm(formData, env.ASSET_DECIMALS);
   if (!parsed.ok) {
     return {
@@ -42,8 +42,8 @@ export async function issueInvoiceDestinationAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const env = await requireOperatorEnv();
   const invoiceId = parseInvoiceIdField(formData);
+  const env = await requireOperatorEnv(invoiceId === null ? '/invoices' : `/invoices/${invoiceId}`);
   if (invoiceId === null) {
     return { status: 'error', message: 'That invoice reference is invalid.' };
   }

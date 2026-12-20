@@ -15,6 +15,7 @@
 .pageTitle {
   font-size: clamp(1.9rem, 3.2vw, 2.55rem);
   letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
 }
 
 .pageDescription {
@@ -22,6 +23,7 @@
   color: var(--text-soft);
   font-size: 0.95rem;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .pageActions {
@@ -112,6 +114,82 @@
 
 .btnFull {
   width: 100%;
+}
+
+.btnDisabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.pageList {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pageLink {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-soft);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.pageLink:hover {
+  border-color: var(--line);
+  background: var(--paper-0);
+  color: var(--text);
+}
+
+.pageLinkActive {
+  background: var(--ink-900) !important;
+  color: var(--text-invert) !important;
+}
+
+.pageEllipsis {
+  padding: 0 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.btnLabels {
+  display: inline-grid;
+}
+
+.btnLabel {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.btnLabelHidden {
+  visibility: hidden;
 }
 
 .panel {
@@ -324,6 +402,28 @@
   padding: 0.3rem;
 }
 
+.copyButtonCopied {
+  border-color: #b8ddd2;
+  color: var(--accent-strong);
+}
+
+.copyButtonError {
+  border-color: var(--rose-line);
+  color: var(--rose);
+}
+
+.copyLabels {
+  display: inline-grid;
+}
+
+.copyLabel {
+  grid-area: 1 / 1;
+}
+
+.copyLabelHidden {
+  visibility: hidden;
+}
+
 .copyButton svg {
   flex-shrink: 0;
 }
@@ -352,8 +452,7 @@
 }
 
 .input,
-.select,
-.textarea {
+.select {
   width: 100%;
   min-height: 2.55rem;
   padding: 0.55rem 0.75rem;
@@ -367,20 +466,17 @@
     box-shadow 140ms ease;
 }
 
-.input::placeholder,
-.textarea::placeholder {
+.input::placeholder {
   color: #98a29d;
 }
 
 .input:hover,
-.select:hover,
-.textarea:hover {
+.select:hover {
   border-color: #bcb4a0;
 }
 
 .input:focus,
-.select:focus,
-.textarea:focus {
+.select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(14, 122, 101, 0.14);
@@ -539,6 +635,7 @@
   border-bottom: 1px solid var(--line-soft);
   font-size: 0.86rem;
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .table tbody tr:last-child td {
@@ -570,6 +667,7 @@
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .cellMono {
@@ -591,15 +689,12 @@
 .rowLink {
   color: var(--accent-strong);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .rowLink:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.textRight {
-  text-align: right;
 }
 
 .mutedText {
@@ -669,6 +764,7 @@
 
   .table td.num {
     text-align: right;
+    white-space: normal;
   }
 
   .table td.cellActions {

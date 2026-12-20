@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Link } from '../../../../components/app-link';
 
 import { DestinationForm } from '../../../../components/forms/destination-form';
 import { ChevronLeftIcon, PlusIcon, ShieldIcon } from '../../../../components/icons';
@@ -100,7 +100,7 @@ export default async function NewDestinationPage({
           />
         </Panel>
 
-        <aside className={formStyles.sideStack}>
+        <aside className={formStyles.sideStack} aria-label="Guidance and context">
           <div className={formStyles.infoCard}>
             <h2 className={formStyles.infoTitle}>Off-chain issuance</h2>
             <ul className={formStyles.infoList}>

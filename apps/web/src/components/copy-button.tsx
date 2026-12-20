@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { CheckIcon, CopyIcon } from './icons';
+import { AlertIcon, CheckIcon, CopyIcon } from './icons';
 import { ui } from './ui';
 
 type CopyState = 'idle' | 'copied' | 'error';
@@ -45,22 +45,46 @@ export function CopyButton({
 
   const accessibleLabel =
     state === 'copied' ? 'Copied to clipboard' : state === 'error' ? 'Copy failed' : label;
+  const statusText =
+    state === 'copied' ? 'Copied to clipboard' : state === 'error' ? 'Copy failed' : '';
+  const icon =
+    state === 'copied' ? (
+      <CheckIcon size={14} />
+    ) : state === 'error' ? (
+      <AlertIcon size={14} />
+    ) : (
+      <CopyIcon size={14} />
+    );
 
   return (
-    <button
-      type="button"
-      className={`${ui.copyButton} ${compact ? ui.copyButtonCompact : ''} ${className ?? ''}`}
-      onClick={() => void handleCopy()}
-      aria-label={compact ? accessibleLabel : undefined}
-      title={accessibleLabel}
-    >
-      {state === 'copied' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-      {compact ? null : (
-        <span>{state === 'copied' ? 'Copied' : state === 'error' ? 'Copy failed' : label}</span>
-      )}
+    <>
+      <button
+        type="button"
+        className={`${ui.copyButton} ${compact ? ui.copyButtonCompact : ''} ${
+          state === 'copied' ? (ui.copyButtonCopied ?? '') : ''
+        } ${state === 'error' ? (ui.copyButtonError ?? '') : ''} ${className ?? ''}`}
+        onClick={() => void handleCopy()}
+        aria-label={compact ? accessibleLabel : undefined}
+        title={accessibleLabel}
+      >
+        {icon}
+        {compact ? null : (
+          <span className={ui.copyLabels}>
+            <span className={`${ui.copyLabel} ${state === 'idle' ? '' : ui.copyLabelHidden}`}>
+              {label}
+            </span>
+            <span className={`${ui.copyLabel} ${state === 'copied' ? '' : ui.copyLabelHidden}`}>
+              Copied
+            </span>
+            <span className={`${ui.copyLabel} ${state === 'error' ? '' : ui.copyLabelHidden}`}>
+              Copy failed
+            </span>
+          </span>
+        )}
+      </button>
       <span className="srOnly" aria-live="polite">
-        {state === 'copied' ? 'Copied to clipboard' : state === 'error' ? 'Copy failed' : ''}
+        {statusText}
       </span>
-    </button>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Link } from '../../../../components/app-link';
 import { notFound } from 'next/navigation';
 
 import { CopyButton } from '../../../../components/copy-button';
@@ -34,6 +34,7 @@ import {
   sortPaymentsNewest,
   stellarExpertTxUrl,
 } from '../../../../lib/console';
+import { isUuid } from '../../../../lib/ids';
 import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
 
@@ -45,6 +46,9 @@ export default async function CustomerDetailPage({
   readonly params: Promise<{ readonly id: string }>;
 }) {
   const { id } = await params;
+  if (!isUuid(id)) {
+    notFound();
+  }
   const { api, asset } = await loadConsoleContext();
 
   let customer: Customer;
@@ -70,14 +74,12 @@ export default async function CustomerDetailPage({
   let destinations: Destination[];
   let payments: Payment[];
   try {
-    const [allInvoices, customerDestinations, customerPayments] = await Promise.all([
-      api.getInvoices(),
+    const [customerInvoices, customerDestinations, customerPayments] = await Promise.all([
+      api.getInvoices({ customerId: customer.id }),
       api.getDestinations({ customerId: customer.id }),
       api.getPayments({ customerId: customer.id }),
     ]);
-    invoices = sortByCreatedAtDesc(
-      allInvoices.filter((invoice) => invoice.customerId === customer.id),
-    );
+    invoices = sortByCreatedAtDesc(customerInvoices);
     destinations = sortByCreatedAtDesc(customerDestinations);
     payments = sortPaymentsNewest(customerPayments);
   } catch (caught) {
@@ -95,10 +97,13 @@ export default async function CustomerDetailPage({
 
   const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
   const totalExpected = sumDecimalStrings(invoices.map((invoice) => invoice.amountMinor));
-  const totalReceived = sumDecimalStrings(invoices.map((invoice) => invoice.paidAmountMinor));
+  const totalReceived = sumDecimalStrings(payments.map((payment) => payment.amountMinor));
   const totalOutstanding = sumDecimalStrings(
     invoices.map((invoice) => invoice.outstandingAmountMinor),
   );
+  const customerAccountPayments = payments.filter(
+    (payment) => paymentAttribution(payment) === 'customer',
+  ).length;
 
   return (
     <>
@@ -152,6 +157,11 @@ export default async function CustomerDetailPage({
           <p className={`${styles.statValue} ${styles.statValueMono ?? ''} tnum`}>
             {formatAmount(totalReceived, asset)}
           </p>
+          {customerAccountPayments > 0 ? (
+            <p className={styles.statSub}>
+              Includes {pluralize(customerAccountPayments, 'customer-account payment')}
+            </p>
+          ) : null}
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Outstanding</p>
@@ -286,12 +296,15 @@ export default async function CustomerDetailPage({
                               target="_blank"
                               rel="noreferrer noopener"
                               className={styles.expertLink}
-                              aria-label={`View transaction ${payment.txHash} on Stellar Expert`}
                             >
                               <span className="mono">
                                 {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
                               </span>
                               <ExternalLinkIcon size={13} />
+                              <span className="srOnly">
+                                {' '}
+                                (opens on Stellar Expert in a new tab)
+                              </span>
                             </a>
                           </td>
                         </tr>

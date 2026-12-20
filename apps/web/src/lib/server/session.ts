@@ -138,7 +138,8 @@ export function verifyOperatorPassword(provided: unknown, expected: string): boo
 
 /**
  * Only same-origin absolute paths are valid post-login destinations. Protocol
- * relative URLs, backslashes, and control characters are rejected.
+ * relative URLs, backslashes, control characters, and the login route itself
+ * are rejected.
  */
 export function safeNextPath(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 512) {
@@ -152,6 +153,9 @@ export function safeNextPath(value: unknown): string {
     if (code < 0x20 || code === 0x7f) {
       return '/';
     }
+  }
+  if (value === '/login' || value.startsWith('/login?') || value.startsWith('/login/')) {
+    return '/';
   }
   return value;
 }

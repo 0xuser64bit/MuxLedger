@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Link } from '../../../../components/app-link';
 import { notFound } from 'next/navigation';
 import { renderSVG } from 'uqr';
 
@@ -38,6 +38,7 @@ import {
   type Payment,
 } from '../../../../lib/api-client';
 import { sortPaymentsNewest, stellarExpertTxUrl } from '../../../../lib/console';
+import { isUuid } from '../../../../lib/ids';
 import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
 
@@ -49,6 +50,9 @@ export default async function InvoiceDetailPage({
   readonly params: Promise<{ readonly id: string }>;
 }) {
   const { id } = await params;
+  if (!isUuid(id)) {
+    notFound();
+  }
   const { api, asset } = await loadConsoleContext();
 
   let invoice: Invoice;
@@ -246,12 +250,15 @@ export default async function InvoiceDetailPage({
                               target="_blank"
                               rel="noreferrer noopener"
                               className={styles.expertLink}
-                              aria-label={`View transaction ${payment.txHash} on Stellar Expert`}
                             >
                               <span className="mono">
                                 {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
                               </span>
                               <ExternalLinkIcon size={13} />
+                              <span className="srOnly">
+                                {' '}
+                                (opens on Stellar Expert in a new tab)
+                              </span>
                             </a>
                             <span className={`${ui.cellSub} mono`} title={payment.eventId}>
                               Event {truncateMiddle(payment.eventId, 6, 4)} · muxed ID{' '}

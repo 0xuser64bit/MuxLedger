@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 
 import { AlertIcon, EyeIcon, EyeOffIcon, LockIcon } from '../../components/icons';
@@ -20,6 +20,13 @@ function LoginSubmitButton() {
 export function LoginForm({ nextPath }: { readonly nextPath: string }) {
   const [state, formAction] = useActionState(loginAction, { error: null });
   const [showPassword, setShowPassword] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (state.error) {
+      passwordRef.current?.focus();
+    }
+  }, [state]);
 
   return (
     <>
@@ -31,12 +38,21 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
 
       <form action={formAction} className={styles.form}>
         <input type="hidden" name="next" value={nextPath} />
+        <input
+          type="text"
+          name="username"
+          value="operator"
+          autoComplete="username"
+          readOnly
+          hidden
+        />
         <div className={styles.field}>
           <label htmlFor="operator-password" className={styles.label}>
             Operator password
           </label>
           <div className={styles.passwordWrap}>
             <input
+              ref={passwordRef}
               id="operator-password"
               name="password"
               type={showPassword ? 'text' : 'password'}

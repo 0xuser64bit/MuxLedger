@@ -1,6 +1,8 @@
-import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
+import { Link } from '../../../components/app-link';
 import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
+import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import {
   EmptyState,
@@ -10,14 +12,17 @@ import {
   Panel,
   ui,
 } from '../../../components/ui';
-import {
-  formatAmount,
-  formatDate,
-  paymentProgressPercent,
-  sumDecimalStrings,
-} from '../../../lib/amount';
+import { formatAmount, formatDate, paymentProgressPercent } from '../../../lib/amount';
 import type { InvoiceStatus } from '../../../lib/api-client';
-import { buildQueryString, pluralize, sortByCreatedAtDesc } from '../../../lib/console';
+import {
+  CONSOLE_PAGE_SIZE,
+  buildPageHref,
+  buildQueryString,
+  pageRangeLabel,
+  parsePageParam,
+  pluralize,
+  totalPagesFor,
+} from '../../../lib/console';
 import { loadConsoleContext, safePageError } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -50,13 +55,19 @@ export default async function InvoicesPage({
   const { api, asset } = await loadConsoleContext();
   const params = await searchParams;
   const rawStatus = firstParam(params.status);
-  const statusFilter = isInvoiceStatus(rawStatus) ? rawStatus : 'all';
+  const statusFilter: InvoiceStatus | 'all' = isInvoiceStatus(rawStatus) ? rawStatus : 'all';
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
+  const requestedPage = parsePageParam(firstParam(params.page));
+  const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
-  let invoices;
-  let customers;
+  let data;
   try {
-    [invoices, customers] = await Promise.all([api.getInvoices(), api.getCustomers()]);
+    data = await api.getInvoicesPage({
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+      ...(query.length > 0 ? { q: query } : {}),
+      limit: CONSOLE_PAGE_SIZE,
+      offset,
+    });
   } catch (caught) {
     return (
       <>
@@ -66,40 +77,19 @@ export default async function InvoicesPage({
     );
   }
 
-  const customersById = new Map(customers.map((customer) => [customer.id, customer]));
-  const sorted = sortByCreatedAtDesc(invoices);
-  const counts: Record<InvoiceStatus | 'all', number> = {
-    all: sorted.length,
-    unpaid: 0,
-    partial: 0,
-    paid: 0,
-    overpaid: 0,
+  const totalPages = totalPagesFor(data.total);
+  const queryParams = {
+    status: statusFilter !== 'all' ? statusFilter : undefined,
+    q: query.length > 0 ? query : undefined,
   };
-  for (const invoice of sorted) {
-    counts[invoice.status] += 1;
+  if (requestedPage > totalPages) {
+    redirect(buildPageHref('/invoices', queryParams, totalPages));
   }
 
-  const normalizedQuery = query.toLowerCase();
-  const filtered = sorted.filter((invoice) => {
-    if (statusFilter !== 'all' && invoice.status !== statusFilter) {
-      return false;
-    }
-    if (normalizedQuery.length === 0) {
-      return true;
-    }
-    const customerName = customersById.get(invoice.customerId)?.name ?? '';
-    return (
-      invoice.reference.toLowerCase().includes(normalizedQuery) ||
-      customerName.toLowerCase().includes(normalizedQuery)
-    );
-  });
-
-  const totalExpected = sumDecimalStrings(filtered.map((invoice) => invoice.amountMinor));
-  const totalReceived = sumDecimalStrings(filtered.map((invoice) => invoice.paidAmountMinor));
-  const totalOutstanding = sumDecimalStrings(
-    filtered.map((invoice) => invoice.outstandingAmountMinor),
-  );
+  const counts = data.counts;
+  const filtered = data.items;
   const hasFilters = statusFilter !== 'all' || query.length > 0;
+  const hasAnyInvoices = counts.all > 0 || hasFilters;
 
   return (
     <>
@@ -145,6 +135,7 @@ export default async function InvoicesPage({
           <div className={styles.searchWrap}>
             <SearchIcon size={16} className={styles.searchIcon} />
             <input
+              key={query}
               type="search"
               name="q"
               defaultValue={query}
@@ -171,46 +162,49 @@ export default async function InvoicesPage({
         </form>
       </div>
 
-      {filtered.length > 0 ? (
+      {data.total > 0 ? (
         <div className={styles.summaryBar}>
           <span>
-            Showing {filtered.length} of {pluralize(invoices.length, 'invoice')}
+            Showing {pageRangeLabel(data.total, data.offset, filtered.length)} of{' '}
+            {pluralize(data.total, 'invoice')}
           </span>
           <span>
-            Expected <strong>{formatAmount(totalExpected, asset)}</strong>
+            Expected <strong>{formatAmount(data.totals.expectedAmountMinor, asset)}</strong>
           </span>
           <span>
-            Received <strong>{formatAmount(totalReceived, asset)}</strong>
+            Received <strong>{formatAmount(data.totals.receivedAmountMinor, asset)}</strong>
           </span>
           <span>
-            Outstanding <strong>{formatAmount(totalOutstanding, asset)}</strong>
+            Outstanding <strong>{formatAmount(data.totals.outstandingAmountMinor, asset)}</strong>
           </span>
         </div>
       ) : null}
 
       <Panel>
         <div className={ui.tableWrap}>
-          {sorted.length === 0 ? (
-            <EmptyState
-              title="No invoices yet"
-              description="Create an invoice with an exact expected amount, then issue a CAP-84 destination so payers can settle it."
-              action={
-                <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-                  <PlusIcon size={16} />
-                  New invoice
-                </Link>
-              }
-            />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              title="No invoices match these filters"
-              description="Try a different status, or clear the search to see every invoice."
-              action={
-                <Link href="/invoices" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
-                  Clear filters
-                </Link>
-              }
-            />
+          {filtered.length === 0 ? (
+            !hasFilters && !hasAnyInvoices ? (
+              <EmptyState
+                title="No invoices yet"
+                description="Create an invoice with an exact expected amount, then issue a CAP-84 destination so payers can settle it."
+                action={
+                  <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                    <PlusIcon size={16} />
+                    New invoice
+                  </Link>
+                }
+              />
+            ) : (
+              <EmptyState
+                title="No invoices match these filters"
+                description="Try a different status, or clear the search to see every invoice."
+                action={
+                  <Link href="/invoices" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                    Clear filters
+                  </Link>
+                }
+              />
+            )
           ) : (
             <table className={ui.table}>
               <thead>
@@ -229,7 +223,6 @@ export default async function InvoicesPage({
               </thead>
               <tbody>
                 {filtered.map((invoice) => {
-                  const customer = customersById.get(invoice.customerId);
                   const percent = paymentProgressPercent(
                     invoice.paidAmountMinor,
                     invoice.amountMinor,
@@ -249,13 +242,9 @@ export default async function InvoicesPage({
                         <span className={ui.cellSub}>{formatDate(invoice.createdAt)}</span>
                       </td>
                       <td data-label="Customer">
-                        {customer ? (
-                          <Link href={`/customers/${customer.id}`} className={ui.rowLink}>
-                            {customer.name}
-                          </Link>
-                        ) : (
-                          <span className={ui.mutedText}>Unknown customer</span>
-                        )}
+                        <Link href={`/customers/${invoice.customerId}`} className={ui.rowLink}>
+                          {invoice.customerName}
+                        </Link>
                       </td>
                       <td data-label="Status">
                         <InvoiceStatusBadge status={invoice.status} />
@@ -297,6 +286,14 @@ export default async function InvoicesPage({
           )}
         </div>
       </Panel>
+
+      <Pagination
+        page={requestedPage}
+        total={data.total}
+        limit={CONSOLE_PAGE_SIZE}
+        basePath="/invoices"
+        query={queryParams}
+      />
     </>
   );
 }

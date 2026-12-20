@@ -1,10 +1,15 @@
 'use client';
 
-import Link from 'next/link';
+import { Link } from '../app-link';
 import { useActionState, useState } from 'react';
 
 import { createCustomerAction } from '../../app/actions/customers';
 import type { ActionState } from '../../lib/action-state';
+import {
+  shouldShowFormError,
+  useEditedFields,
+  visibleFieldErrors,
+} from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
 import { FormError, ui } from '../ui';
@@ -14,13 +19,15 @@ const INITIAL_STATE: ActionState = { status: 'idle', message: null };
 export function CustomerForm() {
   const [state, formAction] = useActionState(createCustomerAction, INITIAL_STATE);
   useFocusOnActionError(state);
+  const { editedFields, markEdited } = useEditedFields(state);
   const [name, setName] = useState('');
   const [externalRef, setExternalRef] = useState('');
-  const errors = state.fieldErrors ?? {};
+  const errors = visibleFieldErrors(state, editedFields);
+  const showError = shouldShowFormError(state, editedFields, errors);
 
   return (
     <form action={formAction} className={ui.formGrid} noValidate>
-      {state.status === 'error' && state.message ? <FormError message={state.message} /> : null}
+      {showError && state.message ? <FormError message={state.message} /> : null}
 
       <div className={ui.field}>
         <div className={ui.fieldLabelRow}>
@@ -34,7 +41,10 @@ export function CustomerForm() {
           name="name"
           className={ui.input}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            markEdited('name');
+            setName(event.target.value);
+          }}
           placeholder="e.g. Northstar Studio"
           maxLength={200}
           required
@@ -61,7 +71,10 @@ export function CustomerForm() {
           name="externalRef"
           className={ui.input}
           value={externalRef}
-          onChange={(event) => setExternalRef(event.target.value)}
+          onChange={(event) => {
+            markEdited('externalRef');
+            setExternalRef(event.target.value);
+          }}
           placeholder="e.g. CRM-1042"
           maxLength={200}
           autoComplete="off"

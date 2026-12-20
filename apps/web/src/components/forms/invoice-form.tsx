@@ -1,11 +1,16 @@
 'use client';
 
-import Link from 'next/link';
+import { Link } from '../app-link';
 import { useActionState, useState } from 'react';
 
 import { createInvoiceAction } from '../../app/actions/invoices';
 import type { AssetDisplayConfig } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
+import {
+  shouldShowFormError,
+  useEditedFields,
+  visibleFieldErrors,
+} from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { formatAmount, groupDecimalString, parseAmountToMinor } from '../../lib/amount';
 import { SubmitButton } from '../submit-button';
@@ -30,6 +35,7 @@ export function InvoiceForm({
 }) {
   const [state, formAction] = useActionState(createInvoiceAction, INITIAL_STATE);
   useFocusOnActionError(state);
+  const { editedFields, markEdited } = useEditedFields(state);
   const defaultCustomerId =
     initialCustomerId && customers.some((customer) => customer.id === initialCustomerId)
       ? initialCustomerId
@@ -37,7 +43,8 @@ export function InvoiceForm({
   const [customerId, setCustomerId] = useState(defaultCustomerId);
   const [reference, setReference] = useState('');
   const [amount, setAmount] = useState('');
-  const errors = state.fieldErrors ?? {};
+  const errors = visibleFieldErrors(state, editedFields);
+  const showError = shouldShowFormError(state, editedFields, errors);
 
   const decimals = asset?.decimals ?? 0;
   const trimmedAmount = amount.trim();
@@ -47,7 +54,7 @@ export function InvoiceForm({
 
   return (
     <form action={formAction} className={ui.formGrid} noValidate>
-      {state.status === 'error' && state.message ? <FormError message={state.message} /> : null}
+      {showError && state.message ? <FormError message={state.message} /> : null}
 
       <div className={ui.field}>
         <label htmlFor="invoice-customer" className={ui.fieldLabel}>
@@ -58,7 +65,10 @@ export function InvoiceForm({
           name="customerId"
           className={ui.select}
           value={customerId}
-          onChange={(event) => setCustomerId(event.target.value)}
+          onChange={(event) => {
+            markEdited('customerId');
+            setCustomerId(event.target.value);
+          }}
           required
           aria-invalid={errors.customerId ? true : undefined}
           aria-describedby={errors.customerId ? 'invoice-customer-error' : undefined}
@@ -88,7 +98,10 @@ export function InvoiceForm({
           name="reference"
           className={ui.input}
           value={reference}
-          onChange={(event) => setReference(event.target.value)}
+          onChange={(event) => {
+            markEdited('reference');
+            setReference(event.target.value);
+          }}
           placeholder="e.g. INV-2026-014"
           maxLength={100}
           required
@@ -119,8 +132,17 @@ export function InvoiceForm({
           name="amount"
           className={ui.input}
           value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          placeholder={asset ? 'e.g. 10.0000000' : 'e.g. 10000000'}
+          onChange={(event) => {
+            markEdited('amount');
+            setAmount(event.target.value);
+          }}
+          placeholder={
+            asset
+              ? asset.decimals > 0
+                ? `e.g. 10.${'0'.repeat(asset.decimals)}`
+                : 'e.g. 10'
+              : 'e.g. 10000000'
+          }
           inputMode={asset ? 'decimal' : 'numeric'}
           required
           autoComplete="off"

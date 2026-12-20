@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { Link } from '../../../../components/app-link';
 
 import { CustomerForm } from '../../../../components/forms/customer-form';
 import { ArrowRightIcon, ChevronLeftIcon } from '../../../../components/icons';
@@ -27,7 +27,7 @@ export default async function NewCustomerPage() {
           <CustomerForm />
         </Panel>
 
-        <aside className={formStyles.sideStack}>
+        <aside className={formStyles.sideStack} aria-label="Guidance and context">
           <div className={formStyles.infoCard}>
             <h2 className={formStyles.infoTitle}>What happens next</h2>
             <ul className={formStyles.infoList}>

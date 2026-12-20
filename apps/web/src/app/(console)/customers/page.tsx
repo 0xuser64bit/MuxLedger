@@ -1,10 +1,19 @@
-import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
+import { Link } from '../../../components/app-link';
 import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
+import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import { EmptyState, ErrorPanel, PageHeader, Panel, ui } from '../../../components/ui';
-import { formatAmount, formatDate, sumDecimalStrings } from '../../../lib/amount';
-import { buildQueryString, pluralize, sortByCreatedAtDesc } from '../../../lib/console';
+import { formatAmount, formatDate } from '../../../lib/amount';
+import {
+  CONSOLE_PAGE_SIZE,
+  buildPageHref,
+  pageRangeLabel,
+  parsePageParam,
+  pluralize,
+  totalPagesFor,
+} from '../../../lib/console';
 import { loadConsoleContext, safePageError } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -22,11 +31,16 @@ export default async function CustomersPage({
   const { api, asset } = await loadConsoleContext();
   const params = await searchParams;
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
+  const requestedPage = parsePageParam(firstParam(params.page));
+  const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
-  let customers;
-  let invoices;
+  let data;
   try {
-    [customers, invoices] = await Promise.all([api.getCustomers(), api.getInvoices()]);
+    data = await api.getCustomersPage({
+      ...(query.length > 0 ? { q: query } : {}),
+      limit: CONSOLE_PAGE_SIZE,
+      offset,
+    });
   } catch (caught) {
     return (
       <>
@@ -36,40 +50,11 @@ export default async function CustomersPage({
     );
   }
 
-  const statsByCustomer = new Map<
-    string,
-    { invoiceCount: number; received: string[]; outstanding: string[] }
-  >();
-  for (const invoice of invoices) {
-    const current = statsByCustomer.get(invoice.customerId) ?? {
-      invoiceCount: 0,
-      received: [],
-      outstanding: [],
-    };
-    current.invoiceCount += 1;
-    current.received.push(invoice.paidAmountMinor);
-    current.outstanding.push(invoice.outstandingAmountMinor);
-    statsByCustomer.set(invoice.customerId, current);
+  const totalPages = totalPagesFor(data.total);
+  const queryParams = { q: query.length > 0 ? query : undefined };
+  if (requestedPage > totalPages) {
+    redirect(buildPageHref('/customers', queryParams, totalPages));
   }
-
-  const sorted = sortByCreatedAtDesc(customers);
-  const normalizedQuery = query.toLowerCase();
-  const filtered = sorted.filter((customer) => {
-    if (normalizedQuery.length === 0) {
-      return true;
-    }
-    return (
-      customer.name.toLowerCase().includes(normalizedQuery) ||
-      (customer.externalRef ?? '').toLowerCase().includes(normalizedQuery)
-    );
-  });
-
-  const totalReceived = sumDecimalStrings(
-    customers.flatMap((customer) => statsByCustomer.get(customer.id)?.received ?? []),
-  );
-  const totalOutstanding = sumDecimalStrings(
-    customers.flatMap((customer) => statsByCustomer.get(customer.id)?.outstanding ?? []),
-  );
 
   return (
     <>
@@ -92,6 +77,7 @@ export default async function CustomersPage({
           <div className={styles.searchWrap}>
             <SearchIcon size={16} className={styles.searchIcon} />
             <input
+              key={query}
               type="search"
               name="q"
               defaultValue={query}
@@ -118,46 +104,46 @@ export default async function CustomersPage({
         </form>
       </div>
 
-      {customers.length > 0 ? (
+      {data.total > 0 ? (
         <div className={styles.summaryBar}>
           <span>
-            Showing {filtered.length} of {pluralize(customers.length, 'customer')}
+            Showing {pageRangeLabel(data.total, data.offset, data.items.length)} of{' '}
+            {pluralize(data.total, 'customer')}
           </span>
           <span>
-            Received <strong>{formatAmount(totalReceived, asset)}</strong>
+            Received <strong>{formatAmount(data.totals.receivedAmountMinor, asset)}</strong>
           </span>
           <span>
-            Outstanding <strong>{formatAmount(totalOutstanding, asset)}</strong>
+            Outstanding <strong>{formatAmount(data.totals.outstandingAmountMinor, asset)}</strong>
           </span>
         </div>
       ) : null}
 
       <Panel>
         <div className={ui.tableWrap}>
-          {customers.length === 0 ? (
-            <EmptyState
-              title="No customers yet"
-              description="Add the customer you are invoicing. You can store your CRM or billing reference alongside the name."
-              action={
-                <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-                  <PlusIcon size={16} />
-                  New customer
-                </Link>
-              }
-            />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              title="No customers match this search"
-              description="Check the spelling or clear the search to see every customer."
-              action={
-                <Link
-                  href={`/customers${buildQueryString({})}`}
-                  className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
-                >
-                  Clear search
-                </Link>
-              }
-            />
+          {data.items.length === 0 ? (
+            query.length > 0 ? (
+              <EmptyState
+                title="No customers match this search"
+                description="Check the spelling or clear the search to see every customer."
+                action={
+                  <Link href="/customers" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                    Clear search
+                  </Link>
+                }
+              />
+            ) : (
+              <EmptyState
+                title="No customers yet"
+                description="Add the customer you are invoicing. You can store your CRM or billing reference alongside the name."
+                action={
+                  <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                    <PlusIcon size={16} />
+                    New customer
+                  </Link>
+                }
+              />
+            )
           ) : (
             <table className={ui.table}>
               <thead>
@@ -173,45 +159,50 @@ export default async function CustomersPage({
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((customer) => {
-                  const stats = statsByCustomer.get(customer.id);
-                  return (
-                    <tr key={customer.id}>
-                      <td className={ui.cellMain} data-label="Customer">
-                        <Link href={`/customers/${customer.id}`} className={ui.rowLink}>
-                          {customer.name}
-                        </Link>
-                        <span className={ui.cellSub}>
-                          {customer.externalRef ?? 'No external reference'}
-                        </span>
-                      </td>
-                      <td data-label="Invoices" className={`${ui.num} tnum`}>
-                        {stats?.invoiceCount ?? 0}
-                      </td>
-                      <td data-label="Received" className={`${ui.num} tnum`}>
-                        {formatAmount(sumDecimalStrings(stats?.received ?? []), asset)}
-                      </td>
-                      <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                        {formatAmount(sumDecimalStrings(stats?.outstanding ?? []), asset)}
-                      </td>
-                      <td data-label="Added">{formatDate(customer.createdAt)}</td>
-                      <td className={ui.cellActions} data-label="">
-                        <Link
-                          href={`/customers/${customer.id}`}
-                          aria-label={`Open customer ${customer.name}`}
-                          className={ui.mutedText}
-                        >
-                          <ChevronRightIcon size={17} />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {data.items.map((customer) => (
+                  <tr key={customer.id}>
+                    <td className={ui.cellMain} data-label="Customer">
+                      <Link href={`/customers/${customer.id}`} className={ui.rowLink}>
+                        {customer.name}
+                      </Link>
+                      <span className={ui.cellSub}>
+                        {customer.externalRef ?? 'No external reference'}
+                      </span>
+                    </td>
+                    <td data-label="Invoices" className={`${ui.num} tnum`}>
+                      {customer.invoiceCount}
+                    </td>
+                    <td data-label="Received" className={`${ui.num} tnum`}>
+                      {formatAmount(customer.receivedAmountMinor, asset)}
+                    </td>
+                    <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
+                      {formatAmount(customer.outstandingAmountMinor, asset)}
+                    </td>
+                    <td data-label="Added">{formatDate(customer.createdAt)}</td>
+                    <td className={ui.cellActions} data-label="">
+                      <Link
+                        href={`/customers/${customer.id}`}
+                        aria-label={`Open customer ${customer.name}`}
+                        className={ui.mutedText}
+                      >
+                        <ChevronRightIcon size={17} />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}
         </div>
       </Panel>
+
+      <Pagination
+        page={requestedPage}
+        total={data.total}
+        limit={CONSOLE_PAGE_SIZE}
+        basePath="/customers"
+        query={queryParams}
+      />
     </>
   );
 }

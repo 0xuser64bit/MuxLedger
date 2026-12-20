@@ -357,3 +357,166 @@ describe('createApiClient failures', () => {
     );
   });
 });
+
+describe('createApiClient operator views', () => {
+  const CUSTOMER_ITEM = {
+    ...CUSTOMER,
+    invoiceCount: 2,
+    receivedAmountMinor: '1050',
+    outstandingAmountMinor: '500',
+  };
+  const INVOICE_ITEM = { ...INVOICE, customerName: 'Acme' };
+  const DESTINATION_ITEM = {
+    ...DESTINATION,
+    customerName: 'Acme',
+    invoiceReference: INVOICE.reference,
+  };
+  const PAYMENT_ITEM = {
+    ...PAYMENT,
+    customerName: 'Acme',
+    invoiceReference: INVOICE.reference,
+  };
+  const PAGE = { total: 1, limit: 25, offset: 0 };
+
+  async function capture(promise: Promise<unknown>): Promise<ApiClientError> {
+    try {
+      await promise;
+    } catch (error) {
+      expect(error).toBeInstanceOf(ApiClientError);
+      return error as ApiClientError;
+    }
+    throw new Error('Expected ApiClientError');
+  }
+
+  it('fetches and validates all operator read models with query encoding', async () => {
+    const calls: string[] = [];
+    const fetchImpl = async (url: string): Promise<Response> => {
+      calls.push(url);
+      if (url.includes('/operator/overview')) {
+        return jsonResponse({
+          counts: {
+            customers: 1,
+            invoices: 1,
+            destinations: 1,
+            payments: 1,
+            unmatchedPayments: 1,
+            invoiceAttributedPayments: 1,
+            openInvoices: 1,
+          },
+          totals: {
+            expectedAmountMinor: '1000',
+            collectedAmountMinor: '250',
+            outstandingAmountMinor: '750',
+          },
+          recentPayments: [PAYMENT_ITEM],
+          attentionInvoices: [INVOICE_ITEM],
+        });
+      }
+      if (url.includes('/operator/customers')) {
+        return jsonResponse({
+          items: [CUSTOMER_ITEM],
+          ...PAGE,
+          totals: { receivedAmountMinor: '1050', outstandingAmountMinor: '500' },
+        });
+      }
+      if (url.includes('/operator/invoices')) {
+        return jsonResponse({
+          items: [INVOICE_ITEM],
+          ...PAGE,
+          counts: { all: 1, unpaid: 0, partial: 1, paid: 0, overpaid: 0 },
+          totals: {
+            expectedAmountMinor: '1000',
+            receivedAmountMinor: '250',
+            outstandingAmountMinor: '750',
+          },
+        });
+      }
+      if (url.includes('/operator/destinations')) {
+        return jsonResponse({
+          items: [DESTINATION_ITEM],
+          ...PAGE,
+          counts: { invoiceLinked: 1, customerOnly: 0 },
+        });
+      }
+      if (url.includes('/operator/payments')) {
+        return jsonResponse({
+          items: [PAYMENT_ITEM],
+          ...PAGE,
+          counts: { all: 1, invoice: 1, customer: 0, unmatched: 0 },
+          filteredAmountMinor: '900',
+        });
+      }
+      return jsonResponse({}, 404);
+    };
+    const client = createApiClient({
+      baseUrl: 'https://api.example.test/',
+      token: 'secret-token-value',
+      fetchImpl,
+    });
+
+    await expect(client.getOverview()).resolves.toMatchObject({
+      counts: { openInvoices: 1 },
+      recentPayments: [PAYMENT_ITEM],
+    });
+    await expect(
+      client.getCustomersPage({ q: 'acme co', limit: 25, offset: 25 }),
+    ).resolves.toMatchObject({ items: [CUSTOMER_ITEM], total: 1 });
+    await expect(
+      client.getInvoicesPage({ status: 'partial', q: 'INV', limit: 25, offset: 0 }),
+    ).resolves.toMatchObject({ counts: { partial: 1 } });
+    await expect(client.getDestinationsPage({ q: 'W…' })).resolves.toMatchObject({
+      counts: { invoiceLinked: 1 },
+    });
+    await expect(
+      client.getPaymentsPage({ attribution: 'invoice', q: 'tx', limit: 25, offset: 50 }),
+    ).resolves.toMatchObject({ filteredAmountMinor: '900' });
+
+    expect(calls).toEqual([
+      'https://api.example.test/v1/operator/overview',
+      'https://api.example.test/v1/operator/customers?q=acme+co&limit=25&offset=25',
+      'https://api.example.test/v1/operator/invoices?q=INV&status=partial&limit=25&offset=0',
+      'https://api.example.test/v1/operator/destinations?q=W%E2%80%A6',
+      'https://api.example.test/v1/operator/payments?q=tx&attribution=invoice&limit=25&offset=50',
+    ]);
+  });
+
+  it('rejects malformed operator payloads', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://api.example.test',
+      token: 'secret-token-value',
+      fetchImpl: async () =>
+        jsonResponse({
+          items: [],
+          total: 0,
+          limit: 25,
+          offset: 0,
+          totals: { receivedAmountMinor: '-1', outstandingAmountMinor: '0' },
+        }),
+    });
+    const error = await capture(client.getCustomersPage());
+    expect(error).toMatchObject({ kind: 'invalid_response' });
+  });
+
+  it('times out when response headers arrive but the body stalls', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://api.example.test',
+      token: 'secret-token-value',
+      timeoutMs: 5,
+      fetchImpl: (_url, init) =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                init?.signal?.addEventListener('abort', () => {
+                  controller.error(new DOMException('The operation was aborted', 'AbortError'));
+                });
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        ),
+    });
+    const error = await capture(client.getCustomers());
+    expect(error).toMatchObject({ kind: 'timeout', status: null, code: null });
+  });
+});

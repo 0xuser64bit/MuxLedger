@@ -1,5 +1,4 @@
-import Link from 'next/link';
-
+import { Link } from '../../components/app-link';
 import { ArrowRightIcon, CheckIcon, ClockIcon, PlusIcon, ShieldIcon } from '../../components/icons';
 import { RefreshButton } from '../../components/refresh-button';
 import {
@@ -14,32 +13,21 @@ import {
   ui,
 } from '../../components/ui';
 import {
-  compareDecimalStrings,
   formatAmount,
   formatDate,
   formatRelativeTime,
   groupDecimalString,
   paymentProgressPercent,
-  sumDecimalStrings,
 } from '../../lib/amount';
-import {
-  invoiceIsOpen,
-  paymentAttribution,
-  pluralize,
-  sortPaymentsNewest,
-  summarizeIngestion,
-} from '../../lib/console';
+import { paymentAttribution, pluralize, summarizeIngestion } from '../../lib/console';
 import { loadConsoleContext, safePageError } from '../../lib/server/console';
-import type { Customer, Destination, Invoice, OperatorStatus, Payment } from '../../lib/api-client';
+import type { OperatorStatus, Overview } from '../../lib/api-client';
 import styles from './pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
 interface OverviewData {
-  readonly customers: readonly Customer[];
-  readonly invoices: readonly Invoice[];
-  readonly destinations: readonly Destination[];
-  readonly payments: readonly Payment[];
+  readonly overview: Overview;
   readonly status: OperatorStatus;
 }
 
@@ -57,14 +45,8 @@ export default async function OverviewPage() {
   let error: string | null = null;
 
   try {
-    const [customers, invoices, destinations, payments, status] = await Promise.all([
-      api.getCustomers(),
-      api.getInvoices(),
-      api.getDestinations(),
-      api.getPayments(),
-      api.getStatus(),
-    ]);
-    data = { customers, invoices, destinations, payments, status };
+    const [overview, status] = await Promise.all([api.getOverview(), api.getStatus()]);
+    data = { overview, status };
   } catch (caught) {
     error = safePageError(caught);
   }
@@ -85,35 +67,22 @@ export default async function OverviewPage() {
   }
 
   const nowMs = Date.now();
-  const { customers, invoices, destinations, payments, status } = data;
+  const { overview, status } = data;
+  const { counts, totals, recentPayments, attentionInvoices } = overview;
   const ingestion = summarizeIngestion(status, nowMs);
-
-  const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
-  const customersById = new Map(customers.map((customer) => [customer.id, customer]));
-
-  const totalExpected = sumDecimalStrings(invoices.map((invoice) => invoice.amountMinor));
-  const totalCollected = sumDecimalStrings(invoices.map((invoice) => invoice.paidAmountMinor));
-  const totalOutstanding = sumDecimalStrings(
-    invoices.map((invoice) => invoice.outstandingAmountMinor),
+  const progressPercent = paymentProgressPercent(
+    totals.collectedAmountMinor,
+    totals.expectedAmountMinor,
   );
-  const progressPercent = paymentProgressPercent(totalCollected, totalExpected);
-  const unmatchedPayments = payments.filter(
-    (payment) => paymentAttribution(payment) === 'unmatched',
-  ).length;
-  const openInvoices = invoices.filter((invoice) => invoiceIsOpen(invoice.status));
-  const attentionInvoices = [...openInvoices]
-    .sort((left, right) =>
-      compareDecimalStrings(right.outstandingAmountMinor, left.outstandingAmountMinor),
-    )
-    .slice(0, 4);
-  const recentPayments = sortPaymentsNewest(payments).slice(0, 5);
   const isEmpty =
-    customers.length === 0 &&
-    invoices.length === 0 &&
-    destinations.length === 0 &&
-    payments.length === 0;
+    counts.customers === 0 &&
+    counts.invoices === 0 &&
+    counts.destinations === 0 &&
+    counts.payments === 0;
 
-  const collectedDisplay = formatAmount(totalCollected, asset, { includeCode: false });
+  const collectedDisplay = formatAmount(totals.collectedAmountMinor, asset, {
+    includeCode: false,
+  });
   const collectedUnit = asset ? asset.code : 'base units';
 
   return (
@@ -232,8 +201,9 @@ export default async function OverviewPage() {
                 <span className={styles.positionUnit}>{collectedUnit}</span>
               </div>
               <p className={styles.positionCaption}>
-                Attributed totals across {pluralize(invoices.length, 'invoice')} · exact integer
-                base units from {pluralize(payments.length, 'verified payment')}.
+                Attributed totals across {pluralize(counts.invoices, 'invoice')} · exact integer
+                base units from{' '}
+                {pluralize(counts.invoiceAttributedPayments, 'invoice-attributed payment')}.
               </p>
 
               <div className={styles.positionGauge}>
@@ -249,17 +219,19 @@ export default async function OverviewPage() {
               <dl className={styles.positionStats}>
                 <div>
                   <dt className={styles.positionStatLabel}>Total expected</dt>
-                  <dd className={styles.positionStatValue}>{formatAmount(totalExpected, asset)}</dd>
+                  <dd className={styles.positionStatValue}>
+                    {formatAmount(totals.expectedAmountMinor, asset)}
+                  </dd>
                 </div>
                 <div>
                   <dt className={styles.positionStatLabel}>Outstanding</dt>
                   <dd className={styles.positionStatValue}>
-                    {formatAmount(totalOutstanding, asset)}
+                    {formatAmount(totals.outstandingAmountMinor, asset)}
                   </dd>
                 </div>
                 <div>
                   <dt className={styles.positionStatLabel}>Open invoices</dt>
-                  <dd className={styles.positionStatValue}>{openInvoices.length}</dd>
+                  <dd className={styles.positionStatValue}>{counts.openInvoices}</dd>
                 </div>
               </dl>
 
@@ -321,26 +293,26 @@ export default async function OverviewPage() {
           <div className={styles.metricStrip}>
             <Link href="/customers" className={styles.metricCard}>
               <p className={styles.metricLabel}>Customers</p>
-              <p className={styles.metricValue}>{customers.length}</p>
+              <p className={styles.metricValue}>{counts.customers}</p>
               <p className={styles.metricHint}>Attribution owners</p>
             </Link>
             <Link href="/invoices" className={styles.metricCard}>
               <p className={styles.metricLabel}>Invoices</p>
-              <p className={styles.metricValue}>{invoices.length}</p>
-              <p className={styles.metricHint}>{pluralize(openInvoices.length, 'open')}</p>
+              <p className={styles.metricValue}>{counts.invoices}</p>
+              <p className={styles.metricHint}>{pluralize(counts.openInvoices, 'open')}</p>
             </Link>
             <Link href="/destinations" className={styles.metricCard}>
               <p className={styles.metricLabel}>Destinations</p>
-              <p className={styles.metricValue}>{destinations.length}</p>
+              <p className={styles.metricValue}>{counts.destinations}</p>
               <p className={styles.metricHint}>Immutable W… addresses</p>
             </Link>
             <Link href="/payments" className={styles.metricCard}>
               <p className={styles.metricLabel}>Verified payments</p>
-              <p className={styles.metricValue}>{payments.length}</p>
+              <p className={styles.metricValue}>{counts.payments}</p>
               <p className={styles.metricHint}>
-                {unmatchedPayments === 0
+                {counts.unmatchedPayments === 0
                   ? 'All attributed'
-                  : `${pluralize(unmatchedPayments, 'unmatched')}`}
+                  : `${pluralize(counts.unmatchedPayments, 'unmatched')}`}
               </p>
             </Link>
           </div>
@@ -372,14 +344,10 @@ export default async function OverviewPage() {
                     <tbody>
                       {recentPayments.map((payment) => {
                         const kind = paymentAttribution(payment);
-                        const invoice =
-                          payment.invoiceId !== null
-                            ? invoicesById.get(payment.invoiceId)
-                            : undefined;
-                        const customer =
-                          payment.customerId !== null
-                            ? customersById.get(payment.customerId)
-                            : undefined;
+                        const hasInvoice =
+                          payment.invoiceId !== null && payment.invoiceReference !== null;
+                        const hasCustomer =
+                          payment.customerId !== null && payment.customerName !== null;
                         return (
                           <tr key={payment.eventId}>
                             <td className={ui.cellMain} data-label="Payment">
@@ -393,14 +361,20 @@ export default async function OverviewPage() {
                             </td>
                             <td data-label="Attributed to">
                               <div className={styles.attributionCell}>
-                                {kind === 'invoice' && invoice ? (
-                                  <Link href={`/invoices/${invoice.id}`} className={ui.rowLink}>
-                                    {invoice.reference}
+                                {kind === 'invoice' && hasInvoice ? (
+                                  <Link
+                                    href={`/invoices/${payment.invoiceId ?? ''}`}
+                                    className={ui.rowLink}
+                                  >
+                                    {payment.invoiceReference}
                                   </Link>
-                                ) : kind === 'customer' && customer ? (
+                                ) : kind === 'customer' && hasCustomer ? (
                                   <>
-                                    <Link href={`/customers/${customer.id}`} className={ui.rowLink}>
-                                      {customer.name}
+                                    <Link
+                                      href={`/customers/${payment.customerId ?? ''}`}
+                                      className={ui.rowLink}
+                                    >
+                                      {payment.customerName}
                                     </Link>
                                     <span className={ui.fieldHint}>Customer account</span>
                                   </>
@@ -409,8 +383,8 @@ export default async function OverviewPage() {
                                     Unmatched
                                   </span>
                                 )}
-                                {kind === 'invoice' && customer ? (
-                                  <span className={ui.fieldHint}>{customer.name}</span>
+                                {kind === 'invoice' && payment.customerName !== null ? (
+                                  <span className={ui.fieldHint}>{payment.customerName}</span>
                                 ) : null}
                               </div>
                             </td>
@@ -431,9 +405,9 @@ export default async function OverviewPage() {
                 <PanelHeader
                   title="Open invoices"
                   subtitle={
-                    openInvoices.length === 0
+                    counts.openInvoices === 0
                       ? 'Everything expected has been received.'
-                      : `${pluralize(openInvoices.length, 'invoice')} awaiting payment`
+                      : `${pluralize(counts.openInvoices, 'invoice')} awaiting payment`
                   }
                   action={<TextLink href="/invoices">All invoices</TextLink>}
                 />
@@ -446,27 +420,22 @@ export default async function OverviewPage() {
                   </PanelBody>
                 ) : (
                   <ul className={styles.invoiceList}>
-                    {attentionInvoices.map((invoice) => {
-                      const customer = customersById.get(invoice.customerId);
-                      return (
-                        <li key={invoice.id}>
-                          <Link href={`/invoices/${invoice.id}`} className={styles.invoiceListItem}>
-                            <span className={styles.invoiceListMain}>
-                              <span className={styles.invoiceListRef}>{invoice.reference}</span>
-                              <span className={styles.invoiceListMeta}>
-                                {customer?.name ?? 'Unknown customer'}
-                              </span>
+                    {attentionInvoices.map((invoice) => (
+                      <li key={invoice.id}>
+                        <Link href={`/invoices/${invoice.id}`} className={styles.invoiceListItem}>
+                          <span className={styles.invoiceListMain}>
+                            <span className={styles.invoiceListRef}>{invoice.reference}</span>
+                            <span className={styles.invoiceListMeta}>{invoice.customerName}</span>
+                          </span>
+                          <span className={styles.invoiceListRight}>
+                            <InvoiceStatusBadge status={invoice.status} />
+                            <span className={styles.invoiceListAmount}>
+                              {formatAmount(invoice.outstandingAmountMinor, asset)} due
                             </span>
-                            <span className={styles.invoiceListRight}>
-                              <InvoiceStatusBadge status={invoice.status} />
-                              <span className={styles.invoiceListAmount}>
-                                {formatAmount(invoice.outstandingAmountMinor, asset)} due
-                              </span>
-                            </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
                   </ul>
                 )}
               </Panel>

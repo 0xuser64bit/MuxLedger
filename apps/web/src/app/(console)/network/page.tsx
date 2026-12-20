@@ -16,7 +16,11 @@ import {
   groupDecimalString,
   truncateMiddle,
 } from '../../../lib/amount';
-import { summarizeIngestion, type IngestionTone } from '../../../lib/console';
+import {
+  stellarExpertContractUrl,
+  summarizeIngestion,
+  type IngestionTone,
+} from '../../../lib/console';
 import { loadConsoleContext, safePageError } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -223,7 +227,7 @@ export default async function NetworkPage() {
                         label="Copy pooled contract ID"
                       />
                       <a
-                        href={`https://stellar.expert/explorer/testnet/contract/${status.contractId}`}
+                        href={stellarExpertContractUrl(status.contractId)}
                         target="_blank"
                         rel="noreferrer noopener"
                         className={styles.expertLink}
@@ -247,7 +251,7 @@ export default async function NetworkPage() {
                         label="Copy asset contract ID"
                       />
                       <a
-                        href={`https://stellar.expert/explorer/testnet/contract/${status.assetContractId}`}
+                        href={stellarExpertContractUrl(status.assetContractId)}
                         target="_blank"
                         rel="noreferrer noopener"
                         className={styles.expertLink}

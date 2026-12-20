@@ -190,10 +190,7 @@ export function formatRelativeTime(value: string, nowMs: number = Date.now()): s
     return 'unknown';
   }
   const deltaSeconds = Math.floor((nowMs - date.getTime()) / 1000);
-  if (deltaSeconds < 0) {
-    return 'just now';
-  }
-  if (deltaSeconds < 45) {
+  if (deltaSeconds < 60) {
     return 'just now';
   }
   const minutes = Math.floor(deltaSeconds / 60);
@@ -206,18 +203,4 @@ export function formatRelativeTime(value: string, nowMs: number = Date.now()): s
   }
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
-}
-
-/** Formats a positive base-unit string as an exact decimal string without commas. */
-export function toCanonicalMajorString(amountMinor: string, decimals: number): string {
-  if (!CANONICAL_UNSIGNED.test(amountMinor)) {
-    return amountMinor;
-  }
-  if (decimals === 0) {
-    return amountMinor;
-  }
-  const padded = amountMinor.padStart(decimals + 1, '0');
-  const whole = padded.slice(0, padded.length - decimals);
-  const fraction = padded.slice(-decimals);
-  return fraction.length > 0 ? `${whole}.${fraction}` : whole;
 }
