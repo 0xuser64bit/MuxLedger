@@ -60,3 +60,12 @@ It targets the native XLM SAC
 (`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`) and receives
 CAP-84 `W...` destinations. Destination addresses are derived off-chain by the
 backend SDK boundary (`packages/stellar`), never stored as contract keys.
+
+Deployment provenance on Stellar testnet (all `SUCCESS`):
+
+- Create deployment account, ledger `6,278,757`:
+  `4c7d35da9fd377182159ce6d60f87223988a59101d988c09c2312b9c19c7506b`
+- Upload contract WASM, ledger `6,278,762`:
+  `b22220633970cd55ed761d84d00d0c2bb605e1acd59f5a3e5cabd86007c8dd5e`
+- Create contract, ledger `6,278,764`:
+  `59ee2f114bbbc134d2eb5702efde1d126adca9f4bdaa92518b7b2314d1e699b6`

@@ -263,8 +263,8 @@ never run automatically by the API or worker containers.
 ### Verify
 
 ```bash
-pnpm verify          # Prettier, ESLint, strict TypeScript, JS unit tests, API + web builds
-pnpm test:e2e        # Playwright browser flows against a fresh seeded API + web stack
+pnpm verify          # Prettier, ESLint, strict TypeScript, 381 JS unit tests, API + web builds
+pnpm test:e2e        # 5 Playwright browser flows against a fresh seeded API + web stack
 pnpm contracts:check # Rust fmt/clippy/test + Stellar CLI WASM build (needs toolchain above)
 pnpm verify:all      # both JS + contract verification
 ```

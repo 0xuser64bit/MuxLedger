@@ -205,8 +205,8 @@ suites. See [SECURITY.md](../SECURITY.md) for the full security policy.
 
 ## Toolchain versions
 
-Node.js 26 LTS, pnpm 12.18.0, TypeScript 6.0.3, Next.js 16.5.2, React 19.3.1,
+Node.js 26 LTS, pnpm 12.18.0, TypeScript 6.0.3, Next.js 16.5.3, React 19.3.1,
 Fastify 5.12.10, Drizzle ORM 0.45.4 with `better-sqlite3` 13.2.0,
 `@stellar/stellar-sdk` 17.5.0, Rust 1.99.1, `soroban-sdk` 30.0.0, Stellar CLI
 30.1.0. Exact versions are pinned in `package.json`, `pnpm-lock.yaml`, and
-`contracts/Cargo.lock`.
+`contracts/Cargo.lock`. Browser flows are tested with Playwright 1.66.1.
