@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
@@ -128,9 +127,10 @@ export default async function LoginPage({
               <p className={styles.demoCopy}>
                 Explore the seeded testnet workspace with a read-only session. No changes are saved.
               </p>
-              <Link href="/demo" className={styles.demoLink}>
+              {/* Full-page navigation: /demo is a route handler that sets the session cookie. */}
+              <a href="/demo" className={styles.demoLink}>
                 Open read-only demo <span aria-hidden="true">→</span>
-              </Link>
+              </a>
             </div>
           ) : null}
           {configured ? (
