@@ -180,13 +180,17 @@ export function summarizeIngestion(
   }
 
   if (cursor.lastStatus === 'failed') {
+    const location =
+      cursor.nextLedger === null
+        ? 'The cursor has not been initialized yet; the next poll will retry.'
+        : `The cursor stayed at ledger ${cursor.nextLedger} so the range will be retried.`;
     return {
       tone: 'danger',
       label: 'Ingestion halted on error',
       detail:
         cursor.lastErrorCode !== null
-          ? `The last poll failed (${cursor.lastErrorCode}). The cursor stayed at ledger ${cursor.nextLedger} so the range will be retried.`
-          : `The last poll failed. The cursor stayed at ledger ${cursor.nextLedger} so the range will be retried.`,
+          ? `The last poll failed (${cursor.lastErrorCode}). ${location}`
+          : `The last poll failed. ${location}`,
       stale,
     };
   }
@@ -202,7 +206,9 @@ export function summarizeIngestion(
   }
 
   const behind =
-    cursor.latestLedger === null ? null : Math.max(cursor.latestLedger - cursor.nextLedger, 0);
+    cursor.latestLedger === null || cursor.nextLedger === null
+      ? null
+      : Math.max(cursor.latestLedger - cursor.nextLedger, 0);
   const detail =
     behind === null
       ? 'The worker is polling Stellar RPC.'

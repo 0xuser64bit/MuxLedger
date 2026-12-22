@@ -198,7 +198,7 @@ export default async function OverviewPage() {
               <div className={styles.ingestionRow}>
                 <dt>Cursor ledger</dt>
                 <dd>
-                  {status.ingestion.cursor
+                  {status.ingestion.cursor?.nextLedger != null
                     ? groupDecimalString(String(status.ingestion.cursor.nextLedger))
                     : '—'}
                 </dd>
@@ -303,7 +303,7 @@ export default async function OverviewPage() {
                 <div className={styles.ingestionRow}>
                   <dt>Cursor ledger</dt>
                   <dd>
-                    {status.ingestion.cursor
+                    {status.ingestion.cursor?.nextLedger != null
                       ? groupDecimalString(String(status.ingestion.cursor.nextLedger))
                       : '—'}
                   </dd>

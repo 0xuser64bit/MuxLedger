@@ -130,18 +130,18 @@ export class IngestionService {
     this.streamKey = ingestionStreamKey(assetContractId, contractId);
   }
 
-  private readCursor(): number | undefined {
+  private readCursor(): number | null | undefined {
     const row = this.db
       .select({ nextLedger: ingestionCursors.nextLedger })
       .from(ingestionCursors)
       .where(eq(ingestionCursors.streamKey, this.streamKey))
       .get();
-    return row?.nextLedger;
+    return row ? row.nextLedger : undefined;
   }
 
   private ensureCursor(health: StellarRpcHealth): number {
     const existing = this.readCursor();
-    if (existing !== undefined) {
+    if (typeof existing === 'number') {
       return existing;
     }
 
@@ -158,18 +158,29 @@ export class IngestionService {
       initialLedger = health.latestLedger;
     }
 
-    this.db
-      .insert(ingestionCursors)
-      .values({
-        streamKey: this.streamKey,
-        nextLedger: initialLedger,
-        updatedAt: this.now().toISOString(),
-      })
-      .onConflictDoNothing({ target: ingestionCursors.streamKey })
-      .run();
+    const updatedAt = this.now().toISOString();
+    if (existing === undefined) {
+      this.db
+        .insert(ingestionCursors)
+        .values({
+          streamKey: this.streamKey,
+          nextLedger: initialLedger,
+          updatedAt,
+        })
+        .onConflictDoNothing({ target: ingestionCursors.streamKey })
+        .run();
+    } else {
+      // A telemetry-only row may exist from a poll that failed before cursor
+      // initialization (for example an RPC outage). Attach the cursor now.
+      this.db
+        .update(ingestionCursors)
+        .set({ nextLedger: initialLedger, updatedAt })
+        .where(eq(ingestionCursors.streamKey, this.streamKey))
+        .run();
+    }
 
     const stored = this.readCursor();
-    if (stored === undefined) {
+    if (typeof stored !== 'number') {
       throw new IngestionError('INGESTION_INVALID_CURSOR', 'Failed to initialize ingestion cursor');
     }
 
@@ -188,7 +199,7 @@ export class IngestionService {
     nextLedger?: number;
     advanceCursor: boolean;
   }): void {
-    this.db
+    const updated = this.db
       .update(ingestionCursors)
       .set({
         lastPolledAt: params.at,
@@ -202,6 +213,26 @@ export class IngestionService {
       })
       .where(eq(ingestionCursors.streamKey, this.streamKey))
       .run();
+
+    if (updated.changes === 0) {
+      // Persist failed telemetry even when no cursor row exists yet, so the
+      // operator sees the failure instead of an indefinite "awaiting worker"
+      // state. `next_ledger` stays NULL until initialization succeeds.
+      this.db
+        .insert(ingestionCursors)
+        .values({
+          streamKey: this.streamKey,
+          nextLedger: params.nextLedger ?? null,
+          updatedAt: params.at,
+          lastPolledAt: params.at,
+          lastPollStatus: params.status,
+          lastPollErrorCode: params.errorCode,
+          latestLedger: params.health?.latestLedger ?? null,
+          oldestLedger: params.health?.oldestLedger ?? null,
+        })
+        .onConflictDoNothing({ target: ingestionCursors.streamKey })
+        .run();
+    }
   }
 
   async pollOnce(signal?: AbortSignal): Promise<IngestionPollResult> {

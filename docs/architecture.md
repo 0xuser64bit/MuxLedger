@@ -100,7 +100,10 @@ Only the worker talks to Stellar RPC, and only when `INGESTION_ENABLED=true`.
 7. Only after the entire scan succeeds does the cursor advance to
    `safeUpper + 1`, together with last-poll telemetry. Any RPC, decoding, or
    verification error leaves the cursor unchanged and records a stable error
-   code for retry. No ledgers or payments are silently skipped.
+   code for retry. Failed polls before cursor initialization still persist a
+   telemetry row with `next_ledger = NULL`, so operators see the failure in
+   status reads instead of an indefinite "awaiting worker" state. No ledgers or
+   payments are silently skipped.
 
 `GET /v1/status` and the console `/network` page expose the configured testnet
 scope and the worker's last report. Telemetry stores stable codes only — never

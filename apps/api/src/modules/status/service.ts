@@ -8,7 +8,7 @@ import { ingestionStreamKey } from '../ingestion/stream-key.js';
 
 export interface IngestionCursorStatus {
   readonly streamKey: string;
-  readonly nextLedger: number;
+  readonly nextLedger: number | null;
   readonly updatedAt: string;
   readonly lastPolledAt: string | null;
   readonly lastStatus: IngestionPollStatus | null;

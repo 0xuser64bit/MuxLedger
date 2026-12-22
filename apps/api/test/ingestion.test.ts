@@ -161,10 +161,10 @@ function seedCustomerAndDestination(
   return { customerId, destinationId };
 }
 
-function cursorValue(database: DatabaseClient): number | undefined {
+function cursorValue(database: DatabaseClient): number | null | undefined {
   const row = database.sqlite
     .prepare('SELECT next_ledger FROM ingestion_cursors WHERE stream_key = ?')
-    .get(STREAM_KEY) as { next_ledger: number } | undefined;
+    .get(STREAM_KEY) as { next_ledger: number | null } | undefined;
   return row?.next_ledger;
 }
 
@@ -256,8 +256,21 @@ describe('IngestionService cursor and retention policy', () => {
 
     await expectIngestionError(service.pollOnce(), 'INGESTION_START_LEDGER_OUT_OF_RETENTION');
 
-    expect(cursorValue(database)).toBeUndefined();
+    expect(cursorValue(database)).toBeNull();
     expect(state.eventsCalls).toHaveLength(0);
+    const telemetry = database.sqlite
+      .prepare(
+        `SELECT next_ledger, last_poll_status, last_poll_error_code, latest_ledger, oldest_ledger
+         FROM ingestion_cursors WHERE stream_key = ?`,
+      )
+      .get(STREAM_KEY);
+    expect(telemetry).toEqual({
+      next_ledger: null,
+      last_poll_status: 'failed',
+      last_poll_error_code: 'INGESTION_START_LEDGER_OUT_OF_RETENTION',
+      latest_ledger: 100,
+      oldest_ledger: 50,
+    });
   });
 
   it('fails closed on a retention gap without querying or advancing', async () => {

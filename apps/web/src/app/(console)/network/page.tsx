@@ -127,7 +127,9 @@ export default async function NetworkPage() {
                 <div className={styles.workerCell}>
                   <p className={styles.workerCellLabel}>Next cursor ledger</p>
                   <p className={`${styles.workerCellValue} tnum`}>
-                    {cursor ? groupDecimalString(String(cursor.nextLedger)) : '—'}
+                    {cursor?.nextLedger != null
+                      ? groupDecimalString(String(cursor.nextLedger))
+                      : '—'}
                   </p>
                 </div>
                 <div className={styles.workerCell}>
@@ -166,8 +168,10 @@ export default async function NetworkPage() {
 
               {cursor?.lastPolledAt ? (
                 <p className={ui.fieldHint} style={{ marginTop: '0.85rem' }}>
-                  Last poll recorded {formatDateTime(cursor.lastPolledAt)}. Cursor last advanced or
-                  initialized {formatDateTime(cursor.updatedAt)}.
+                  Last poll recorded {formatDateTime(cursor.lastPolledAt)}.{' '}
+                  {cursor.nextLedger === null
+                    ? 'The cursor has not been initialized yet.'
+                    : `Cursor last advanced or initialized ${formatDateTime(cursor.updatedAt)}.`}
                 </p>
               ) : null}
 

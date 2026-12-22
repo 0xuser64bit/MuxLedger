@@ -125,6 +125,30 @@ describe('summarizeIngestion', () => {
     });
     expect(failed.detail).toContain('INGESTION_RETENTION_GAP');
     expect(failed.detail).toContain('100');
+
+    const failedBeforeCursor = summarizeIngestion(
+      {
+        ...BASE_STATUS,
+        ingestion: {
+          ...BASE_STATUS.ingestion,
+          cursor: {
+            ...cursor,
+            nextLedger: null,
+            lastStatus: 'failed',
+            lastErrorCode: 'STELLAR_RPC_ERROR',
+            latestLedger: null,
+            oldestLedger: null,
+          },
+        },
+      },
+      NOW,
+    );
+    expect(failedBeforeCursor).toMatchObject({
+      tone: 'danger',
+      label: 'Ingestion halted on error',
+    });
+    expect(failedBeforeCursor.detail).toContain('STELLAR_RPC_ERROR');
+    expect(failedBeforeCursor.detail).toContain('not been initialized');
   });
 
   it('uses the configured poll interval to decide staleness', () => {

@@ -355,6 +355,54 @@ describe('operator status endpoint', () => {
     });
   });
 
+  it('persists failed pre-cursor telemetry for operator visibility', async () => {
+    const { app, database } = makeApp({ ingestionEnabled: true });
+    const env = makeTestEnv({ LOG_LEVEL: 'silent' });
+    const failingHealthRpc: SorobanRpcClient = {
+      async getHealth() {
+        throw new StellarRpcError('getHealth');
+      },
+      async getEvents() {
+        throw new Error('must not be called');
+      },
+      async getTransaction() {
+        throw new Error('must not be called');
+      },
+    };
+    const service = new IngestionService({
+      database,
+      rpc: failingHealthRpc,
+      logger: testLogger(env),
+      contractId: TEST_CONTRACT_ID,
+      assetContractId: TEST_ASSET_CONTRACT_ID,
+      confirmationLag: 1,
+      now: () => new Date('2026-12-16T12:04:00.000Z'),
+    });
+
+    await expect(service.pollOnce()).rejects.toBeInstanceOf(StellarRpcError);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/status',
+      headers: AUTH_HEADERS,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      ingestion: {
+        cursor: {
+          streamKey: STREAM_KEY,
+          nextLedger: null,
+          updatedAt: '2026-12-16T12:04:00.000Z',
+          lastPolledAt: '2026-12-16T12:04:00.000Z',
+          lastStatus: 'failed',
+          lastErrorCode: 'STELLAR_RPC_ERROR',
+          latestLedger: null,
+          oldestLedger: null,
+        },
+      },
+    });
+  });
+
   it('exposes processed and failure telemetry without exposing error messages', async () => {
     const { app, database } = makeApp({ ingestionEnabled: true });
     await ingest(database, {

@@ -91,7 +91,7 @@ export const chainPayments = sqliteTable(
 
 export const ingestionCursors = sqliteTable('ingestion_cursors', {
   streamKey: text('stream_key').primaryKey(),
-  nextLedger: integer('next_ledger').notNull(),
+  nextLedger: integer('next_ledger'),
   updatedAt: text('updated_at').notNull(),
   lastPolledAt: text('last_polled_at'),
   lastPollStatus: text('last_poll_status'),

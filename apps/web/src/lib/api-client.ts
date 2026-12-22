@@ -59,7 +59,7 @@ const paymentSchema = z.object({
 
 const ingestionCursorSchema = z.object({
   streamKey: z.string().min(1),
-  nextLedger: z.number().int().nonnegative(),
+  nextLedger: z.number().int().nonnegative().nullable(),
   updatedAt: timestampSchema,
   lastPolledAt: timestampSchema.nullable(),
   lastStatus: z.enum(['idle', 'processed', 'failed']).nullable(),
