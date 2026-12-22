@@ -10,6 +10,7 @@
 
   <p>
     <a href="https://muxledger-sigma.vercel.app/demo">Live read-only demo</a> ·
+    <a href="https://muxledger-sigma.vercel.app/demo.mp4">Watch demo video</a> ·
     <a href="https://muxledger-api.92-4-67-109.sslip.io/health">API health</a> ·
     <a href="#how-to-run">How to run</a> ·
     <a href="docs/architecture.md">Architecture</a> ·
@@ -119,9 +120,14 @@ that makes those primitives usable by an operations team.
 
 ## Live deployment & testnet proof
 
-- **Read-only live demo:** <https://muxledger-sigma.vercel.app/demo>
+- **Live read-only demo:** <https://muxledger-sigma.vercel.app/demo>
   (anonymous read-only session over the seeded demo workspace; creation
   actions are disabled and the API token stays server-side).
+- **34-second walkthrough video:**
+  <https://muxledger-sigma.vercel.app/demo.mp4> (also committed at
+  [`apps/web/public/demo.mp4`](apps/web/public/demo.mp4)) — login → overview →
+  invoices → partial invoice with CAP-84 destination QR → verified payments →
+  live ingestion telemetry.
 - **Operator console:** <https://muxledger-sigma.vercel.app> (password-protected
   single-tenant operator console; full local access via the quickstart below).
 - **API:** <https://muxledger-api.92-4-67-109.sslip.io> — public `/health` and
