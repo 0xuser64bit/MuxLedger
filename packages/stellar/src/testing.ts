@@ -1,4 +1,4 @@
-import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 
 import type { StellarContractEvent } from './sac-events.js';
 
@@ -77,8 +77,4 @@ export function makeTestSacTransferEvent(
       ? {}
       : { inSuccessfulContractCall: options.inSuccessfulContractCall }),
   };
-}
-
-export function makeTestStellarAccount(): string {
-  return Keypair.random().publicKey();
 }

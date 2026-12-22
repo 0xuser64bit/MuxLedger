@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -28,9 +28,22 @@ async function main(): Promise<void> {
     return;
   }
 
+  const source = path.resolve(config.DATABASE_PATH);
+  if (!existsSync(source)) {
+    logger.error('db.backup_failed: source database does not exist');
+    process.exitCode = 1;
+    return;
+  }
+
   const target = path.resolve(rawTarget);
-  if (target === path.resolve(config.DATABASE_PATH)) {
+  if (target === source) {
     logger.error('db.backup_failed: destination must differ from DATABASE_PATH');
+    process.exitCode = 1;
+    return;
+  }
+
+  if (existsSync(target)) {
+    logger.error('db.backup_failed: destination already exists; pass a new path');
     process.exitCode = 1;
     return;
   }

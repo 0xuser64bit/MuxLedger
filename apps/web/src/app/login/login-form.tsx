@@ -30,7 +30,7 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
 
   return (
     <>
-      <h1 className={styles.formHeading}>Operator sign in</h1>
+      <h2 className={styles.formHeading}>Operator sign in</h2>
       <p className={styles.formIntro}>
         This console is restricted to the operator. Pages load server-side and your browser never
         receives the API token.

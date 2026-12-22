@@ -68,26 +68,24 @@ export function DestinationForm({
 
   const errors = visibleFieldErrors(state, editedFields);
   const showError = shouldShowFormError(state, editedFields, errors);
-  const invoiceOptions = invoices;
-  const customerOptions = customers;
 
   function selectType(nextType: TargetType) {
     markEdited('targetId');
     setTargetType(nextType);
     if (nextType === 'invoice') {
-      setTenantId(validInitialInvoice ?? invoiceOptions[0]?.id ?? '');
+      setTenantId(validInitialInvoice ?? invoices[0]?.id ?? '');
     } else {
-      setTenantId(validInitialCustomer ?? customerOptions[0]?.id ?? '');
+      setTenantId(validInitialCustomer ?? customers[0]?.id ?? '');
     }
   }
 
   const options =
     targetType === 'invoice'
-      ? invoiceOptions.map((invoice) => ({
+      ? invoices.map((invoice) => ({
           id: invoice.id,
           label: `${invoice.reference} · ${invoice.customerName}`,
         }))
-      : customerOptions.map((customer) => ({ id: customer.id, label: customer.name }));
+      : customers.map((customer) => ({ id: customer.id, label: customer.name }));
 
   return (
     <form action={formAction} className={ui.formGrid} noValidate>
@@ -100,7 +98,7 @@ export function DestinationForm({
         </legend>
         <div className={styles.targetSwitch}>
           <label
-            className={`${styles.targetOption ?? ''} ${invoiceOptions.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
+            className={`${styles.targetOption ?? ''} ${invoices.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
           >
             <input
               type="radio"
@@ -108,7 +106,7 @@ export function DestinationForm({
               value="invoice"
               className={styles.targetInput}
               checked={targetType === 'invoice'}
-              disabled={invoiceOptions.length === 0}
+              disabled={invoices.length === 0}
               onChange={() => selectType('invoice')}
             />
             <span className={styles.targetTitle}>Invoice</span>
@@ -117,7 +115,7 @@ export function DestinationForm({
             </span>
           </label>
           <label
-            className={`${styles.targetOption ?? ''} ${customerOptions.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
+            className={`${styles.targetOption ?? ''} ${customers.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
           >
             <input
               type="radio"
@@ -125,7 +123,7 @@ export function DestinationForm({
               value="customer"
               className={styles.targetInput}
               checked={targetType === 'customer'}
-              disabled={customerOptions.length === 0}
+              disabled={customers.length === 0}
               onChange={() => selectType('customer')}
             />
             <span className={styles.targetTitle}>Customer account</span>

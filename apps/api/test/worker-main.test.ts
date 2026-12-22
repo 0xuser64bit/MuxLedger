@@ -25,11 +25,15 @@ describe('worker entry point', () => {
       cwd: process.cwd(),
       env: {
         ...process.env,
+        NODE_ENV: 'test',
         DATABASE_PATH: path.join(directory, 'worker.db'),
         LOG_LEVEL: 'info',
         API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+        STELLAR_NETWORK: 'testnet',
+        STELLAR_RPC_URL: 'http://127.0.0.1:8000/rpc',
         STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
         STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+        INGESTION_ENABLED: 'false',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

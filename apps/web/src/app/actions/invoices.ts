@@ -49,9 +49,8 @@ export async function issueInvoiceDestinationAction(
   }
 
   const api = createOperatorApiClient(env);
-  let destination;
   try {
-    destination = await api.createDestination({ invoiceId });
+    await api.createDestination({ invoiceId });
   } catch (error) {
     return { status: 'error', message: safeActionError(error) };
   }
@@ -64,7 +63,5 @@ export async function issueInvoiceDestinationAction(
   return {
     status: 'success',
     message: 'Payment destination issued.',
-    createdId: destination.id,
-    createdLabel: destination.address,
   };
 }

@@ -7,7 +7,6 @@ import {
   WebEnvValidationError,
   assetDisplayConfig,
   loadOperatorEnv,
-  loadWebEnv,
 } from '../src/config/env.js';
 
 const VALID_OPERATOR_ENV = {
@@ -19,22 +18,6 @@ const VALID_OPERATOR_ENV = {
   ASSET_CODE: 'xlm',
   ASSET_DECIMALS: '7',
 } as const;
-
-function expectWebEnvError(source: Record<string, string | undefined>, variable: string): void {
-  try {
-    loadWebEnv(source);
-    throw new Error('Expected loadWebEnv to reject');
-  } catch (error) {
-    expect(error).toBeInstanceOf(WebEnvValidationError);
-    const envError = error as WebEnvValidationError;
-    expect(envError.variables).toContain(variable);
-    for (const raw of Object.values(source)) {
-      if (raw && raw.length > 8 && raw !== variable) {
-        expect(envError.message).not.toContain(raw);
-      }
-    }
-  }
-}
 
 function expectOperatorEnvError(
   source: Record<string, string | undefined>,
@@ -56,55 +39,6 @@ function expectOperatorEnvError(
   }
 }
 
-describe('loadWebEnv', () => {
-  it('defaults to the local development API', () => {
-    expect(loadWebEnv({})).toEqual({ API_BASE_URL: 'http://127.0.0.1:3001' });
-  });
-
-  it('parses and normalizes an explicit http or https API base URL', () => {
-    expect(loadWebEnv({ API_BASE_URL: ' https://api.example.test ' })).toEqual({
-      API_BASE_URL: 'https://api.example.test',
-    });
-    expect(loadWebEnv({ API_BASE_URL: 'http://localhost:4000' })).toEqual({
-      API_BASE_URL: 'http://localhost:4000',
-    });
-  });
-
-  it('parses optional display-only asset metadata', () => {
-    expect(loadWebEnv({ ASSET_CODE: ' xlm ', ASSET_DECIMALS: '7' })).toEqual({
-      API_BASE_URL: 'http://127.0.0.1:3001',
-      ASSET_CODE: 'XLM',
-      ASSET_DECIMALS: 7,
-    });
-    expect(loadWebEnv({ ASSET_CODE: '', ASSET_DECIMALS: '' })).toEqual({
-      API_BASE_URL: 'http://127.0.0.1:3001',
-    });
-  });
-
-  it.each([
-    ['missing decimals', { ASSET_CODE: 'XLM' }, 'ASSET_CODE'],
-    ['missing code', { ASSET_DECIMALS: '7' }, 'ASSET_CODE'],
-    ['code too long', { ASSET_CODE: 'TOOLONGASSET1', ASSET_DECIMALS: '7' }, 'ASSET_CODE'],
-    ['code with symbols', { ASSET_CODE: 'XLM!', ASSET_DECIMALS: '7' }, 'ASSET_CODE'],
-    ['decimals above 18', { ASSET_CODE: 'XLM', ASSET_DECIMALS: '19' }, 'ASSET_DECIMALS'],
-    ['negative decimals', { ASSET_CODE: 'XLM', ASSET_DECIMALS: '-1' }, 'ASSET_DECIMALS'],
-    ['fractional decimals', { ASSET_CODE: 'XLM', ASSET_DECIMALS: '1.5' }, 'ASSET_DECIMALS'],
-  ])('rejects invalid asset metadata: %s', (_label, source, variable) => {
-    expectWebEnvError(source, variable);
-  });
-
-  it.each([
-    ['empty', ''],
-    ['whitespace', '   '],
-    ['not a URL', 'api.example.test'],
-    ['unsupported scheme', 'ftp://api.example.test'],
-    ['javascript scheme', 'javascript:alert(1)'],
-    ['secret-bearing invalid value', 'not-a-url-secret-value'],
-  ])('rejects %s without echoing raw values', (_label, input) => {
-    expectWebEnvError({ API_BASE_URL: input }, 'API_BASE_URL');
-  });
-});
-
 describe('loadOperatorEnv', () => {
   it('parses a complete operator configuration including asset display metadata', () => {
     const env = loadOperatorEnv(VALID_OPERATOR_ENV);
@@ -123,6 +57,36 @@ describe('loadOperatorEnv', () => {
         loadOperatorEnv({ ...VALID_OPERATOR_ENV, ASSET_CODE: '', ASSET_DECIMALS: '' }),
       ),
     ).toBeNull();
+  });
+
+  it.each([
+    ['missing decimals', { ASSET_CODE: 'XLM', ASSET_DECIMALS: undefined }, 'ASSET_CODE'],
+    ['missing code', { ASSET_CODE: undefined, ASSET_DECIMALS: '7' }, 'ASSET_CODE'],
+    ['code too long', { ASSET_CODE: 'TOOLONGASSET1', ASSET_DECIMALS: '7' }, 'ASSET_CODE'],
+    ['code with symbols', { ASSET_CODE: 'XLM!', ASSET_DECIMALS: '7' }, 'ASSET_CODE'],
+    ['decimals above 18', { ASSET_CODE: 'XLM', ASSET_DECIMALS: '19' }, 'ASSET_DECIMALS'],
+    ['negative decimals', { ASSET_CODE: 'XLM', ASSET_DECIMALS: '-1' }, 'ASSET_DECIMALS'],
+    ['fractional decimals', { ASSET_CODE: 'XLM', ASSET_DECIMALS: '1.5' }, 'ASSET_DECIMALS'],
+  ])('rejects invalid asset metadata: %s', (_label, overrides, variable) => {
+    expectOperatorEnvError({ ...VALID_OPERATOR_ENV, ...overrides }, variable);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['whitespace', '   '],
+    ['not a URL', 'api.example.test'],
+    ['unsupported scheme', 'ftp://api.example.test'],
+    ['javascript scheme', 'javascript:alert(1)'],
+    ['secret-bearing invalid value', 'not-a-url-secret-value'],
+  ])('rejects %s API_BASE_URL without echoing raw values', (_label, input) => {
+    expectOperatorEnvError(
+      {
+        ...VALID_OPERATOR_ENV,
+        API_ACCESS_TOKEN: 'synthetic-operator-token-0123456789abcdef',
+        API_BASE_URL: input,
+      },
+      'API_BASE_URL',
+    );
   });
 
   it.each([

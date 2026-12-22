@@ -12,6 +12,7 @@
     "db:backup": "tsx src/db/backup-cli.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate-cli.ts",
+    "db:seed:demo": "tsx src/db/demo-seed-cli.ts",
     "dev": "tsx watch src/server.ts",
     "env:check": "tsx src/config/check-env.ts",
     "start": "node dist/server.js",

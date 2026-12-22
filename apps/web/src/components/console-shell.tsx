@@ -205,6 +205,8 @@ export function ConsoleShell({
         ref={sidebarRef}
         id="console-navigation"
         aria-label="Console navigation"
+        role={menuOpen ? 'dialog' : undefined}
+        aria-modal={menuOpen ? true : undefined}
         className={`${styles.sidebar ?? ''} ${menuOpen ? (styles.sidebarOpen ?? '') : ''}`}
       >
         <div className={styles.sidebarTop}>

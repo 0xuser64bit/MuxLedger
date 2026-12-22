@@ -30,16 +30,4 @@ export default [
       '@typescript-eslint/no-import-type-side-effects': 'error',
     },
   },
-  {
-    files: ['scripts/**/*.{js,mjs,cjs}'],
-    languageOptions: {
-      globals: {
-        console: 'readonly',
-        process: 'readonly',
-      },
-    },
-    rules: {
-      'no-console': 'off',
-    },
-  },
 ];

@@ -2,6 +2,7 @@ import { Link } from './app-link';
 import type { ReactNode } from 'react';
 
 import type { InvoiceStatus } from '../lib/api-client';
+import type { AttributionKind } from '../lib/console';
 import { AlertIcon, ArrowRightIcon, InboxIcon } from './icons';
 import styles from './ui.module.css';
 
@@ -26,8 +27,6 @@ export function InvoiceStatusBadge({ status }: { readonly status: InvoiceStatus 
     </span>
   );
 }
-
-export type AttributionKind = 'invoice' | 'customer' | 'unmatched';
 
 const ATTRIBUTION_LABELS: Readonly<Record<AttributionKind, string>> = {
   invoice: 'Attributed to invoice',

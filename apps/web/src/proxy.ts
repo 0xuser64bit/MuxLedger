@@ -3,19 +3,6 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { loadOperatorEnv, type OperatorEnv } from './config/env';
 import { SESSION_COOKIE_NAME, safeNextPath, verifySessionToken } from './lib/server/session';
 
-let cachedEnv: OperatorEnv | null | undefined;
-
-function getOperatorEnv(): OperatorEnv | null {
-  if (cachedEnv === undefined) {
-    try {
-      cachedEnv = loadOperatorEnv();
-    } catch {
-      cachedEnv = null;
-    }
-  }
-  return cachedEnv;
-}
-
 function redirectToLogin(request: NextRequest): NextResponse {
   const url = request.nextUrl.clone();
   const nextPath = safeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`);
@@ -38,8 +25,10 @@ export function proxy(request: NextRequest): NextResponse {
     return NextResponse.next();
   }
 
-  const env = getOperatorEnv();
-  if (env === null) {
+  let env: OperatorEnv;
+  try {
+    env = loadOperatorEnv();
+  } catch {
     return redirectToLogin(request);
   }
 

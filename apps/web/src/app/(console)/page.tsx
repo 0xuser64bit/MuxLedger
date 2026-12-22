@@ -19,7 +19,12 @@ import {
   groupDecimalString,
   paymentProgressPercent,
 } from '../../lib/amount';
-import { paymentAttribution, pluralize, summarizeIngestion } from '../../lib/console';
+import {
+  paymentAttribution,
+  pluralize,
+  summarizeIngestion,
+  type IngestionTone,
+} from '../../lib/console';
 import { loadConsoleContext, safePageError } from '../../lib/server/console';
 import type { OperatorStatus, Overview } from '../../lib/api-client';
 import styles from './pages.module.css';
@@ -31,7 +36,7 @@ interface OverviewData {
   readonly status: OperatorStatus;
 }
 
-const TONE_CLASS: Record<string, string> = {
+const TONE_CLASS: Record<IngestionTone, string> = {
   ok: styles.toneOk ?? '',
   warn: styles.toneWarn ?? '',
   danger: styles.toneDanger ?? '',

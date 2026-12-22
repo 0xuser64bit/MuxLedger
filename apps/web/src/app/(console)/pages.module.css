@@ -125,7 +125,7 @@
 }
 
 .positionStatLabel {
-  color: rgba(246, 242, 230, 0.48);
+  color: rgba(246, 242, 230, 0.68);
   font-size: 0.69rem;
   font-weight: 500;
 }
@@ -143,7 +143,7 @@
   align-items: flex-start;
   gap: 0.42rem;
   margin-top: 1.05rem;
-  color: rgba(246, 242, 230, 0.44);
+  color: rgba(246, 242, 230, 0.68);
   font-size: 0.71rem;
   line-height: 1.45;
 }
@@ -439,7 +439,7 @@
 }
 
 .onboardingStepCopy {
-  color: rgba(246, 242, 230, 0.56);
+  color: rgba(246, 242, 230, 0.68);
   font-size: 0.78rem;
   line-height: 1.5;
 }
@@ -902,7 +902,7 @@
 }
 
 .addressPlaqueLabel {
-  color: rgba(246, 242, 230, 0.58);
+  color: rgba(246, 242, 230, 0.68);
   font-size: 0.76rem;
   font-weight: 600;
 }
@@ -997,7 +997,7 @@
 }
 
 .plaqueMetaLabel {
-  color: rgba(246, 242, 230, 0.44);
+  color: rgba(246, 242, 230, 0.68);
   font-size: 0.68rem;
 }
 

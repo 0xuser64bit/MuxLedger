@@ -85,4 +85,55 @@ describe('db:backup CLI', () => {
     });
     expect(result.status).toBe(1);
   });
+
+  it('fails safely when the source database does not exist', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'muxledger-backup-cli-'));
+    directories.push(directory);
+    const tsxBin = path.resolve(process.cwd(), '../../node_modules/.bin/tsx');
+    const result = spawnSync(tsxBin, ['src/db/backup-cli.ts', path.join(directory, 'backup.db')], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        DATABASE_PATH: path.join(directory, 'missing.db'),
+        LOG_LEVEL: 'silent',
+        API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+        STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+        STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+      },
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+    expect(existsSync(path.join(directory, 'backup.db'))).toBe(false);
+  });
+
+  it('refuses to overwrite an existing backup target', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'muxledger-backup-cli-'));
+    directories.push(directory);
+    const databasePath = path.join(directory, 'source.db');
+    const backupPath = path.join(directory, 'existing-backup.db');
+    const tsxBin = path.resolve(process.cwd(), '../../node_modules/.bin/tsx');
+    const env = {
+      ...process.env,
+      DATABASE_PATH: databasePath,
+      LOG_LEVEL: 'silent',
+      API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+      STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+      STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+    };
+
+    const migrate = spawnSync(tsxBin, ['src/db/migrate-cli.ts'], {
+      cwd: process.cwd(),
+      env,
+      encoding: 'utf8',
+    });
+    expect(migrate.status, migrate.stderr).toBe(0);
+    new Database(backupPath).close();
+
+    const result = spawnSync(tsxBin, ['src/db/backup-cli.ts', backupPath], {
+      cwd: process.cwd(),
+      env,
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(1);
+  });
 });

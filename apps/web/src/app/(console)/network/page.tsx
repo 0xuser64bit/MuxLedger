@@ -204,7 +204,7 @@ export default async function NetworkPage() {
           <Panel>
             <PanelHeader
               title="Configuration"
-              subtitle="Validated server-side at process startup."
+              subtitle="Validated server-side from server-only environment variables."
             />
             <PanelBody>
               <dl className={ui.kvList}>
@@ -306,8 +306,9 @@ export default async function NetworkPage() {
               <li>
                 <ShieldIcon size={15} />
                 <span>
-                  All product API calls run from this Next.js server to the Fastify API over HTTPS.
-                  No token or secret is exposed to client JavaScript.
+                  All product API calls run server-side from this Next.js app to the Fastify API
+                  with the server-only bearer token. No token or secret is exposed to client
+                  JavaScript.
                 </span>
               </li>
             </ul>

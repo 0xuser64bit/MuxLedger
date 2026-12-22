@@ -38,22 +38,6 @@ const assetCodeSchema = z
 
 const assetDecimalsSchema = z.coerce.number().int().min(0).max(18);
 
-const webEnvSchema = z
-  .object({
-    API_BASE_URL: z.string().trim().min(1).refine(isHttpUrl).default(DEFAULT_API_BASE_URL),
-    ASSET_CODE: z.preprocess(emptyToUndefined, assetCodeSchema.optional()),
-    ASSET_DECIMALS: z.preprocess(emptyToUndefined, assetDecimalsSchema.optional()),
-  })
-  .superRefine((value, context) => {
-    if ((value.ASSET_CODE === undefined) !== (value.ASSET_DECIMALS === undefined)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['ASSET_CODE'],
-        message: 'ASSET_CODE and ASSET_DECIMALS must be set together',
-      });
-    }
-  });
-
 const operatorEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -86,7 +70,6 @@ const operatorEnvSchema = z
     }
   });
 
-export type WebEnv = Readonly<z.infer<typeof webEnvSchema>>;
 export type OperatorEnv = Readonly<z.infer<typeof operatorEnvSchema>>;
 
 export class WebEnvValidationError extends Error {
@@ -101,23 +84,6 @@ export class WebEnvValidationError extends Error {
 
 function variableNames(issues: readonly z.core.$ZodIssue[]): string[] {
   return [...new Set(issues.map((issue) => issue.path.map(String).join('.') || 'env'))];
-}
-
-/**
- * Validates server-side web configuration. Only server-rendered code should
- * call this; no environment value is exposed to browser bundles. Errors list
- * variable names only and never echo raw values.
- */
-export function loadWebEnv(
-  source: Readonly<Record<string, string | undefined>> = process.env,
-): WebEnv {
-  const result = webEnvSchema.safeParse(source);
-
-  if (!result.success) {
-    throw new WebEnvValidationError(variableNames(result.error.issues));
-  }
-
-  return Object.freeze(result.data);
 }
 
 /**

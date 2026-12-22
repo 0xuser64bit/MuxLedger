@@ -122,7 +122,7 @@ export default async function LoginPage({
             <LoginForm nextPath={nextPath} />
           ) : (
             <>
-              <h1 className={styles.formHeading}>Operator access needs configuration</h1>
+              <h2 className={styles.formHeading}>Operator access needs configuration</h2>
               <p className={styles.formIntro}>
                 The web server is missing or rejecting its private operator configuration. Set
                 strong server-side values and reload this page.
@@ -140,6 +140,10 @@ export default async function LoginPage({
                     <code>SESSION_SECRET</code> — signing key for session cookies
                   </li>
                 </ul>
+                <p>
+                  Production rejects the example placeholder secrets from the example files; set
+                  unique server-only values.
+                </p>
               </div>
             </>
           )}

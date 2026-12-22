@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Stellar-native virtual-account reconciliation infrastructure.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.18.0",
   "engines": {
@@ -12,7 +12,6 @@
   },
   "scripts": {
     "build": "pnpm -r --if-present build",
-    "check:context": "node scripts/check-context.mjs",
     "contracts:build": "cd contracts && stellar contract build --locked",
     "contracts:check": "pnpm contracts:fmt && pnpm contracts:clippy && pnpm contracts:test && pnpm contracts:build",
     "contracts:clippy": "cd contracts && cargo clippy --workspace --all-targets --locked -- -D warnings",
@@ -21,6 +20,8 @@
     "db:backup": "pnpm --filter @muxledger/api db:backup --",
     "db:generate": "pnpm --filter @muxledger/api db:generate",
     "db:migrate": "pnpm --filter @muxledger/api db:migrate",
+    "db:seed:demo": "pnpm --filter @muxledger/api db:seed:demo",
+    "dev": "pnpm -r --parallel --stream run dev",
     "dev:api": "pnpm --filter @muxledger/api dev",
     "dev:web": "pnpm --filter @muxledger/web dev",
     "dev:worker": "pnpm --filter @muxledger/api worker:dev",
@@ -33,7 +34,7 @@
     "start:worker": "pnpm --filter @muxledger/api worker:start",
     "test": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:context",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "verify:all": "pnpm verify && pnpm contracts:check"
   },
   "devDependencies": {
