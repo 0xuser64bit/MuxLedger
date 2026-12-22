@@ -54,7 +54,7 @@ export default async function LoginPage({
     }
   }
   const configured = env !== null;
-  const demoEnabled = env?.PUBLIC_DEMO_ENABLED === true;
+  const demoEnabled = env?.DEMO_READ_ONLY_ENABLED === true;
 
   return (
     <main className={styles.page}>

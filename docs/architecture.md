@@ -152,7 +152,7 @@ ingestion_cursors (stream_key PK, next_ledger, updated_at, last_polled_at,
   `/invoices/:id`, `/customers`, `/customers/new`, `/customers/:id`,
   `/destinations`, `/destinations/new`, `/destinations/:id`, `/payments`,
   `/network`.
-- Optional `GET /demo`: when `PUBLIC_DEMO_ENABLED=true`, signs an anonymous
+- Optional `GET /demo`: when `DEMO_READ_ONLY_ENABLED=true`, signs an anonymous
   read-only session (`readOnly: true`) and redirects to `/`. All create/update
   actions reject read-only sessions and mutation UI is hidden.
 

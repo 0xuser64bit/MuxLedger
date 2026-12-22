@@ -9,7 +9,7 @@ const ENV_KEYS = [
   'API_ACCESS_TOKEN',
   'DASHBOARD_PASSWORD',
   'SESSION_SECRET',
-  'PUBLIC_DEMO_ENABLED',
+  'DEMO_READ_ONLY_ENABLED',
 ] as const;
 
 const saved = new Map<string, string | undefined>();
@@ -26,7 +26,7 @@ function setDemoEnv(enabled: string): void {
     API_ACCESS_TOKEN: 'test-api-token-0123456789abcdefghijklmnopqrstuvwxyz',
     DASHBOARD_PASSWORD: 'operator-password-for-tests',
     SESSION_SECRET: 'test-session-secret-0123456789abcdefghijklmnopqrstuvwxyz',
-    PUBLIC_DEMO_ENABLED: enabled,
+    DEMO_READ_ONLY_ENABLED: enabled,
   });
 }
 

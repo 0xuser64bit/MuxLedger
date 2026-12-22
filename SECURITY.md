@@ -60,7 +60,7 @@ See [Architecture](docs/architecture.md) for how these invariants map to code.
   same-origin paths. Every console page/action re-verifies the session. All
   product API calls run server-side; tokens never appear in HTML, cookies, or
   browser bundles.
-- **Optional read-only demo mode.** With `PUBLIC_DEMO_ENABLED=true`, `GET /demo`
+- **Optional read-only demo mode.** With `DEMO_READ_ONLY_ENABLED=true`, `GET /demo`
   issues an HMAC-signed session with a `readOnly: true` claim and redirects to
   the overview. Create/update server actions reject read-only sessions, create
   pages redirect to list views, and mutation controls are hidden. The session

@@ -50,13 +50,15 @@ describe('loadOperatorEnv', () => {
       SESSION_SECRET: VALID_OPERATOR_ENV.SESSION_SECRET,
       ASSET_CODE: 'XLM',
       ASSET_DECIMALS: 7,
-      PUBLIC_DEMO_ENABLED: false,
+      DEMO_READ_ONLY_ENABLED: false,
     });
     expect(
-      loadOperatorEnv({ ...VALID_OPERATOR_ENV, PUBLIC_DEMO_ENABLED: 'true' }).PUBLIC_DEMO_ENABLED,
+      loadOperatorEnv({ ...VALID_OPERATOR_ENV, DEMO_READ_ONLY_ENABLED: 'true' })
+        .DEMO_READ_ONLY_ENABLED,
     ).toBe(true);
     expect(
-      loadOperatorEnv({ ...VALID_OPERATOR_ENV, PUBLIC_DEMO_ENABLED: 'false' }).PUBLIC_DEMO_ENABLED,
+      loadOperatorEnv({ ...VALID_OPERATOR_ENV, DEMO_READ_ONLY_ENABLED: 'false' })
+        .DEMO_READ_ONLY_ENABLED,
     ).toBe(false);
     expect(assetDisplayConfig(env)).toEqual({ code: 'XLM', decimals: 7 });
     expect(
@@ -134,9 +136,9 @@ describe('loadOperatorEnv', () => {
     ],
     ['invalid NODE_ENV', { ...VALID_OPERATOR_ENV, NODE_ENV: 'staging' }, 'NODE_ENV'],
     [
-      'invalid PUBLIC_DEMO_ENABLED',
-      { ...VALID_OPERATOR_ENV, PUBLIC_DEMO_ENABLED: 'yes' },
-      'PUBLIC_DEMO_ENABLED',
+      'invalid DEMO_READ_ONLY_ENABLED',
+      { ...VALID_OPERATOR_ENV, DEMO_READ_ONLY_ENABLED: 'yes' },
+      'DEMO_READ_ONLY_ENABLED',
     ],
   ])('rejects %s without echoing raw values', (_label, source, variable) => {
     expectOperatorEnvError(source, variable);

@@ -10,7 +10,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 /**
- * Starts an anonymous read-only demo session when PUBLIC_DEMO_ENABLED=true.
+ * Starts an anonymous read-only demo session when DEMO_READ_ONLY_ENABLED=true.
  * The signed cookie can only read console pages: every mutation action rejects
  * read-only sessions. The API bearer token never leaves the server.
  */
@@ -22,7 +22,7 @@ export function GET(request: Request): NextResponse {
     return NextResponse.redirect(new URL('/login', request.url));
   }
 
-  if (!env.PUBLIC_DEMO_ENABLED) {
+  if (!env.DEMO_READ_ONLY_ENABLED) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
 

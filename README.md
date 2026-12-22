@@ -226,15 +226,15 @@ API / worker (`apps/api/.env`, copied from `.env.example`):
 
 Web (`apps/web/.env.local`, copied from `apps/web/.env.example`):
 
-| Variable              | Required | Description                                                                                               |
-| --------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
-| `API_BASE_URL`        | No       | API base URL, default `http://127.0.0.1:3001`. HTTPS required outside loopback in production.             |
-| `API_ACCESS_TOKEN`    | Yes      | Must match the API token. Server-only.                                                                    |
-| `DASHBOARD_PASSWORD`  | Yes      | Operator sign-in password (12–256 chars). Server-only.                                                    |
-| `SESSION_SECRET`      | Yes      | 32–512 non-whitespace chars; signs the `HttpOnly` session cookie. Server-only.                            |
-| `ASSET_CODE`          | No       | Optional display-only asset code (e.g. `XLM`); must be paired with `ASSET_DECIMALS`.                      |
-| `ASSET_DECIMALS`      | No       | Optional display-only decimals (`0–18`, e.g. `7`). Amounts remain exact base units in storage.            |
-| `PUBLIC_DEMO_ENABLED` | No       | `false` by default. When `true`, `/demo` issues an anonymous read-only session. Enable only on demo data. |
+| Variable                 | Required | Description                                                                                               |
+| ------------------------ | -------- | --------------------------------------------------------------------------------------------------------- |
+| `API_BASE_URL`           | No       | API base URL, default `http://127.0.0.1:3001`. HTTPS required outside loopback in production.             |
+| `API_ACCESS_TOKEN`       | Yes      | Must match the API token. Server-only.                                                                    |
+| `DASHBOARD_PASSWORD`     | Yes      | Operator sign-in password (12–256 chars). Server-only.                                                    |
+| `SESSION_SECRET`         | Yes      | 32–512 non-whitespace chars; signs the `HttpOnly` session cookie. Server-only.                            |
+| `ASSET_CODE`             | No       | Optional display-only asset code (e.g. `XLM`); must be paired with `ASSET_DECIMALS`.                      |
+| `ASSET_DECIMALS`         | No       | Optional display-only decimals (`0–18`, e.g. `7`). Amounts remain exact base units in storage.            |
+| `DEMO_READ_ONLY_ENABLED` | No       | `false` by default. When `true`, `/demo` issues an anonymous read-only session. Enable only on demo data. |
 
 ### Docker (API + worker)
 
@@ -331,7 +331,7 @@ deliberate limits.
   signing secret never enter browser bundles, HTML, or cookies. Browsers receive
   only the HMAC-signed `HttpOnly`, `SameSite=Lax`, `Secure` (production)
   `muxledger_session` cookie.
-- **Read-only demo sessions.** When `PUBLIC_DEMO_ENABLED=true`, `GET /demo`
+- **Read-only demo sessions.** When `DEMO_READ_ONLY_ENABLED=true`, `GET /demo`
   signs a session carrying a `readOnly: true` claim. Every create/update server
   action rejects that claim, create pages redirect to list views, and mutation
   controls are hidden. The bearer token never leaves the Next.js server. Only
