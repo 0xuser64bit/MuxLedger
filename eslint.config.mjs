@@ -14,6 +14,8 @@ export default [
       '**/next-env.d.ts',
       'apps/api/data/**',
       'data/**',
+      'playwright-report/**',
+      'test-results/**',
     ],
   },
   js.configs.recommended,

@@ -1,0 +1,138 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { E2E_OPERATOR_PASSWORD } from './env';
+
+async function loginAsOperator(page: Page): Promise<void> {
+  await page.goto('/login');
+  await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in to console' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+}
+
+test.describe('public login and read-only demo', () => {
+  test('login page advertises the read-only demo and issues a read-only session', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { level: 2, name: 'Operator sign in' })).toBeVisible();
+
+    const demoLink = page.getByRole('link', { name: /Open read-only demo/i });
+    await expect(demoLink).toBeVisible();
+    await demoLink.click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    await expect(page.getByText('Read-only demo')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'New invoice' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'INV-2026-014' }).first()).toBeVisible();
+
+    const session = (await context.cookies()).find((cookie) => cookie.name === 'muxledger_session');
+    expect(session?.httpOnly).toBe(true);
+    expect(session?.sameSite).toBe('Lax');
+    const encodedPayload = session?.value.split('.')[1] ?? '';
+    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as {
+      readOnly?: boolean;
+    };
+    expect(payload.readOnly).toBe(true);
+  });
+
+  test('read-only session cannot reach create pages or mutation controls', async ({ page }) => {
+    await page.goto('/demo');
+    await expect(page.getByText('Read-only demo')).toBeVisible();
+
+    for (const [createPath, listPath] of [
+      ['/invoices/new', '/invoices'],
+      ['/customers/new', '/customers'],
+      ['/destinations/new', '/destinations'],
+    ] as const) {
+      await page.goto(createPath);
+      await expect(page).toHaveURL(new RegExp(`${listPath}$`));
+    }
+
+    await page.goto('/invoices/10000004-0000-4000-8000-000000000004');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Invoice INV-2026-017' }),
+    ).toBeVisible();
+    await expect(page.getByText('2.5000000 XLM').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Issue destination/i })).toHaveCount(0);
+    await expect(page.getByText('Read-only demo')).toBeVisible();
+
+    await page.goto('/customers');
+    await expect(page.getByRole('link', { name: 'New customer' })).toHaveCount(0);
+    await page.goto('/destinations');
+    await expect(page.getByRole('link', { name: 'Issue destination' })).toHaveCount(0);
+
+    // A demo session can still reach the operator form and be replaced by a real login.
+    await page.goto('/login');
+    await expect(page.getByLabel('Operator password')).toBeVisible();
+    await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
+    await page.getByRole('button', { name: 'Sign in to console' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText('Read-only demo')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'New invoice' })).toBeVisible();
+  });
+});
+
+test.describe('operator console', () => {
+  test('unauthenticated deep links return to the requested page after login', async ({ page }) => {
+    await page.goto('/invoices/10000004-0000-4000-8000-000000000004');
+    await expect(page).toHaveURL(/\/login\?next=/);
+    await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
+    await page.getByRole('button', { name: 'Sign in to console' }).click();
+    await expect(page).toHaveURL(/\/invoices\/10000004-0000-4000-8000-000000000004$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Invoice INV-2026-017' }),
+    ).toBeVisible();
+  });
+
+  test('creates a customer, exact-amount invoice, and CAP-84 destination', async ({ page }) => {
+    await loginAsOperator(page);
+
+    await page.goto('/customers/new');
+    await page.getByLabel('Customer name').fill('E2E Orbit Studio');
+    await page.getByLabel('External reference').fill('E2E-CRM-001');
+    await page.getByRole('button', { name: 'Create customer' }).click();
+    await expect(page).toHaveURL(/\/customers\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'E2E Orbit Studio' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'New invoice' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Invoice reference').fill('E2E-INV-001');
+    await page.getByLabel('Expected amount (XLM)').fill('12.5');
+    await expect(page.locator('#invoice-amount-preview')).toContainText('12.5000000 XLM');
+    await expect(page.locator('#invoice-amount-preview')).toContainText('125,000,000 base units');
+    await page.getByRole('button', { name: 'Create invoice' }).click();
+
+    await expect(page).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Invoice E2E-INV-001' }),
+    ).toBeVisible();
+    await expect(page.getByText('Unpaid').first()).toBeVisible();
+    await expect(page.getByText('12.5000000 XLM').first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Issue destination now' }).click();
+    await expect(
+      page
+        .locator('p')
+        .filter({ hasText: /^W[A-Z2-7]{60,}$/ })
+        .first(),
+    ).toBeVisible();
+    await expect(page.getByText('No destination issued')).toHaveCount(0);
+  });
+
+  test('API health is public while /v1 is bearer-protected', async ({ request }) => {
+    const health = await request.get('http://127.0.0.1:3001/health');
+    expect(health.status()).toBe(200);
+    expect(await health.json()).toEqual({ status: 'ok', service: 'muxledger-api' });
+
+    const ready = await request.get('http://127.0.0.1:3001/ready');
+    expect(ready.status()).toBe(200);
+
+    const unauthorized = await request.get('http://127.0.0.1:3001/v1/status');
+    expect(unauthorized.status()).toBe(401);
+    expect(unauthorized.headers()['www-authenticate']).toBe('Bearer');
+  });
+});

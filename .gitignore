@@ -45,3 +45,6 @@ pnpm-debug.log*
 
 # Generated browser test artifacts
 output/
+e2e/.tmp/
+playwright-report/
+test-results/

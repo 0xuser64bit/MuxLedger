@@ -33,12 +33,15 @@
     "start:web": "pnpm --filter @muxledger/web start",
     "start:worker": "pnpm --filter @muxledger/api worker:start",
     "test": "pnpm -r --if-present test",
+    "test:e2e": "tsx e2e/prepare.ts && playwright test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:e2e && pnpm test && pnpm build",
     "verify:all": "pnpm verify && pnpm contracts:check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",

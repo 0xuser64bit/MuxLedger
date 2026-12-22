@@ -256,10 +256,15 @@ never run automatically by the API or worker containers.
 ### Verify
 
 ```bash
-pnpm verify          # Prettier, ESLint, strict TypeScript, 372 JS tests, API + web builds
+pnpm verify          # Prettier, ESLint, strict TypeScript, JS unit tests, API + web builds
+pnpm test:e2e        # Playwright browser flows against a fresh seeded API + web stack
 pnpm contracts:check # Rust fmt/clippy/test + Stellar CLI WASM build (needs toolchain above)
-pnpm verify:all      # both
+pnpm verify:all      # both JS + contract verification
 ```
+
+The Playwright suite starts its own hermetic API and web servers on a temporary
+SQLite database, seeds the demo workspace, and verifies login, deep-link return,
+read-only demo enforcement, and the customer → invoice → destination flow.
 
 Production-like process commands: `pnpm build`, then `pnpm start:api`,
 `pnpm start:web`, `pnpm start:worker`.
