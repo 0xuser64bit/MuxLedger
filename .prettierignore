@@ -8,7 +8,6 @@ target/
 contracts/target/
 apps/api/data/
 data/
-.claude/settings.local.json
 next-env.d.ts
 *.tsbuildinfo
 *.toml

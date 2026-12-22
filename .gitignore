@@ -18,7 +18,6 @@ contracts/target/
 !.env.example
 !.env.*.example
 CLAUDE.local.md
-.claude/settings.local.json
 
 # Local runtime data
 apps/api/data/

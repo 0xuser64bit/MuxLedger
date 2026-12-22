@@ -1,17 +1,19 @@
 # Security Policy
 
-MuxLedger is financial infrastructure in foundation form. Security
-invariants are treated as engineering requirements, not suggestions.
+MuxLedger is financial reconciliation infrastructure. It never takes custody,
+signs transactions, stores private keys, or submits on-chain actions. The
+security invariants below are engineering requirements, not suggestions.
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a suspected vulnerability and do not include
-private keys, seed phrases, credentials, or customer data in any report.
+Please do not open a public issue for a suspected vulnerability, and never
+include private keys, seed phrases, credentials, tokens, `.env` values, or
+customer data in a report.
 
-Use GitHub's private vulnerability reporting for this repository if it is
-enabled, or contact the repository maintainers through a private channel they
-have published. Include a minimal reproduction, affected paths/versions, and
-impact. Allow maintainers time to triage before public disclosure.
+Use GitHub's private vulnerability reporting for this repository if enabled, or
+contact the maintainer through a private channel they have published. Include a
+minimal reproduction, affected paths, and impact. Allow time for triage before
+public disclosure.
 
 ## Security-critical invariants
 
@@ -25,9 +27,10 @@ These rules apply to all code, documentation, tests, contracts, and CI:
 3. **Verify chain data.** Incoming transactions/events are untrusted until
    verified against the configured network, contract, asset, transaction
    success, and protocol/event semantics.
-4. **At-least-once ingestion.** Future event processing must be idempotent and
-   persist its deduplication record and ledger effect atomically using database
-   constraints.
+4. **At-least-once ingestion.** Each payment insert is keyed by the RPC event ID
+   (primary key) and runs in an atomic SQLite transaction; cursor advancement is
+   recorded only after a complete verified scan. Retention/cursor gaps and
+   malformed matching events fail closed rather than skipping ledgers.
 5. **No exposed secrets.** Never commit, log, or return private keys, seeds,
    credentials, tokens, or `.env` values. Use redaction and `.env.example`.
 6. **Off-chain is not on-chain.** An attributed off-chain ledger balance is not
@@ -35,115 +38,88 @@ These rules apply to all code, documentation, tests, contracts, and CI:
    separate on-chain balance.
 7. **CAP-84 semantics.** A `W...` address is a contract ID (`C...`) plus a
    `uint64` identifier used as a destination. The SAC credits the underlying
-   contract, emits the base address in the `to` topic and `to_muxed_id` in event
-   data, and rejects muxed addresses in contract storage keys.
+   contract, emits the base address in the `to` topic and `to_muxed_id` in
+   event data, and rejects muxed addresses in contract storage keys.
 
-Detailed rationale lives in [Architecture Decision Records](docs/decisions/README.md),
-the [product non-goals](docs/product/non-goals.md), and the path-scoped rules
-under `.claude/rules/`.
+See [Architecture](docs/architecture.md) for how these invariants map to code.
 
-## Current scope and implemented controls
+## Implemented controls
 
-The engineering foundation, initial product slice, and production console
-increment (ADR 0010) are implemented. The deployed product includes:
-
-- **Single-tenant bearer auth** for `/v1/*`: required `API_ACCESS_TOKEN`
-  (32–512 non-whitespace chars), SHA-256 + `timingSafeEqual` comparison,
-  case-insensitive `Bearer` scheme, safe 401 envelope + `WWW-Authenticate`,
-  no token/header logging, no CORS. Production rejects the example token and
-  example contract addresses. One token grants full access to this single
-  tenant; there are no user accounts, roles, or tenant isolation.
-- **Statement console session boundary** (`apps/web`): the API token, operator
-  password, and `SESSION_SECRET` stay server-side in validated environment
-  variables. Browser sign-in compares `DASHBOARD_PASSWORD` in constant time,
-  throttles repeated failures in memory per instance using hashed client keys,
-  and sets an HMAC-SHA256 signed `muxledger_session` cookie
-  (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production, 12-hour
-  expiry). Post-login redirects accept only same-origin paths. Every console
-  page and server action re-verifies the session. Production rejects example
-  web secrets and non-loopback HTTP API URLs. All product API calls run
-  server-side; tokens never appear in HTML, cookies, or browser bundles.
-- **Hardened web/API responses:** API `/v1` responses set
-  `cache-control: no-store`, `nosniff`, frame deny, and no-referrer headers;
-  request bodies are capped at 64 KiB. The web app sets CSP
-  frame/base/form/object restrictions, frame deny, nosniff, referrer,
-  permissions, and HSTS headers and is marked `noindex`.
-- **Testnet-only, one-contract/one-SAC scope** validated through the official
-  SDK; RPC URLs must be HTTPS or loopback HTTP and cannot embed credentials.
-- **Immutable CAP-84 destination issuance** with CSPRNG `uint64` decimal IDs,
-  retry against destination and ingested-payment collisions, unique DB
-  constraints, no update/delete API, no on-chain deployment or balances.
-- **Verified ingestion** from official Stellar RPC `getEvents`/`getTransaction`:
-  asset-contract filter, strict CAP-84 SAC transfer decoding, confirmation lag,
-  explicit cursor, retention-gap fail-closed policy, successful transaction and
-  ledger/hash consistency checks, DB-enforced event-ID idempotency, atomic
-  payment insert, cursor advance only after complete successful scans, and
-  last-writer telemetry storing stable error codes only.
-- **Exact reconciliation** using positive `i128` canonical strings per row and
-  `bigint` aggregates; invoice status is derived, never stored; unmatched and
+- **Single-tenant bearer auth for `/v1/*`.** `API_ACCESS_TOKEN` (32–512
+  non-whitespace characters) is compared by SHA-256 digest with
+  `timingSafeEqual`; the `Bearer` scheme is case-insensitive; whitespace is
+  rejected. Missing/invalid credentials return a safe 401 envelope with
+  `WWW-Authenticate: Bearer`. Health probes stay public. There is no CORS. One
+  token grants full access to one tenant; there are no user accounts or roles.
+- **Server-side console session boundary (`apps/web`).** The API token,
+  operator password, and `SESSION_SECRET` stay in server-only environment
+  variables. Sign-in compares `DASHBOARD_PASSWORD` in constant time, throttles
+  repeated failures in memory by hashed client key, and sets an HMAC-SHA256
+  signed `muxledger_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`,
+  `Secure` in production, 12-hour expiry). Post-login redirects accept only
+  same-origin paths. Every console page/action re-verifies the session. All
+  product API calls run server-side; tokens never appear in HTML, cookies, or
+  browser bundles.
+- **Hardened responses.** API `/v1` responses set `cache-control: no-store`,
+  `x-content-type-options: nosniff`, `x-frame-options: DENY`, and
+  `referrer-policy: no-referrer`; request bodies are capped at 64 KiB. The web
+  app sets CSP framing/base/form/object restrictions, frame deny, nosniff,
+  referrer, permissions, HSTS, and `noindex`.
+- **Testnet-only, one-contract/one-SAC scope.** Validated with the official
+  Stellar SDK. RPC URLs must be HTTPS (or loopback HTTP for local development)
+  and reject embedded credentials. Production startup rejects the example
+  bearer token, operator password, and session secret from `.env.example`.
+- **Immutable CAP-84 destinations.** CSPRNG `uint64` identifiers, collision
+  checks against existing destinations and already-ingested payments, unique
+  database constraints, and no update/delete API. Issuance creates no on-chain
+  accounts, trustlines, contracts, or balances.
+- **Verified, idempotent ingestion.** `getEvents` is filtered to the configured
+  asset SAC; SAC `transfer` events are decoded strictly; each matching
+  transaction is confirmed `SUCCESS` with matching ledger and hash; event IDs
+  are unique in SQLite; cursor advances only after a complete successful scan.
+  Telemetry stores stable error codes only, never raw RPC payloads.
+- **Exact reconciliation.** Positive `i128` canonical strings per row;
+  `bigint` aggregates; invoice status is derived, never stored. Unmatched and
   customer-only payments are visible but excluded from invoice totals. Web
-  display formatting uses string-based exact math with optional display-only
-  asset metadata.
-- **Explicit persistence operations:** additive migrations run only through
-  `db:migrate`/the migration CLI; an online SQLite backup CLI writes consistent
-  copies to a new path.
-- **Deployment isolation:** API/worker run on the Oracle VM behind Caddy TLS
-  with the API bound to loopback `127.0.0.1:4410`; the web console runs on
-  Vercel with server-only environment variables. Secrets exist only in ignored
-  `.env` files and platform environment configuration.
+  display formatting uses string/`bigint` math only.
+- **Explicit persistence operations.** Additive migrations run only through
+  `pnpm db:migrate`/the migration CLI; server and worker never auto-migrate. An
+  online SQLite backup CLI writes consistent copies to an explicit new path.
+- **No custody surface.** No private keys, signing, transaction building,
+  submission, or fee sponsorship exist in product code. Testnet payments for
+  demos are sent from an external wallet/tool outside the repository.
+
+## Secrets and Git practices
+
+- `.env`, `.env.local`, other non-example environment files, local databases,
+  generated build outputs, and editor/OS files are gitignored.
+- Only `.env.example` and `.env.*.example` placeholders may be committed, and
+  they must never contain real credentials. The public testnet contract IDs in
+  `.env.example` are on-chain identifiers, not secrets.
+- Never paste secrets into commits, issues, logs, prompts, or test fixtures.
+  Tests use synthetic values that are obviously non-production.
+- Run `gitleaks` before pushing sensitive changes when available:
+  `gitleaks dir . --config .gitleaks.toml --redact --verbose`. CI also scans
+  full Git history with a pinned gitleaks release.
+- Do not rewrite shared history to hide a leaked credential. Rotate/revoke the
+  secret first; removing a commit alone does not make it safe.
+- Pull requests require review and passing CI. Do not bypass required checks.
+
+## Supply chain
+
+- Dependencies use exact versions and committed lockfiles (`pnpm-lock.yaml`,
+  `contracts/Cargo.lock`); CI installs with frozen/locked resolution.
+- pnpm install scripts are denied unless explicitly allowlisted in
+  `pnpm-workspace.yaml`. Review new allowlist entries.
+- GitHub Actions are pinned to full commit SHAs, use least-privilege
+  `contents: read`, and do not expose repository secrets to pull requests.
+- Dependabot proposes grouped weekly updates; upgrades are reviewed and
+  verified like code. Protocol/SDK upgrades should be re-checked against
+  official Stellar documentation and specs.
+
+## Scope limits
 
 The product intentionally contains **no** custody, private keys, signing,
 transaction submission, fee sponsorship, multi-user accounts/RBAC, webhook
-delivery, mainnet support, or custom contract methods. Anything that adds these
-needs explicit scope, an ADR, threat modeling, tests, and security review.
-
-## Secrets and safe Git practices
-
-- `.env`, `.env.local`, other non-example `.env.*` files, local databases,
-  generated build artifacts, and `.claude/settings.local.json` are gitignored.
-- Only `.env.example` / `.env.*.example` placeholders may be committed, and they
-  must never contain real credentials.
-- Never paste secrets into commits, issues, logs, prompts, Claude context, or
-  test fixtures. Tests use synthetic values that are obviously non-production.
-- Run `gitleaks` locally before pushing sensitive changes when available:
-  `gitleaks dir . --config .gitleaks.toml --redact --verbose`.
-- CI scans full Git history with pinned gitleaks OSS in the `secrets` job.
-- Inspect staged diffs (`git diff --cached`) before every commit. Do not commit
-  generated databases, build output, `.env` files, private keys, or unrelated
-  local changes.
-- Do not force-push shared branches or rewrite history to hide leaked
-  credentials. If a real secret was exposed, revoke/rotate it first and follow
-  incident handling; removing a commit alone does not make a leaked secret
-  safe.
-- Pull requests require review and passing CI. Do not bypass required checks or
-  use `git push --force` without explicit maintainer coordination.
-
-## AI-assisted development guardrails
-
-Claude Code is the primary engineering agent. `.claude/settings.json` enables
-official Superpowers, Security Guidance, Context7, TypeScript/Rust language
-servers, and the official Stellar Dev plugin. It also denies `Read` access to
-common local secret files (`Read(./.env)`, `.env.local`, private keys, secrets
-directories) and asks before `git push`.
-
-Project MCP configuration (`.mcp.json`) contains only the official, read-only,
-keyless Stellar Developer Docs server at `https://developers.stellar.org/mcp`.
-Never add credentials to committed MCP or plugin configuration. Claude Code
-permission denies are best-effort guardrails, not an operating-system sandbox;
-never rely on them as the only protection for real production secrets.
-
-## Supply chain and dependencies
-
-- Dependencies use exact versions in manifests and committed lockfiles
-  (`pnpm-lock.yaml`, `contracts/Cargo.lock`); CI installs with frozen/locked
-  resolution.
-- pnpm install scripts are denied unless explicitly allowlisted in
-  `pnpm-workspace.yaml` (`esbuild`, `better-sqlite3`). Review new allowlist
-  entries.
-- GitHub Actions are pinned to full commit SHAs, use least-privilege
-  `contents: read`, and do not expose repository secrets to pull requests.
-- Dependabot proposes grouped weekly updates; dependency upgrades are reviewed
-  and verified like code. Protocol/SDK upgrades require re-checking official
-  Stellar documentation and ADRs.
-- Do not add paid services, hosted databases, or third-party infrastructure
-  without an explicit architecture decision.
+delivery, mainnet support, or custom contract methods. Adding any of these
+requires explicit scope, threat modeling, tests, and security review.

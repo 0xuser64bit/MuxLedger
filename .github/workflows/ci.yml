@@ -36,7 +36,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify formatting, lint, types, tests, builds, and AI context
+      - name: Verify formatting, lint, types, tests, and builds
         run: pnpm verify
 
   contracts:
