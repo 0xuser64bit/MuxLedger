@@ -49,7 +49,7 @@ export default async function CustomerDetailPage({
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
 
   let customer: Customer;
   try {
@@ -122,21 +122,23 @@ export default async function CustomerDetailPage({
             : `Customer since ${formatDateTime(customer.createdAt)}`
         }
         actions={
-          <>
-            <Link
-              href={`/destinations/new?customerId=${customer.id}`}
-              className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
-            >
-              Issue destination
-            </Link>
-            <Link
-              href={`/invoices/new?customerId=${customer.id}`}
-              className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
-            >
-              <PlusIcon size={16} />
-              New invoice
-            </Link>
-          </>
+          readOnly ? undefined : (
+            <>
+              <Link
+                href={`/destinations/new?customerId=${customer.id}`}
+                className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
+              >
+                Issue destination
+              </Link>
+              <Link
+                href={`/invoices/new?customerId=${customer.id}`}
+                className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+              >
+                <PlusIcon size={16} />
+                New invoice
+              </Link>
+            </>
+          )
         }
       />
 
@@ -182,15 +184,21 @@ export default async function CustomerDetailPage({
               <PanelBody>
                 <EmptyState
                   title="No invoices yet"
-                  description="Create an invoice to set an exact expected amount for a payment destination."
+                  description={
+                    readOnly
+                      ? 'This customer has no invoices in the demo workspace.'
+                      : 'Create an invoice to set an exact expected amount for a payment destination.'
+                  }
                   action={
-                    <Link
-                      href={`/invoices/new?customerId=${customer.id}`}
-                      className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
-                    >
-                      <PlusIcon size={16} />
-                      New invoice
-                    </Link>
+                    readOnly ? undefined : (
+                      <Link
+                        href={`/invoices/new?customerId=${customer.id}`}
+                        className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+                      >
+                        <PlusIcon size={16} />
+                        New invoice
+                      </Link>
+                    )
                   }
                 />
               </PanelBody>
@@ -327,14 +335,20 @@ export default async function CustomerDetailPage({
               {destinations.length === 0 ? (
                 <EmptyState
                   title="No destinations yet"
-                  description="Issue a destination for an invoice, or directly for this customer account."
+                  description={
+                    readOnly
+                      ? 'This customer has no destinations in the demo workspace.'
+                      : 'Issue a destination for an invoice, or directly for this customer account.'
+                  }
                   action={
-                    <Link
-                      href={`/destinations/new?customerId=${customer.id}`}
-                      className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
-                    >
-                      Issue destination
-                    </Link>
+                    readOnly ? undefined : (
+                      <Link
+                        href={`/destinations/new?customerId=${customer.id}`}
+                        className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+                      >
+                        Issue destination
+                      </Link>
+                    )
                   }
                 />
               ) : (

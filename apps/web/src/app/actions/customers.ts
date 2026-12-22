@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 
 import type { ActionState } from '../../lib/action-state';
 import { parseCustomerForm } from '../../lib/server/action-validation';
-import { requireOperatorEnv } from '../../lib/server/auth';
+import { READ_ONLY_DEMO_MESSAGE, requireOperatorAction } from '../../lib/server/auth';
 import { safeActionError } from '../../lib/server/console';
 import { createOperatorApiClient } from '../../lib/server/operator-api';
 
@@ -13,7 +13,11 @@ export async function createCustomerAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const env = await requireOperatorEnv('/customers/new');
+  const auth = await requireOperatorAction('/customers/new');
+  if (!auth.allowed) {
+    return { status: 'error', message: READ_ONLY_DEMO_MESSAGE };
+  }
+  const env = auth.env;
   const parsed = parseCustomerForm(formData);
   if (!parsed.ok) {
     return {

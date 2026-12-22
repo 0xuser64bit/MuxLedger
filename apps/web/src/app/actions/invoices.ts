@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 
 import type { ActionState } from '../../lib/action-state';
 import { parseInvoiceForm, parseInvoiceIdField } from '../../lib/server/action-validation';
-import { requireOperatorEnv } from '../../lib/server/auth';
+import { READ_ONLY_DEMO_MESSAGE, requireOperatorAction } from '../../lib/server/auth';
 import { safeActionError } from '../../lib/server/console';
 import { createOperatorApiClient } from '../../lib/server/operator-api';
 
@@ -13,7 +13,11 @@ export async function createInvoiceAction(
   _previousState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const env = await requireOperatorEnv('/invoices/new');
+  const auth = await requireOperatorAction('/invoices/new');
+  if (!auth.allowed) {
+    return { status: 'error', message: READ_ONLY_DEMO_MESSAGE };
+  }
+  const env = auth.env;
   const parsed = parseInvoiceForm(formData, env.ASSET_DECIMALS);
   if (!parsed.ok) {
     return {
@@ -43,12 +47,17 @@ export async function issueInvoiceDestinationAction(
   formData: FormData,
 ): Promise<ActionState> {
   const invoiceId = parseInvoiceIdField(formData);
-  const env = await requireOperatorEnv(invoiceId === null ? '/invoices' : `/invoices/${invoiceId}`);
+  const auth = await requireOperatorAction(
+    invoiceId === null ? '/invoices' : `/invoices/${invoiceId}`,
+  );
+  if (!auth.allowed) {
+    return { status: 'error', message: READ_ONLY_DEMO_MESSAGE };
+  }
   if (invoiceId === null) {
     return { status: 'error', message: 'That invoice reference is invalid.' };
   }
 
-  const api = createOperatorApiClient(env);
+  const api = createOperatorApiClient(auth.env);
   try {
     await api.createDestination({ invoiceId });
   } catch (error) {

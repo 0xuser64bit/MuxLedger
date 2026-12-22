@@ -27,6 +27,43 @@ describe('operator session tokens', () => {
     });
   });
 
+  it('signs and verifies anonymous read-only demo sessions', () => {
+    const token = signSessionToken({
+      secret: SECRET,
+      nowMs: NOW,
+      jti: 'demo-1',
+      readOnly: true,
+    });
+    expect(verifySessionToken(token, { secret: SECRET, nowMs: NOW + 1000 })).toEqual({
+      v: 1,
+      iat: Math.floor(NOW / 1000),
+      exp: Math.floor(NOW / 1000) + SESSION_TTL_SECONDS,
+      jti: 'demo-1',
+      readOnly: true,
+    });
+  });
+
+  it('rejects forged or malformed read-only claims', () => {
+    const token = signSessionToken({ secret: SECRET, nowMs: NOW });
+    const [version, payload, signature] = token.split('.') as [string, string, string];
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<
+      string,
+      unknown
+    >;
+    for (const badReadOnly of ['yes', 1, false, null]) {
+      const tampered = Buffer.from(
+        JSON.stringify({ ...decoded, readOnly: badReadOnly }),
+        'utf8',
+      ).toString('base64url');
+      expect(
+        verifySessionToken(`${version}.${tampered}.${signature}`, {
+          secret: SECRET,
+          nowMs: NOW,
+        }),
+      ).toBeNull();
+    }
+  });
+
   it('rejects tokens after expiry', () => {
     const token = signSessionToken({ secret: SECRET, nowMs: NOW });
     expect(

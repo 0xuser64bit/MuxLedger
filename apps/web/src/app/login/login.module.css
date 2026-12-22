@@ -393,6 +393,43 @@
   font-size: 0.74rem;
 }
 
+.demoCard {
+  margin-bottom: 1.6rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid rgba(57, 183, 157, 0.4);
+  border-radius: var(--radius-md);
+  background: rgba(57, 183, 157, 0.09);
+}
+
+.demoTitle {
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.demoCopy {
+  margin-top: 0.25rem;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.demoLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  color: var(--accent-strong);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.demoLink:hover {
+  color: #0b4f43;
+}
+
 @media (max-width: 980px) {
   .page {
     grid-template-columns: 1fr;

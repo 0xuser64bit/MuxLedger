@@ -9,7 +9,7 @@
   </p>
 
   <p>
-    <a href="https://muxledger-sigma.vercel.app">Live console</a> ·
+    <a href="https://muxledger-sigma.vercel.app/demo">Live read-only demo</a> ·
     <a href="https://muxledger-api.92-4-67-109.sslip.io/health">API health</a> ·
     <a href="#how-to-run">How to run</a> ·
     <a href="docs/architecture.md">Architecture</a> ·
@@ -119,8 +119,11 @@ that makes those primitives usable by an operations team.
 
 ## Live deployment & testnet proof
 
-- **Operator console:** <https://muxledger-sigma.vercel.app> (single-tenant,
-  operator password is not public; run the local demo below for full access).
+- **Read-only live demo:** <https://muxledger-sigma.vercel.app/demo>
+  (anonymous read-only session over the seeded demo workspace; creation
+  actions are disabled and the API token stays server-side).
+- **Operator console:** <https://muxledger-sigma.vercel.app> (password-protected
+  single-tenant operator console; full local access via the quickstart below).
 - **API:** <https://muxledger-api.92-4-67-109.sslip.io> — public `/health` and
   `/ready`; `/v1/*` requires the bearer token.
 - **Network:** Stellar testnet (Protocol 30), native XLM.
@@ -223,14 +226,15 @@ API / worker (`apps/api/.env`, copied from `.env.example`):
 
 Web (`apps/web/.env.local`, copied from `apps/web/.env.example`):
 
-| Variable             | Required | Description                                                                                    |
-| -------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `API_BASE_URL`       | No       | API base URL, default `http://127.0.0.1:3001`. HTTPS required outside loopback in production.  |
-| `API_ACCESS_TOKEN`   | Yes      | Must match the API token. Server-only.                                                         |
-| `DASHBOARD_PASSWORD` | Yes      | Operator sign-in password (12–256 chars). Server-only.                                         |
-| `SESSION_SECRET`     | Yes      | 32–512 non-whitespace chars; signs the `HttpOnly` session cookie. Server-only.                 |
-| `ASSET_CODE`         | No       | Optional display-only asset code (e.g. `XLM`); must be paired with `ASSET_DECIMALS`.           |
-| `ASSET_DECIMALS`     | No       | Optional display-only decimals (`0–18`, e.g. `7`). Amounts remain exact base units in storage. |
+| Variable              | Required | Description                                                                                               |
+| --------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `API_BASE_URL`        | No       | API base URL, default `http://127.0.0.1:3001`. HTTPS required outside loopback in production.             |
+| `API_ACCESS_TOKEN`    | Yes      | Must match the API token. Server-only.                                                                    |
+| `DASHBOARD_PASSWORD`  | Yes      | Operator sign-in password (12–256 chars). Server-only.                                                    |
+| `SESSION_SECRET`      | Yes      | 32–512 non-whitespace chars; signs the `HttpOnly` session cookie. Server-only.                            |
+| `ASSET_CODE`          | No       | Optional display-only asset code (e.g. `XLM`); must be paired with `ASSET_DECIMALS`.                      |
+| `ASSET_DECIMALS`      | No       | Optional display-only decimals (`0–18`, e.g. `7`). Amounts remain exact base units in storage.            |
+| `PUBLIC_DEMO_ENABLED` | No       | `false` by default. When `true`, `/demo` issues an anonymous read-only session. Enable only on demo data. |
 
 ### Docker (API + worker)
 
@@ -327,6 +331,11 @@ deliberate limits.
   signing secret never enter browser bundles, HTML, or cookies. Browsers receive
   only the HMAC-signed `HttpOnly`, `SameSite=Lax`, `Secure` (production)
   `muxledger_session` cookie.
+- **Read-only demo sessions.** When `PUBLIC_DEMO_ENABLED=true`, `GET /demo`
+  signs a session carrying a `readOnly: true` claim. Every create/update server
+  action rejects that claim, create pages redirect to list views, and mutation
+  controls are hidden. The bearer token never leaves the Next.js server. Only
+  enable this on deployments whose data is safe to expose publicly.
 - **Exact money only.** Per-row amounts are positive `i128` canonical decimal
   strings; aggregates use `bigint`; web display formatting is string-based. No
   floating-point arithmetic is used for money.

@@ -1,21 +1,23 @@
 import { assetDisplayConfig, type OperatorEnv } from '../../config/env';
 import { isApiClientError } from '../api-client';
-import { requireOperatorEnv } from './auth';
+import { requireOperatorSession } from './auth';
 import { createOperatorApiClient } from './operator-api';
 
 export interface ConsoleContext {
   readonly env: OperatorEnv;
   readonly api: ReturnType<typeof createOperatorApiClient>;
   readonly asset: ReturnType<typeof assetDisplayConfig>;
+  readonly readOnly: boolean;
 }
 
-/** Loads the authenticated operator session and a configured API client. */
+/** Loads the authenticated session (operator or read-only demo) and API client. */
 export async function loadConsoleContext(): Promise<ConsoleContext> {
-  const env = await requireOperatorEnv();
+  const { env, readOnly } = await requireOperatorSession();
   return {
     env,
     api: createOperatorApiClient(env),
     asset: assetDisplayConfig(env),
+    readOnly,
   };
 }
 

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
@@ -46,11 +47,14 @@ export default async function LoginPage({
   if (env !== null) {
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    if (verifySessionToken(token, { secret: env.SESSION_SECRET })) {
+    const session = verifySessionToken(token, { secret: env.SESSION_SECRET });
+    // A read-only demo session should still be able to reach the operator form.
+    if (session && session.readOnly !== true) {
       redirect(nextPath);
     }
   }
   const configured = env !== null;
+  const demoEnabled = env?.PUBLIC_DEMO_ENABLED === true;
 
   return (
     <main className={styles.page}>
@@ -118,6 +122,17 @@ export default async function LoginPage({
 
       <section className={styles.formSide} aria-label="Operator access">
         <div className={styles.formCard}>
+          {configured && demoEnabled ? (
+            <div className={styles.demoCard}>
+              <p className={styles.demoTitle}>Just looking?</p>
+              <p className={styles.demoCopy}>
+                Explore the seeded testnet workspace with a read-only session. No changes are saved.
+              </p>
+              <Link href="/demo" className={styles.demoLink}>
+                Open read-only demo <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          ) : null}
           {configured ? (
             <LoginForm nextPath={nextPath} />
           ) : (

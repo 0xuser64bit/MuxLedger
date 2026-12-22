@@ -28,7 +28,7 @@ export default async function CustomersPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
   const params = await searchParams;
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
   const requestedPage = parsePageParam(firstParam(params.page));
@@ -64,10 +64,12 @@ export default async function CustomersPage({
         actions={
           <>
             <RefreshButton />
-            <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-              <PlusIcon size={16} />
-              New customer
-            </Link>
+            {readOnly ? null : (
+              <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                <PlusIcon size={16} />
+                New customer
+              </Link>
+            )}
           </>
         }
       />
@@ -137,10 +139,12 @@ export default async function CustomersPage({
                 title="No customers yet"
                 description="Add the customer you are invoicing. You can store your CRM or billing reference alongside the name."
                 action={
-                  <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-                    <PlusIcon size={16} />
-                    New customer
-                  </Link>
+                  readOnly ? undefined : (
+                    <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                      <PlusIcon size={16} />
+                      New customer
+                    </Link>
+                  )
                 }
               />
             )

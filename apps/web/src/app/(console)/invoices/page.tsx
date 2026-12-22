@@ -52,7 +52,7 @@ export default async function InvoicesPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
   const params = await searchParams;
   const rawStatus = firstParam(params.status);
   const statusFilter: InvoiceStatus | 'all' = isInvoiceStatus(rawStatus) ? rawStatus : 'all';
@@ -99,10 +99,12 @@ export default async function InvoicesPage({
         actions={
           <>
             <RefreshButton />
-            <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-              <PlusIcon size={16} />
-              New invoice
-            </Link>
+            {readOnly ? null : (
+              <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                <PlusIcon size={16} />
+                New invoice
+              </Link>
+            )}
           </>
         }
       />
@@ -188,10 +190,12 @@ export default async function InvoicesPage({
                 title="No invoices yet"
                 description="Create an invoice with an exact expected amount, then issue a CAP-84 destination so payers can settle it."
                 action={
-                  <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-                    <PlusIcon size={16} />
-                    New invoice
-                  </Link>
+                  readOnly ? undefined : (
+                    <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                      <PlusIcon size={16} />
+                      New invoice
+                    </Link>
+                  )
                 }
               />
             ) : (

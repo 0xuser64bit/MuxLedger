@@ -9,6 +9,8 @@ export interface SessionPayload {
   readonly iat: number;
   readonly exp: number;
   readonly jti: string;
+  /** Present only for anonymous read-only demo sessions. */
+  readonly readOnly?: true;
 }
 
 export interface SignSessionOptions {
@@ -16,6 +18,7 @@ export interface SignSessionOptions {
   readonly nowMs?: number;
   readonly ttlSeconds?: number;
   readonly jti?: string;
+  readonly readOnly?: boolean;
 }
 
 export interface VerifySessionOptions {
@@ -33,6 +36,7 @@ export function signSessionToken({
   nowMs = Date.now(),
   ttlSeconds = SESSION_TTL_SECONDS,
   jti,
+  readOnly = false,
 }: SignSessionOptions): string {
   if (secret.length === 0) {
     throw new Error('Session signing secret is required');
@@ -43,6 +47,7 @@ export function signSessionToken({
     iat: issuedAt,
     exp: issuedAt + ttlSeconds,
     jti: jti ?? randomBytes(16).toString('base64url'),
+    ...(readOnly ? { readOnly: true } : {}),
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const signature = signPayload(encodedPayload, secret).toString('base64url');
@@ -66,7 +71,8 @@ function parsePayload(encodedPayload: string): SessionPayload | null {
       typeof candidate.jti !== 'string' ||
       candidate.jti.length === 0 ||
       candidate.jti.length > 128 ||
-      candidate.exp <= candidate.iat
+      candidate.exp <= candidate.iat ||
+      (candidate.readOnly !== undefined && candidate.readOnly !== true)
     ) {
       return null;
     }
@@ -75,6 +81,7 @@ function parsePayload(encodedPayload: string): SessionPayload | null {
       iat: candidate.iat,
       exp: candidate.exp,
       jti: candidate.jti,
+      ...(candidate.readOnly === true ? { readOnly: true } : {}),
     };
   } catch {
     return null;

@@ -51,7 +51,7 @@ export default async function DestinationDetailPage({
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
 
   let destination: Destination;
   try {
@@ -391,17 +391,19 @@ export default async function DestinationDetailPage({
                 </span>
               </li>
             </ul>
-            <div style={{ marginTop: '0.9rem' }}>
-              <TextLink
-                href={
-                  invoice
-                    ? `/destinations/new?invoiceId=${invoice.id}`
-                    : `/destinations/new?customerId=${customer.id}`
-                }
-              >
-                Issue another destination
-              </TextLink>
-            </div>
+            {readOnly ? null : (
+              <div style={{ marginTop: '0.9rem' }}>
+                <TextLink
+                  href={
+                    invoice
+                      ? `/destinations/new?invoiceId=${invoice.id}`
+                      : `/destinations/new?customerId=${customer.id}`
+                  }
+                >
+                  Issue another destination
+                </TextLink>
+              </div>
+            )}
           </div>
         </div>
       </div>

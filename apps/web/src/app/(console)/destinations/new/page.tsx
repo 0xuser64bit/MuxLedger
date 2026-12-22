@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation';
+
 import { Link } from '../../../../components/app-link';
 
 import { DestinationForm } from '../../../../components/forms/destination-form';
@@ -18,7 +20,10 @@ export default async function NewDestinationPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { api } = await loadConsoleContext();
+  const { api, readOnly } = await loadConsoleContext();
+  if (readOnly) {
+    redirect('/destinations');
+  }
   const params = await searchParams;
   const initialInvoiceId = firstParam(params.invoiceId);
   const initialCustomerId = firstParam(params.customerId);

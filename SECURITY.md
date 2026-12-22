@@ -60,6 +60,12 @@ See [Architecture](docs/architecture.md) for how these invariants map to code.
   same-origin paths. Every console page/action re-verifies the session. All
   product API calls run server-side; tokens never appear in HTML, cookies, or
   browser bundles.
+- **Optional read-only demo mode.** With `PUBLIC_DEMO_ENABLED=true`, `GET /demo`
+  issues an HMAC-signed session with a `readOnly: true` claim and redirects to
+  the overview. Create/update server actions reject read-only sessions, create
+  pages redirect to list views, and mutation controls are hidden. The session
+  grants read access only through the server-side BFF; it does not expose the
+  API bearer token. Enable only on demo deployments with non-sensitive data.
 - **Hardened responses.** API `/v1` responses set `cache-control: no-store`,
   `x-content-type-options: nosniff`, `x-frame-options: DENY`, and
   `referrer-policy: no-referrer`; request bodies are capped at 64 KiB. The web

@@ -29,7 +29,7 @@ export default async function DestinationsPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { api } = await loadConsoleContext();
+  const { api, readOnly } = await loadConsoleContext();
   const params = await searchParams;
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
   const requestedPage = parsePageParam(firstParam(params.page));
@@ -65,10 +65,12 @@ export default async function DestinationsPage({
         actions={
           <>
             <RefreshButton />
-            <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-              <PlusIcon size={16} />
-              Issue destination
-            </Link>
+            {readOnly ? null : (
+              <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                <PlusIcon size={16} />
+                Issue destination
+              </Link>
+            )}
           </>
         }
       />
@@ -135,12 +137,18 @@ export default async function DestinationsPage({
           ) : (
             <EmptyState
               title="No destinations issued yet"
-              description="Issue a W… address for an invoice or customer account. Payers send the asset to it; MuxLedger verifies and attributes the payment."
+              description={
+                readOnly
+                  ? 'No destinations are present in the demo workspace.'
+                  : 'Issue a W… address for an invoice or customer account. Payers send the asset to it; MuxLedger verifies and attributes the payment.'
+              }
               action={
-                <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-                  <PlusIcon size={16} />
-                  Issue destination
-                </Link>
+                readOnly ? undefined : (
+                  <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                    <PlusIcon size={16} />
+                    Issue destination
+                  </Link>
+                )
               }
             />
           )

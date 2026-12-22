@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { Link } from '../../components/app-link';
 import { ArrowRightIcon, CheckIcon, ClockIcon, PlusIcon, ShieldIcon } from '../../components/icons';
 import { RefreshButton } from '../../components/refresh-button';
@@ -43,8 +45,37 @@ const TONE_CLASS: Record<IngestionTone, string> = {
   neutral: styles.toneNeutral ?? '',
 };
 
+function OnboardingStep({
+  href,
+  index,
+  title,
+  children,
+  readOnly,
+}: {
+  readonly href: string;
+  readonly index: string;
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly readOnly: boolean;
+}) {
+  const content = (
+    <>
+      <span className={styles.onboardingStepIndex}>{index}</span>
+      <span className={styles.onboardingStepTitle}>{title}</span>
+      <span className={styles.onboardingStepCopy}>{children}</span>
+    </>
+  );
+  return readOnly ? (
+    <div className={styles.onboardingStep}>{content}</div>
+  ) : (
+    <Link href={href} className={styles.onboardingStep}>
+      {content}
+    </Link>
+  );
+}
+
 export default async function OverviewPage() {
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
 
   let data: OverviewData | null = null;
   let error: string | null = null;
@@ -98,10 +129,12 @@ export default async function OverviewPage() {
         actions={
           <>
             <RefreshButton />
-            <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
-              <PlusIcon size={16} />
-              New invoice
-            </Link>
+            {readOnly ? null : (
+              <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                <PlusIcon size={16} />
+                New invoice
+              </Link>
+            )}
           </>
         }
       />
@@ -118,27 +151,30 @@ export default async function OverviewPage() {
               updates itself.
             </p>
             <div className={styles.onboardingSteps}>
-              <Link href="/customers/new" className={styles.onboardingStep}>
-                <span className={styles.onboardingStepIndex}>01</span>
-                <span className={styles.onboardingStepTitle}>Add a customer</span>
-                <span className={styles.onboardingStepCopy}>
-                  Name the business or person you are collecting from.
-                </span>
-              </Link>
-              <Link href="/invoices/new" className={styles.onboardingStep}>
-                <span className={styles.onboardingStepIndex}>02</span>
-                <span className={styles.onboardingStepTitle}>Create an invoice</span>
-                <span className={styles.onboardingStepCopy}>
-                  Set the exact expected amount in base units.
-                </span>
-              </Link>
-              <Link href="/destinations/new" className={styles.onboardingStep}>
-                <span className={styles.onboardingStepIndex}>03</span>
-                <span className={styles.onboardingStepTitle}>Issue a destination</span>
-                <span className={styles.onboardingStepCopy}>
-                  Share the W… address with your payer.
-                </span>
-              </Link>
+              <OnboardingStep
+                href="/customers/new"
+                index="01"
+                title="Add a customer"
+                readOnly={readOnly}
+              >
+                Name the business or person you are collecting from.
+              </OnboardingStep>
+              <OnboardingStep
+                href="/invoices/new"
+                index="02"
+                title="Create an invoice"
+                readOnly={readOnly}
+              >
+                Set the exact expected amount in base units.
+              </OnboardingStep>
+              <OnboardingStep
+                href="/destinations/new"
+                index="03"
+                title="Issue a destination"
+                readOnly={readOnly}
+              >
+                Share the W… address with your payer.
+              </OnboardingStep>
             </div>
           </section>
 
@@ -315,9 +351,11 @@ export default async function OverviewPage() {
               <p className={styles.metricLabel}>Verified payments</p>
               <p className={styles.metricValue}>{counts.payments}</p>
               <p className={styles.metricHint}>
-                {counts.unmatchedPayments === 0
-                  ? 'All attributed'
-                  : `${pluralize(counts.unmatchedPayments, 'unmatched')}`}
+                {counts.payments === 0
+                  ? 'Awaiting first payment'
+                  : counts.unmatchedPayments === 0
+                    ? 'All attributed'
+                    : `${pluralize(counts.unmatchedPayments, 'unmatched')}`}
               </p>
             </Link>
           </div>

@@ -83,9 +83,11 @@ function NavLink({
 export function ConsoleShell({
   children,
   assetLabel,
+  readOnly = false,
 }: {
   readonly children: ReactNode;
   readonly assetLabel: string;
+  readonly readOnly?: boolean;
 }) {
   const pathname = usePathname() ?? '/';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -262,13 +264,23 @@ export function ConsoleShell({
           <form action={logoutAction}>
             <button type="submit" className={styles.logoutButton}>
               <LogOutIcon size={16} />
-              <span>Sign out</span>
+              <span>{readOnly ? 'Exit demo' : 'Sign out'}</span>
             </button>
           </form>
         </div>
       </aside>
 
       <div className={styles.mainColumn}>
+        {readOnly ? (
+          <div className={styles.demoBanner} role="status">
+            <span>
+              <strong>Read-only demo</strong> · sample testnet workspace · changes are disabled.
+            </span>
+            <Link href="/login" className={styles.demoBannerLink}>
+              Operator sign in
+            </Link>
+          </div>
+        ) : null}
         <main id="main-content" className={styles.main}>
           {children}
         </main>

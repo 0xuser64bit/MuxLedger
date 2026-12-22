@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation';
+
 import { Link } from '../../../../components/app-link';
 
 import { InvoiceForm } from '../../../../components/forms/invoice-form';
@@ -18,7 +20,10 @@ export default async function NewInvoicePage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
+  if (readOnly) {
+    redirect('/invoices');
+  }
   const params = await searchParams;
   const initialCustomerId = firstParam(params.customerId);
 

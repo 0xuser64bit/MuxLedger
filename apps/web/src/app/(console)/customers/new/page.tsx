@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation';
+
 import { Link } from '../../../../components/app-link';
 
 import { CustomerForm } from '../../../../components/forms/customer-form';
@@ -9,7 +11,10 @@ import formStyles from '../../../../components/forms.module.css';
 export const dynamic = 'force-dynamic';
 
 export default async function NewCustomerPage() {
-  await loadConsoleContext();
+  const { readOnly } = await loadConsoleContext();
+  if (readOnly) {
+    redirect('/customers');
+  }
 
   return (
     <>

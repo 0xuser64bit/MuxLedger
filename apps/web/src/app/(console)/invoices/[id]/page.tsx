@@ -53,7 +53,7 @@ export default async function InvoiceDetailPage({
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset } = await loadConsoleContext();
+  const { api, asset, readOnly } = await loadConsoleContext();
 
   let invoice: Invoice;
   try {
@@ -134,13 +134,15 @@ export default async function InvoiceDetailPage({
             >
               View customer
             </Link>
-            <Link
-              href={`/destinations/new?invoiceId=${invoice.id}`}
-              className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
-            >
-              <PlusIcon size={16} />
-              {destinations.length === 0 ? 'Issue destination' : 'Another destination'}
-            </Link>
+            {readOnly ? null : (
+              <Link
+                href={`/destinations/new?invoiceId=${invoice.id}`}
+                className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+              >
+                <PlusIcon size={16} />
+                {destinations.length === 0 ? 'Issue destination' : 'Another destination'}
+              </Link>
+            )}
           </>
         }
       />
@@ -285,8 +287,12 @@ export default async function InvoiceDetailPage({
               {destinations.length === 0 ? (
                 <EmptyState
                   title="No destination issued"
-                  description="Issue an immutable CAP-84 address for this invoice. It creates nothing on-chain and can be shared immediately."
-                  action={<IssueDestinationButton invoiceId={invoice.id} />}
+                  description={
+                    readOnly
+                      ? 'No destination is attached to this invoice in the demo workspace.'
+                      : 'Issue an immutable CAP-84 address for this invoice. It creates nothing on-chain and can be shared immediately.'
+                  }
+                  action={readOnly ? undefined : <IssueDestinationButton invoiceId={invoice.id} />}
                 />
               ) : (
                 <div className={styles.destinationList}>

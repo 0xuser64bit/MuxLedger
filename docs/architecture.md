@@ -152,6 +152,9 @@ ingestion_cursors (stream_key PK, next_ledger, updated_at, last_polled_at,
   `/invoices/:id`, `/customers`, `/customers/new`, `/customers/:id`,
   `/destinations`, `/destinations/new`, `/destinations/:id`, `/payments`,
   `/network`.
+- Optional `GET /demo`: when `PUBLIC_DEMO_ENABLED=true`, signs an anonymous
+  read-only session (`readOnly: true`) and redirects to `/`. All create/update
+  actions reject read-only sessions and mutation UI is hidden.
 
 All route errors use:
 
@@ -167,7 +170,8 @@ All route errors use:
   `SESSION_SECRET` live in server environment variables. The browser only holds
   an HMAC-SHA256 signed `muxledger_session` cookie (`HttpOnly`,
   `SameSite=Lax`, `Secure` in production, 12-hour expiry). Console pages and
-  server actions call the API server-side.
+  server actions call the API server-side. A session signed with
+  `readOnly: true` (from optional `/demo`) is denied all mutations.
 - **Bearer auth** compares SHA-256 digests with `timingSafeEqual`; the scheme
   is case-insensitive `Bearer`; whitespace is rejected; 401 responses carry
   `WWW-Authenticate: Bearer` and `cache-control: no-store`. Auth is scoped to

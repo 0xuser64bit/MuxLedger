@@ -325,6 +325,31 @@
   display: none;
 }
 
+.demoBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid #ead9ad;
+  background: #fff6df;
+  color: #5c3a0c;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.demoBannerLink {
+  color: #0b4f43;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.demoBannerLink:hover {
+  color: #083a32;
+}
+
 @media (max-width: 960px) {
   .mobileBar {
     display: flex;

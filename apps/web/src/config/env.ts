@@ -59,6 +59,10 @@ const operatorEnvSchema = z
       .refine((value) => !/\s/.test(value)),
     ASSET_CODE: z.preprocess(emptyToUndefined, assetCodeSchema.optional()),
     ASSET_DECIMALS: z.preprocess(emptyToUndefined, assetDecimalsSchema.optional()),
+    PUBLIC_DEMO_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
   })
   .superRefine((value, context) => {
     if ((value.ASSET_CODE === undefined) !== (value.ASSET_DECIMALS === undefined)) {

@@ -50,7 +50,14 @@ describe('loadOperatorEnv', () => {
       SESSION_SECRET: VALID_OPERATOR_ENV.SESSION_SECRET,
       ASSET_CODE: 'XLM',
       ASSET_DECIMALS: 7,
+      PUBLIC_DEMO_ENABLED: false,
     });
+    expect(
+      loadOperatorEnv({ ...VALID_OPERATOR_ENV, PUBLIC_DEMO_ENABLED: 'true' }).PUBLIC_DEMO_ENABLED,
+    ).toBe(true);
+    expect(
+      loadOperatorEnv({ ...VALID_OPERATOR_ENV, PUBLIC_DEMO_ENABLED: 'false' }).PUBLIC_DEMO_ENABLED,
+    ).toBe(false);
     expect(assetDisplayConfig(env)).toEqual({ code: 'XLM', decimals: 7 });
     expect(
       assetDisplayConfig(
@@ -126,6 +133,11 @@ describe('loadOperatorEnv', () => {
       'SESSION_SECRET',
     ],
     ['invalid NODE_ENV', { ...VALID_OPERATOR_ENV, NODE_ENV: 'staging' }, 'NODE_ENV'],
+    [
+      'invalid PUBLIC_DEMO_ENABLED',
+      { ...VALID_OPERATOR_ENV, PUBLIC_DEMO_ENABLED: 'yes' },
+      'PUBLIC_DEMO_ENABLED',
+    ],
   ])('rejects %s without echoing raw values', (_label, source, variable) => {
     expectOperatorEnvError(source, variable);
   });
