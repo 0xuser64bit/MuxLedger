@@ -155,8 +155,9 @@ targeting the pooled contract with distinct muxed IDs):
 
 The contract is intentionally a minimal deployed Soroban constructor shell —
 CAP-84 and SAC events provide the on-chain behavior; MuxLedger supplies the
-off-chain reconciliation layer. Two earlier smoke-test transfers to the same
-contract also succeeded on ledger 6,278,770 (1 XLM) and 6,279,078 (5 XLM).
+off-chain reconciliation layer. See [`contracts/README.md`](contracts/README.md)
+for toolchain, build, and deploy steps. Two earlier smoke-test transfers to the
+same contract also succeeded on ledger 6,278,770 (1 XLM) and 6,279,078 (5 XLM).
 
 > RPC event retention is about seven days, so older demo ledgers may not be
 > replayable from a fresh RPC cursor after that window. Transaction hashes

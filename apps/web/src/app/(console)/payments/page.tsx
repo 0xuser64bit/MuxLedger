@@ -95,7 +95,7 @@ export default async function PaymentsPage({
   const counts = data.counts;
   const filtered = data.items;
   const hasFilters = filter !== 'all' || query.length > 0;
-  const noPaymentsYet = query.length === 0 && counts.all === 0;
+  const noPaymentsYet = counts.all === 0 && !hasFilters;
 
   return (
     <>

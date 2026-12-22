@@ -149,7 +149,7 @@ export function InvoiceForm({
           aria-invalid={errors.amount ? true : undefined}
           aria-describedby={errors.amount ? 'invoice-amount-error' : 'invoice-amount-preview'}
         />
-        <p id="invoice-amount-preview" className={styles.amountPreview} aria-live="polite">
+        <p id="invoice-amount-preview" className={styles.amountPreview}>
           {previewAmountMinor !== null ? (
             <>
               <span>Stored as</span>
