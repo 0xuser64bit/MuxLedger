@@ -148,7 +148,9 @@ export function InvoiceForm({
           required
           autoComplete="off"
           aria-invalid={errors.amount ? true : undefined}
-          aria-describedby={errors.amount ? 'invoice-amount-error' : 'invoice-amount-preview'}
+          aria-describedby={
+            errors.amount ? 'invoice-amount-error invoice-amount-preview' : 'invoice-amount-preview'
+          }
         />
         <p id="invoice-amount-preview" className={styles.amountPreview}>
           {previewAmountMinor !== null ? (

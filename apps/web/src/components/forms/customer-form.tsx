@@ -81,7 +81,9 @@ export function CustomerForm() {
           autoComplete="off"
           aria-invalid={errors.externalRef ? true : undefined}
           aria-describedby={
-            errors.externalRef ? 'customer-external-error' : 'customer-external-hint'
+            errors.externalRef
+              ? 'customer-external-error customer-external-hint'
+              : 'customer-external-hint'
           }
         />
         <p id="customer-external-hint" className={ui.fieldHint}>
