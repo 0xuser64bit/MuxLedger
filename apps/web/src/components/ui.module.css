@@ -54,11 +54,14 @@
     transform 160ms var(--ease-out);
 }
 
-.btn:active:not(:disabled) {
+.btn:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.97);
 }
 
-.btn:disabled {
+/* `aria-disabled` keeps keyboard focus on a button while it works. */
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  cursor: not-allowed;
   opacity: 0.6;
 }
 
@@ -68,7 +71,7 @@
   color: var(--surface);
 }
 
-.btnPrimary:hover:not(:disabled) {
+.btnPrimary:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--ink-hover);
   border-color: var(--ink-hover);
 }
@@ -90,7 +93,7 @@
   color: var(--text);
 }
 
-.btnSecondary:hover:not(:disabled) {
+.btnSecondary:hover:not(:disabled, [aria-disabled='true']) {
   border-color: var(--text-muted);
 }
 
@@ -100,7 +103,7 @@
   color: var(--text-soft);
 }
 
-.btnGhost:hover:not(:disabled) {
+.btnGhost:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--track);
   color: var(--text);
 }
@@ -520,6 +523,11 @@
   color: var(--danger);
   font-size: 0.83rem;
   line-height: 1.45;
+}
+
+/* Stays in the page so changes are announced, but takes no gap while empty. */
+.liveRegion:empty {
+  position: absolute;
 }
 
 .formSuccess {

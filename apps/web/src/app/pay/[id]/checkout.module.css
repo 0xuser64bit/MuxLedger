@@ -205,6 +205,12 @@
   margin-top: 0.2rem;
 }
 
+.failedLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .spinner {
   flex-shrink: 0;
   width: 1rem;

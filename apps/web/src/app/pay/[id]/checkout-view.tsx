@@ -1,5 +1,6 @@
 'use client';
 
+import type { Signer, StellarClient } from '@muxledger/stellar/client';
 import { useEffect, useRef, useState } from 'react';
 
 import { MuxedAddress } from '../../../components/address';
@@ -9,7 +10,14 @@ import { ui } from '../../../components/ui';
 import type { AssetDisplayConfig } from '../../../config/env';
 import { formatAmount, groupDecimalString, subtractDecimalStrings } from '../../../lib/amount';
 import type { Checkout } from '../../../lib/api-client';
-import { varialSigner, stellarClient, testAccountSigner } from '../../../lib/client/testnet';
+import {
+  describeFailure,
+  varialSigner,
+  stellarClient,
+  withTestAccount,
+} from '../../../lib/client/testnet';
+import { useCheckout } from '../../../lib/client/use-checkout';
+import { useDelayed } from '../../../lib/client/use-delayed';
 import { stellarExpertTxUrl } from '../../../lib/console';
 import styles from './checkout.module.css';
 
@@ -19,7 +27,9 @@ type Progress =
   | { readonly step: 'idle' }
   | { readonly step: 'preparing' | 'paying'; readonly method: Method }
   | { readonly step: 'sent'; readonly hash: string }
-  | { readonly step: 'failed'; readonly message: string };
+  | { readonly step: 'failed'; readonly message: string; readonly hash: string | null };
+
+const SLOW_MATCH_MS = 30_000;
 
 const HEADLINES: Readonly<Record<Checkout['status'], string>> = {
   unpaid: 'to pay',
@@ -57,42 +67,19 @@ export function CheckoutView({
   readonly qrSvg: string;
   readonly consoleHref: string | null;
 }) {
-  const [checkout, setCheckout] = useState(initial);
   const [progress, setProgress] = useState<Progress>({ step: 'idle' });
   const [choice, setChoice] = useState(0);
   const receiptRef = useRef<HTMLHeadingElement>(null);
 
+  // An unconfirmed payment is watched for too, but only a confirmed one blocks paying.
+  const hash = progress.step === 'sent' || progress.step === 'failed' ? progress.hash : null;
+  const { checkout, awaiting, offline } = useCheckout(initial, hash);
   const settled = checkout.status === 'paid' || checkout.status === 'overpaid';
-  const awaiting =
-    progress.step === 'sent' &&
-    !checkout.payments.some((payment) => payment.txHash === progress.hash);
-  const busy = progress.step === 'preparing' || progress.step === 'paying' || awaiting;
-  const pollMs = awaiting ? 1000 : settled ? null : 3000;
-
-  useEffect(() => {
-    if (pollMs === null) {
-      return;
-    }
-    let active = true;
-    const timer = setInterval(() => {
-      if (document.hidden) {
-        return;
-      }
-      void fetch(`/api/checkout/${initial.id}`, { cache: 'no-store' })
-        .then((response) => (response.ok ? (response.json() as Promise<Checkout>) : null))
-        .then((next) => {
-          if (active && next) {
-            setCheckout(next);
-          }
-        })
-        // A missed poll is harmless: the next one catches up.
-        .catch(() => undefined);
-    }, pollMs);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [initial.id, pollMs]);
+  const matching = progress.step === 'sent' && awaiting;
+  const slow = useDelayed(matching, SLOW_MATCH_MS);
+  const failure =
+    progress.step === 'failed' && (progress.hash === null || awaiting) ? progress : null;
+  const busy = progress.step === 'preparing' || progress.step === 'paying' || matching;
 
   // The pay buttons disappear once paid, so move keyboard focus to the receipt.
   const wasSettled = useRef(settled);
@@ -111,23 +98,23 @@ export function CheckoutView({
       return;
     }
     setProgress({ step: 'preparing', method });
-    try {
-      const signer = await (method === 'test' ? testAccountSigner() : varialSigner());
+    const send = (signer: Signer, client: StellarClient) => {
       setProgress({ step: 'paying', method });
-      const { hash } = await (
-        await stellarClient()
-      ).transfer(signer, {
+      return client.transfer(signer, {
         assetContractId: checkout.assetContractId,
         to: checkout.address,
         amountMinor: selected.amountMinor,
       });
+    };
+    try {
+      const { hash } = await (method === 'test'
+        ? withTestAccount(send)
+        : send(await varialSigner(), await stellarClient()));
       setChoice(0);
       setProgress({ step: 'sent', hash });
     } catch (error) {
-      setProgress({
-        step: 'failed',
-        message: error instanceof Error ? error.message : 'The payment did not go through.',
-      });
+      const { message, unconfirmedHash } = describeFailure(error);
+      setProgress({ step: 'failed', message, hash: unconfirmedHash });
     }
   }
 
@@ -140,8 +127,10 @@ export function CheckoutView({
         ? progress.method === 'test'
           ? 'Sending the payment and waiting for the next ledger'
           : 'Approve the payment in Varial'
-        : awaiting
-          ? 'Confirmed on Stellar. Matching it to this invoice'
+        : matching
+          ? slow
+            ? 'Confirmed on Stellar, but not matched yet. It will appear here by itself, so do not pay again'
+            : 'Confirmed on Stellar. Matching it to this invoice'
           : null;
 
   const headlineAmount =
@@ -166,13 +155,15 @@ export function CheckoutView({
             <span className={styles.headline}>{HEADLINES[checkout.status]}</span>
           </h1>
           <p className={styles.statusLine} role="status">
-            {checkout.status === 'partial'
-              ? `${formatAmount(checkout.paidAmountMinor, asset)} of ${formatAmount(checkout.amountMinor, asset)} has arrived.`
-              : checkout.status === 'overpaid'
-                ? `${formatAmount(subtractDecimalStrings(checkout.paidAmountMinor, checkout.amountMinor), asset)} more than the ${formatAmount(checkout.amountMinor, asset)} due. The treasury contract can send it back.`
-                : checkout.status === 'paid'
-                  ? 'Matched by its address alone. No memo and no reference to type.'
-                  : 'This bar fills when the money arrives on Stellar.'}
+            {offline && !settled
+              ? 'Reconnecting. New payments will show here once this page is back online.'
+              : checkout.status === 'partial'
+                ? `${formatAmount(checkout.paidAmountMinor, asset)} of ${formatAmount(checkout.amountMinor, asset)} has arrived.`
+                : checkout.status === 'overpaid'
+                  ? `${formatAmount(subtractDecimalStrings(checkout.paidAmountMinor, checkout.amountMinor), asset)} more than the ${formatAmount(checkout.amountMinor, asset)} due. The treasury contract can send it back.`
+                  : checkout.status === 'paid'
+                    ? 'Matched by its address alone. No memo and no reference to type.'
+                    : 'This bar fills when the money arrives on Stellar.'}
           </p>
         </div>
       </section>
@@ -206,7 +197,7 @@ export function CheckoutView({
               <button
                 type="button"
                 className={`${ui.btn} ${ui.btnPrimary} ${styles.payButton}`}
-                disabled={busy}
+                aria-disabled={busy}
                 onClick={() => void pay('test')}
               >
                 Pay with a free test account
@@ -214,7 +205,7 @@ export function CheckoutView({
               <button
                 type="button"
                 className={`${ui.btn} ${ui.btnSecondary} ${styles.payButton}`}
-                disabled={busy}
+                aria-disabled={busy}
                 onClick={() => void pay('varial')}
               >
                 Pay with Varial, formerly Freighter
@@ -227,10 +218,26 @@ export function CheckoutView({
                   <span className={styles.spinner} aria-hidden="true" />
                   {status}
                 </p>
-              ) : progress.step === 'failed' ? (
+              ) : failure ? (
                 <p className={styles.failed}>
                   <AlertIcon size={16} />
-                  <span>{progress.message}</span>
+                  <span>
+                    {failure.message}
+                    {failure.hash ? (
+                      <>
+                        {' '}
+                        <a
+                          href={stellarExpertTxUrl(failure.hash)}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className={styles.failedLink}
+                        >
+                          Check it before you pay again
+                          <span className="srOnly"> (opens in a new tab)</span>
+                        </a>
+                      </>
+                    ) : null}
+                  </span>
                 </p>
               ) : (
                 <p className={styles.hint}>
@@ -248,8 +255,9 @@ export function CheckoutView({
               Received
             </h2>
             <ul className={styles.payments}>
-              {checkout.payments.map((payment) => (
-                <li key={payment.txHash} className={styles.payment}>
+              {checkout.payments.map((payment, index) => (
+                // One transaction can pay the same address twice.
+                <li key={`${payment.txHash}-${index}`} className={styles.payment}>
                   <CheckIcon size={16} />
                   <span>
                     <strong className="tnum">{formatAmount(payment.amountMinor, asset)}</strong> in
