@@ -28,7 +28,7 @@ import {
   treasuryMovements,
 } from '../../db/schema.js';
 import type { Logger } from '../../lib/logger.js';
-import { netReceivedBy } from '../reconciliation/net-received.js';
+import { netReceivedByInvoice } from '../reconciliation/net-received.js';
 import { enqueueWebhook } from '../webhooks/service.js';
 import { IngestionAbortedError, IngestionError } from './errors.js';
 import { ingestionStreamKey } from './stream-key.js';
@@ -706,7 +706,7 @@ export class IngestionService {
           ? null
           : calculateInvoiceBalanceFromPaidTotal(
               destination.invoiceAmountMinor,
-              netReceivedBy(tx, 'invoiceId', destination.invoiceId).get(
+              netReceivedByInvoice(tx, { invoiceId: destination.invoiceId }).get(
                 destination.invoiceId,
               ) ?? '0',
             );

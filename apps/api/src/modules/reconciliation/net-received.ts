@@ -5,19 +5,21 @@ import { chainPayments, destinations, refunds } from '../../db/schema.js';
 
 type Reader = Pick<DrizzleDatabase, 'select'>;
 
-/**
- * Verified payments minus their refunds, grouped by invoice or by customer. A
- * refund larger than its payment cannot push a total below zero.
- */
-export function netReceivedBy(
+/** A refund larger than its payment cannot push a total below zero. */
+export function atLeastZero(amount: bigint): bigint {
+  return amount > 0n ? amount : 0n;
+}
+
+/** Verified payments minus their refunds, per invoice. */
+export function netReceivedByInvoice(
   db: Reader,
-  key: 'invoiceId' | 'customerId',
-  onlyId?: string,
+  only: { readonly invoiceId?: string; readonly customerId?: string | undefined } = {},
 ): Map<string, string> {
-  const column = destinations[key];
+  const column = destinations.invoiceId;
   const condition: SQL | undefined = and(
     isNotNull(column),
-    onlyId === undefined ? undefined : eq(column, onlyId),
+    only.invoiceId === undefined ? undefined : eq(column, only.invoiceId),
+    only.customerId === undefined ? undefined : eq(destinations.customerId, only.customerId),
   );
 
   const paid = db
@@ -44,7 +46,7 @@ export function netReceivedBy(
   for (const row of paid) {
     if (row.id !== null) {
       const total = BigInt(row.total) - (refundedById.get(row.id) ?? 0n);
-      net.set(row.id, (total > 0n ? total : 0n).toString());
+      net.set(row.id, atLeastZero(total).toString());
     }
   }
   return net;

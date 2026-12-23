@@ -40,7 +40,12 @@ export class CheckoutService {
     this.reconciliation = deps.reconciliation;
   }
 
+  /** One transaction, so the total and the payments listed under it agree. */
   get(id: unknown): Checkout {
+    return this.database.db.transaction(() => this.read(id));
+  }
+
+  private read(id: unknown): Checkout {
     const invoice = this.reconciliation.getInvoice(id);
     const destination = this.database.db
       .select({ address: destinations.address })

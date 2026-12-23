@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
 import type { DatabaseClient } from '../src/db/client.js';
-import { chainPayments } from '../src/db/schema.js';
+import { chainPayments, refunds } from '../src/db/schema.js';
 import {
   TEST_API_ACCESS_TOKEN,
   TEST_ASSET_CONTRACT_ID,
@@ -541,5 +541,120 @@ describe('operator view endpoints', () => {
       expect(response.body.error.code).toBe('validation_error');
       expect(response.raw).not.toContain('unknown');
     }
+  });
+
+  it('narrows invoices, addresses and payments to one customer', async () => {
+    const { app, customers, invoices, destinations } = await seed();
+    const of = (path: string, query = '') =>
+      get<{ items: { id: string; eventId: string }[]; counts: object; totals: object }>(
+        app,
+        `/v1/operator/${path}?customerId=${customers.a.id}${query}`,
+      );
+
+    const listed = (await of('invoices')).body;
+    expect(listed).toMatchObject({
+      total: 2,
+      counts: { all: 2, unpaid: 1, paid: 1 },
+      totals: { expectedAmountMinor: '1500', receivedAmountMinor: '1000' },
+    });
+    expect(listed.items.map(({ id }) => id)).toEqual([invoices.a2.id, invoices.a1.id]);
+    expect((await of('invoices', '&status=paid&q=inv-a')).body).toMatchObject({
+      total: 1,
+      items: [{ id: invoices.a1.id }],
+    });
+    expect((await of('destinations')).body).toMatchObject({
+      counts: { invoiceLinked: 1, customerOnly: 1 },
+      items: [{ id: destinations.a2.id }, { id: destinations.a1.id }],
+    });
+    expect((await of('payments', '&limit=2')).body).toMatchObject({
+      total: 3,
+      counts: { all: 3, invoice: 2, customer: 1, unmatched: 0 },
+      filteredAmountMinor: '1250',
+      items: [{ eventId: 'evt-2' }, { eventId: 'evt-3' }],
+    });
+
+    for (const path of ['invoices', 'destinations', 'payments', 'customers/nope']) {
+      const bad = await get(app, `/v1/operator/${path}?customerId=nope`);
+      expect(bad).toMatchObject({ statusCode: 400, body: { error: { code: 'validation_error' } } });
+    }
+  });
+
+  it('gives one customer the same numbers as the list', async () => {
+    const { app, customers } = await seed();
+    const { body } = await get<{ items: { id: string }[] }>(app, '/v1/operator/customers');
+    for (const customer of body.items) {
+      expect((await get(app, `/v1/operator/customers/${customer.id}`)).body).toEqual(customer);
+    }
+    expect(body.items).toHaveLength(Object.keys(customers).length);
+
+    const missing = '00000000-0000-4000-8000-999999999999';
+    expect(await get(app, `/v1/operator/customers/${missing}`)).toMatchObject({
+      statusCode: 404,
+      body: { error: { code: 'customer_not_found' } },
+    });
+  });
+
+  it('shows new invoices, payments and refunds at once', async () => {
+    const { app, database, customers } = await seed();
+    const outstanding = async () =>
+      (
+        await get<{ outstandingAmountMinor: string }>(
+          app,
+          `/v1/operator/customers/${customers.a.id}`,
+        )
+      ).body.outstandingAmountMinor;
+    expect(await outstanding()).toBe('500');
+
+    const invoice = await post<{ id: string }>(app, '/v1/invoices', {
+      customerId: customers.a.id,
+      reference: 'INV-A3',
+      amountMinor: '40',
+    });
+    expect(await outstanding()).toBe('540');
+
+    const destination = await post<{ id: string; muxedId: string }>(app, '/v1/destinations', {
+      invoiceId: invoice.id,
+    });
+    const row = {
+      contractId: TEST_CONTRACT_ID,
+      assetContractId: TEST_ASSET_CONTRACT_ID,
+      amountMinor: '40',
+      txHash: 'tx-hash-0008',
+      ledger: 110,
+      eventLedgerClosedAt: '2026-12-16T12:10:00.000Z',
+      ingestedAt: '2026-12-16T12:10:00.000Z',
+    };
+    database.db
+      .insert(chainPayments)
+      .values({
+        ...row,
+        eventId: 'evt-8',
+        muxedId: destination.muxedId,
+        destinationId: destination.id,
+        fromAddress: 'G',
+        transactionIndex: 0,
+        operationIndex: 0,
+        paymentRef: 'ref-8',
+      })
+      .run();
+    expect(await outstanding()).toBe('500');
+
+    database.db
+      .insert(refunds)
+      .values({ ...row, eventId: 'evt-9', paymentRef: 'ref-8', toAddress: 'G', amountMinor: '15' })
+      .run();
+    expect(await outstanding()).toBe('515');
+  });
+
+  it('takes % and _ in a search literally', async () => {
+    const { app } = await seed();
+    for (const q of ['%25', '_', '%5C', 'tx%25']) {
+      for (const path of ['payments', 'destinations', 'invoices']) {
+        const { body } = await get<{ total: number }>(app, `/v1/operator/${path}?q=${q}`);
+        expect(body.total, `${path} ${q}`).toBe(0);
+      }
+    }
+    const { body } = await get(app, '/v1/operator/payments?q=TX-HASH-0003');
+    expect(body).toMatchObject({ total: 1, items: [{ eventId: 'evt-3' }] });
   });
 });
