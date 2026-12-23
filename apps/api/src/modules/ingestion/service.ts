@@ -39,6 +39,8 @@ const SCAN_LEDGERS = 1000;
 /** Transactions looked up at the same time while catching up. */
 const VERIFY_CONCURRENCY = 5;
 
+type WriteTransaction = Parameters<Parameters<DrizzleDatabase['transaction']>[0]>[0];
+
 export interface IngestionServiceDeps {
   readonly database: DatabaseClient;
   readonly rpc: SorobanRpcClient;
@@ -446,6 +448,14 @@ export class IngestionService {
   }
 
   /**
+   * Takes the write lock before reading. The API writes from another process, and
+   * SQLite refuses to turn a read into a write once somebody else has written.
+   */
+  private write<T>(work: (tx: WriteTransaction) => T): T {
+    return this.db.transaction(work, { behavior: 'immediate' });
+  }
+
+  /**
    * Reads the on-chain balance that goes with a scan through `scannedLedger`.
    * Returns `null` if the read fails or the node is behind the scan: comparing
    * new payments with an old balance would report a false mismatch.
@@ -628,7 +638,7 @@ export class IngestionService {
     const { ledgerClosedAt, ...row } = refund;
     const ingestedAt = this.now().toISOString();
 
-    return this.db.transaction((tx) => {
+    return this.write((tx) => {
       const result = tx
         .insert(refunds)
         .values({
@@ -669,7 +679,7 @@ export class IngestionService {
   } {
     const ingestedAt = this.now().toISOString();
 
-    return this.db.transaction((tx) => {
+    return this.write((tx) => {
       const destination = tx
         .select({
           id: destinations.id,
@@ -696,8 +706,9 @@ export class IngestionService {
           ? null
           : calculateInvoiceBalanceFromPaidTotal(
               destination.invoiceAmountMinor,
-              netReceivedBy(tx, 'invoiceId', destination.invoiceId).get(destination.invoiceId) ??
-                '0',
+              netReceivedBy(tx, 'invoiceId', destination.invoiceId).get(
+                destination.invoiceId,
+              ) ?? '0',
             );
       const before = this.webhooksEnabled ? invoiceBalance() : null;
 

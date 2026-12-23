@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import type {
   SorobanRpcClient,
   StellarContractBalance,
@@ -8,7 +12,7 @@ import { makeTestRefundEvent, makeTestSacTransferEvent } from '@muxledger/stella
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
-import type { DatabaseClient } from '../src/db/client.js';
+import { createDatabase, type DatabaseClient } from '../src/db/client.js';
 import { customers, destinations, invoices } from '../src/db/schema.js';
 import type { Books } from '../src/modules/books/service.js';
 import { IngestionService } from '../src/modules/ingestion/service.js';
@@ -364,6 +368,44 @@ describe('reading after a long break', () => {
     failing = false;
     await service.pollOnce();
     expect(stored()).toEqual(['p1', 'p2', 'p3']);
+  });
+});
+
+describe('two processes writing at once', () => {
+  it('does not lose a scan because the API wrote in the middle of a payment', async () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'muxledger-'));
+    const file = path.join(folder, 'ledger.db');
+    await database.sqlite.backup(file);
+    database.close();
+    database = createDatabase({ path: file });
+    const api = createDatabase({ path: file });
+    api.sqlite.pragma('busy_timeout = 0');
+
+    // Between the worker's read and its write, the API adds a customer.
+    const transaction = database.db.transaction.bind(database.db);
+    let attempts = 0;
+    database.db.transaction = (work, config) =>
+      transaction((tx) => {
+        tx.select().from(customers).get();
+        attempts += 1;
+        try {
+          api.db
+            .insert(customers)
+            .values({ id: `c-${attempts}`, name: 'New', createdAt: CREATED_AT })
+            .run();
+        } catch {
+          // The worker holds the write lock, so a real API waits for it.
+        }
+        return work(tx);
+      }, config);
+
+    const chain = new FakeChain();
+    chain.add(payment('p1', 100n, 20));
+    await expect(ingestion(chain).pollOnce()).resolves.toMatchObject({ inserted: 1 });
+    expect(attempts).toBe(1);
+    api.close();
+    database.close();
+    rmSync(folder, { recursive: true });
   });
 });
 
