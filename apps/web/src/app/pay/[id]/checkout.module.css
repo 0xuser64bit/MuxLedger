@@ -176,6 +176,11 @@
   font-size: 0.98rem;
 }
 
+/* The same few pixels of movement as a small button, not three times as many. */
+.payButton.payButton:active:not(:disabled, [aria-disabled='true']) {
+  transform: scale(0.99);
+}
+
 .hint,
 .working,
 .failed {

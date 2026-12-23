@@ -36,6 +36,7 @@
 }
 
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -56,6 +57,13 @@
 
 .btn:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.97);
+}
+
+/* Covers the edge the button shrinks away from, or a press there would miss. */
+.btn:active:not(:disabled, [aria-disabled='true'])::after {
+  position: absolute;
+  inset: calc(-2% - 2px);
+  content: '';
 }
 
 /* `aria-disabled` keeps keyboard focus on a button while it works. */
