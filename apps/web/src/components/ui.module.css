@@ -367,7 +367,7 @@
 }
 
 .copyButtonCopied {
-  border-color: var(--money-line);
+  border-color: var(--ink);
   color: var(--ink);
 }
 
