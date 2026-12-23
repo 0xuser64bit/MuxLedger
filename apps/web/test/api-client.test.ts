@@ -153,7 +153,6 @@ describe('createApiClient reads', () => {
 
   it('validates invoice, destination, payment, and status payloads', async () => {
     const fetchImpl = async (url: string): Promise<Response> => {
-      if (url.endsWith('/invoices')) return jsonResponse([INVOICE]);
       if (url.endsWith(`/invoices/${INVOICE.id}`)) return jsonResponse(INVOICE);
       if (url.endsWith('/destinations')) return jsonResponse([DESTINATION]);
       if (url.endsWith(`/destinations/${DESTINATION.id}`)) return jsonResponse(DESTINATION);
@@ -167,7 +166,6 @@ describe('createApiClient reads', () => {
       fetchImpl,
     });
 
-    expect(await client.getInvoices()).toEqual([INVOICE]);
     expect(await client.getInvoice(INVOICE.id)).toEqual(INVOICE);
     expect(await client.getDestinations()).toEqual([DESTINATION]);
     expect(await client.getDestination(DESTINATION.id)).toEqual(DESTINATION);
@@ -290,7 +288,7 @@ describe('createApiClient failures', () => {
       token: 'secret-token-value',
       fetchImpl,
     });
-    const error = await captureError(client.getInvoices());
+    const error = await captureError(client.getPayments());
     expect(error).toMatchObject({ kind: 'http', status: 503, code: null });
     expect(error.message).not.toContain('raw html');
   });
@@ -299,11 +297,11 @@ describe('createApiClient failures', () => {
     for (const body of [
       { not: 'an array' },
       [{ ...CUSTOMER, id: 'not-a-uuid' }],
-      [{ ...INVOICE, amountMinor: '-1' }],
-      [{ ...PAYMENT, ledger: '6278770' }],
+      [{ ...PAYMENT_WITH_REFUND, amountMinor: '-1' }],
+      [{ ...PAYMENT_WITH_REFUND, ledger: '6278770' }],
     ]) {
       const { client } = setup(body);
-      const error = await captureError(client.getInvoices());
+      const error = await captureError(client.getPayments());
       expect(error).toMatchObject({ kind: 'invalid_response', status: 200 });
     }
 
@@ -418,6 +416,7 @@ describe('createApiClient operator views', () => {
           attentionInvoices: [INVOICE_ITEM],
         });
       }
+      if (url.includes('/operator/customers/')) return jsonResponse(CUSTOMER_ITEM);
       if (url.includes('/operator/customers')) {
         return jsonResponse({
           items: [CUSTOMER_ITEM],
@@ -476,6 +475,11 @@ describe('createApiClient operator views', () => {
     await expect(
       client.getPaymentsPage({ attribution: 'invoice', q: 'tx', limit: 25, offset: 50 }),
     ).resolves.toMatchObject({ filteredAmountMinor: '900' });
+    await expect(client.getCustomerSummary(CUSTOMER.id)).resolves.toEqual(CUSTOMER_ITEM);
+    const customerId = CUSTOMER.id;
+    await client.getInvoicesPage({ customerId, limit: 10 });
+    await client.getDestinationsPage({ customerId });
+    await client.getPaymentsPage({ customerId });
 
     expect(calls).toEqual([
       'https://api.example.test/v1/operator/overview',
@@ -483,6 +487,10 @@ describe('createApiClient operator views', () => {
       'https://api.example.test/v1/operator/invoices?q=INV&status=partial&limit=25&offset=0',
       'https://api.example.test/v1/operator/destinations?q=W%E2%80%A6',
       'https://api.example.test/v1/operator/payments?q=tx&attribution=invoice&limit=25&offset=50',
+      `https://api.example.test/v1/operator/customers/${customerId}`,
+      `https://api.example.test/v1/operator/invoices?customerId=${customerId}&limit=10`,
+      `https://api.example.test/v1/operator/destinations?customerId=${customerId}`,
+      `https://api.example.test/v1/operator/payments?customerId=${customerId}`,
     ]);
   });
 

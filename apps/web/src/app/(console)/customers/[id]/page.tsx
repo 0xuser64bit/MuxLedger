@@ -16,27 +16,18 @@ import {
   Panel,
   PanelBody,
   PanelHeader,
+  TextLink,
 } from '../../../../components/ui';
 import ui from '../../../../components/ui.module.css';
-import {
-  formatAmount,
-  formatDateTime,
-  groupDecimalString,
-  sumDecimalStrings,
-} from '../../../../lib/amount';
+import { formatAmount, formatDateTime, groupDecimalString } from '../../../../lib/amount';
 import {
   isApiClientError,
-  type Customer,
-  type Destination,
-  type Invoice,
-  type Payment,
+  type CustomerSummary,
+  type DestinationsPage,
+  type InvoicesPage,
+  type PaymentsPage,
 } from '../../../../lib/api-client';
-import {
-  paymentAttribution,
-  pluralize,
-  sortByCreatedAtDesc,
-  sortPaymentsNewest,
-} from '../../../../lib/console';
+import { buildQueryString, paymentAttribution, pluralize } from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
 import { loadConsoleContext } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
@@ -48,7 +39,12 @@ interface PageProps {
 }
 
 /** Shared by the title and the page, so the customer is requested once. */
-const loadCustomer = cache(async (id: string) => (await loadConsoleContext()).api.getCustomer(id));
+const loadCustomer = cache(async (id: string) =>
+  (await loadConsoleContext()).api.getCustomerSummary(id),
+);
+
+/** Rows shown per list. The rest are behind its "View all" link. */
+const PREVIEW_ROWS = 10;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
@@ -63,16 +59,16 @@ export default async function CustomerDetailPage({ params }: PageProps) {
   }
   const { api, asset, readOnly } = await loadConsoleContext();
 
-  let customer: Customer;
-  let invoices: Invoice[];
-  let destinations: Destination[];
-  let payments: Payment[];
+  let customer: CustomerSummary;
+  let invoices: InvoicesPage;
+  let destinations: DestinationsPage;
+  let payments: PaymentsPage;
   try {
     [customer, invoices, destinations, payments] = await Promise.all([
       loadCustomer(id),
-      api.getInvoices({ customerId: id }).then(sortByCreatedAtDesc),
-      api.getDestinations({ customerId: id }).then(sortByCreatedAtDesc),
-      api.getPayments({ customerId: id }).then(sortPaymentsNewest),
+      api.getInvoicesPage({ customerId: id, limit: PREVIEW_ROWS }),
+      api.getDestinationsPage({ customerId: id, limit: PREVIEW_ROWS }),
+      api.getPaymentsPage({ customerId: id, limit: PREVIEW_ROWS }),
     ]);
   } catch (caught) {
     if (isApiClientError(caught) && caught.status === 404) {
@@ -87,15 +83,13 @@ export default async function CustomerDetailPage({ params }: PageProps) {
     );
   }
 
-  const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
-  const totalExpected = sumDecimalStrings(invoices.map((invoice) => invoice.amountMinor));
-  const totalReceived = sumDecimalStrings(payments.map((payment) => payment.amountMinor));
-  const totalOutstanding = sumDecimalStrings(
-    invoices.map((invoice) => invoice.outstandingAmountMinor),
-  );
-  const customerAccountPayments = payments.filter(
-    (payment) => paymentAttribution(payment) === 'customer',
-  ).length;
+  const customerAccountPayments = payments.counts.customer;
+  const viewAll = (path: string, page: { readonly total: number }) =>
+    page.total > PREVIEW_ROWS ? (
+      <TextLink href={`${path}${buildQueryString({ customerId: id })}`}>
+        View all {page.total}
+      </TextLink>
+    ) : undefined;
 
   return (
     <>
@@ -132,16 +126,20 @@ export default async function CustomerDetailPage({ params }: PageProps) {
       <div className={styles.statStrip}>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Invoices</p>
-          <p className={styles.statValue}>{invoices.length}</p>
-          <p className={styles.statSub}>{pluralize(destinations.length, 'address', 'addresses')}</p>
+          <p className={styles.statValue}>{invoices.total}</p>
+          <p className={styles.statSub}>{pluralize(destinations.total, 'address', 'addresses')}</p>
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Total expected</p>
-          <p className={`${styles.statValue} tnum`}>{formatAmount(totalExpected, asset)}</p>
+          <p className={`${styles.statValue} tnum`}>
+            {formatAmount(invoices.totals.expectedAmountMinor, asset)}
+          </p>
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Received</p>
-          <p className={`${styles.statValue} tnum`}>{formatAmount(totalReceived, asset)}</p>
+          <p className={`${styles.statValue} tnum`}>
+            {formatAmount(customer.receivedAmountMinor, asset)}
+          </p>
           {customerAccountPayments > 0 ? (
             <p className={styles.statSub}>
               {pluralize(customerAccountPayments, 'payment')} without an invoice
@@ -150,7 +148,9 @@ export default async function CustomerDetailPage({ params }: PageProps) {
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Outstanding</p>
-          <p className={`${styles.statValue} tnum`}>{formatAmount(totalOutstanding, asset)}</p>
+          <p className={`${styles.statValue} tnum`}>
+            {formatAmount(customer.outstandingAmountMinor, asset)}
+          </p>
         </div>
       </div>
 
@@ -159,9 +159,10 @@ export default async function CustomerDetailPage({ params }: PageProps) {
           <Panel>
             <PanelHeader
               title="Invoices"
-              subtitle={`${pluralize(invoices.length, 'invoice')} for this customer.`}
+              subtitle={`${pluralize(invoices.total, 'invoice')} for this customer.`}
+              action={viewAll('/invoices', invoices)}
             />
-            {invoices.length === 0 ? (
+            {invoices.total === 0 ? (
               <PanelBody>
                 <EmptyState
                   title="No invoices yet"
@@ -196,7 +197,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {invoices.map((invoice) => (
+                    {invoices.items.map((invoice) => (
                       <tr key={invoice.id}>
                         <td className={ui.cellMain} data-label="Invoice">
                           <Link href={`/invoices/${invoice.id}`} className={ui.rowLink}>
@@ -227,8 +228,9 @@ export default async function CustomerDetailPage({ params }: PageProps) {
             <PanelHeader
               title="Payments"
               subtitle="Everything this customer has paid, with or without an invoice."
+              action={viewAll('/payments', payments)}
             />
-            {payments.length === 0 ? (
+            {payments.total === 0 ? (
               <PanelBody>
                 <EmptyState
                   title="No payments yet"
@@ -247,21 +249,17 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {payments.map((payment) => {
+                    {payments.items.map((payment) => {
                       const kind = paymentAttribution(payment);
-                      const invoice =
-                        payment.invoiceId !== null
-                          ? invoicesById.get(payment.invoiceId)
-                          : undefined;
                       return (
                         <tr key={payment.eventId}>
                           <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
                             {formatAmount(payment.amountMinor, asset)}
                           </td>
                           <td data-label="For">
-                            {kind === 'invoice' && invoice ? (
-                              <Link href={`/invoices/${invoice.id}`} className={ui.rowLink}>
-                                {invoice.reference}
+                            {kind === 'invoice' ? (
+                              <Link href={`/invoices/${payment.invoiceId}`} className={ui.rowLink}>
+                                {payment.invoiceReference}
                               </Link>
                             ) : (
                               <span className={`${ui.badge} ${ui.attributionCustomer}`}>
@@ -294,9 +292,13 @@ export default async function CustomerDetailPage({ params }: PageProps) {
 
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader title="Addresses" subtitle="Every address issued for this customer." />
+            <PanelHeader
+              title="Addresses"
+              subtitle="Every address issued for this customer."
+              action={viewAll('/destinations', destinations)}
+            />
             <PanelBody>
-              {destinations.length === 0 ? (
+              {destinations.total === 0 ? (
                 <EmptyState
                   title="No addresses yet"
                   description={
@@ -317,44 +319,41 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                 />
               ) : (
                 <div className={styles.destinationList}>
-                  {destinations.map((destination) => {
-                    const invoice =
-                      destination.invoiceId !== null
-                        ? invoicesById.get(destination.invoiceId)
-                        : undefined;
-                    return (
-                      <article key={destination.id} className={styles.destinationCard}>
-                        <div className={styles.destinationAddressRow}>
-                          <p className={styles.destinationAddress}>
-                            <MuxedAddress value={destination.address} />
-                          </p>
-                          <CopyButton value={destination.address} compact label="Copy address" />
-                        </div>
-                        <dl className={`${ui.kvList} ${styles.destinationFacts}`}>
-                          <div className={ui.kvRow}>
-                            <dt>Attached to</dt>
-                            <dd>
-                              {invoice ? (
-                                <Link href={`/invoices/${invoice.id}`} className={ui.rowLink}>
-                                  {invoice.reference}
-                                </Link>
-                              ) : (
-                                'Customer account'
-                              )}
-                            </dd>
-                          </div>
-                          <div className={ui.kvRow}>
-                            <dt>Detail</dt>
-                            <dd>
-                              <Link href={`/destinations/${destination.id}`} className={ui.rowLink}>
-                                Open address
+                  {destinations.items.map((destination) => (
+                    <article key={destination.id} className={styles.destinationCard}>
+                      <div className={styles.destinationAddressRow}>
+                        <p className={styles.destinationAddress}>
+                          <MuxedAddress value={destination.address} />
+                        </p>
+                        <CopyButton value={destination.address} compact label="Copy address" />
+                      </div>
+                      <dl className={`${ui.kvList} ${styles.destinationFacts}`}>
+                        <div className={ui.kvRow}>
+                          <dt>Attached to</dt>
+                          <dd>
+                            {destination.invoiceId !== null ? (
+                              <Link
+                                href={`/invoices/${destination.invoiceId}`}
+                                className={ui.rowLink}
+                              >
+                                {destination.invoiceReference}
                               </Link>
-                            </dd>
-                          </div>
-                        </dl>
-                      </article>
-                    );
-                  })}
+                            ) : (
+                              'Customer account'
+                            )}
+                          </dd>
+                        </div>
+                        <div className={ui.kvRow}>
+                          <dt>Detail</dt>
+                          <dd>
+                            <Link href={`/destinations/${destination.id}`} className={ui.rowLink}>
+                              Open address
+                            </Link>
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  ))}
                 </div>
               )}
             </PanelBody>

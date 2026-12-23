@@ -108,17 +108,6 @@ export function pluralize(count: number, singular: string, plural = `${singular}
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-export function sortByCreatedAtDesc<T extends { readonly createdAt: string; readonly id: string }>(
-  items: readonly T[],
-): T[] {
-  return [...items].sort((left, right) => {
-    if (left.createdAt !== right.createdAt) {
-      return left.createdAt < right.createdAt ? 1 : -1;
-    }
-    return left.id < right.id ? 1 : -1;
-  });
-}
-
 export function sortPaymentsNewest<T extends Payment>(payments: readonly T[]): T[] {
   return [...payments].sort((left, right) => {
     if (left.ledger !== right.ledger) {

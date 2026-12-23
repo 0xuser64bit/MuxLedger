@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
+import { CustomerFilter } from '../../../components/customer-filter';
 import { TransactionLink } from '../../../components/explorer-link';
 import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
@@ -28,6 +29,7 @@ import {
   type AttributionKind,
   type SearchParams,
 } from '../../../lib/console';
+import { uuidParam } from '../../../lib/ids';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -58,23 +60,30 @@ export default async function PaymentsPage({
   const rawFilter = firstParam(params.attribution);
   const filter: AttributionFilter = isAttributionFilter(rawFilter) ? rawFilter : 'all';
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
+  const customerId = uuidParam(params.customerId);
   const requestedPage = parsePageParam(firstParam(params.page));
   const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
   let data;
+  let customer;
   try {
-    data = await api.getPaymentsPage({
-      ...(filter !== 'all' ? { attribution: filter } : {}),
-      ...(query.length > 0 ? { q: query } : {}),
-      limit: CONSOLE_PAGE_SIZE,
-      offset,
-    });
+    [data, customer] = await Promise.all([
+      api.getPaymentsPage({
+        ...(filter !== 'all' ? { attribution: filter } : {}),
+        customerId,
+        ...(query.length > 0 ? { q: query } : {}),
+        limit: CONSOLE_PAGE_SIZE,
+        offset,
+      }),
+      customerId === undefined ? null : api.getCustomer(customerId),
+    ]);
   } catch (caught) {
     return <LoadError title="Payments" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
   const queryParams = {
+    customerId,
     attribution: filter !== 'all' ? filter : undefined,
     q: query.length > 0 ? query : undefined,
   };
@@ -84,7 +93,7 @@ export default async function PaymentsPage({
 
   const counts = data.counts;
   const filtered = data.items;
-  const hasFilters = filter !== 'all' || query.length > 0;
+  const hasFilters = filter !== 'all' || query.length > 0 || customerId !== undefined;
   const noPaymentsYet = counts.all === 0 && !hasFilters;
 
   return (
@@ -93,6 +102,11 @@ export default async function PaymentsPage({
         title="Payments"
         description="Every transfer to an address of yours, read from Stellar and checked against its transaction."
         actions={<RefreshButton />}
+      />
+
+      <CustomerFilter
+        customer={customer}
+        allHref={buildPageHref('/payments', { ...queryParams, customerId: undefined }, 1)}
       />
 
       <div className={styles.toolbar}>
@@ -104,6 +118,7 @@ export default async function PaymentsPage({
                 key={tab.value}
                 href={`/payments${buildQueryString({
                   attribution: tab.value === 'all' ? undefined : tab.value,
+                  customerId,
                   q: query.length > 0 ? query : undefined,
                 })}`}
                 className={`${styles.tab} ${active ? styles.tabActive : ''}`}
@@ -121,7 +136,7 @@ export default async function PaymentsPage({
           label="Search payments"
           placeholder="Hash, sender, invoice or customer"
           query={query}
-          filter={filter === 'all' ? undefined : { name: 'attribution', value: filter }}
+          filters={{ customerId, attribution: queryParams.attribution }}
         />
       </div>
 

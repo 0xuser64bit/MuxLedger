@@ -10,7 +10,6 @@ import {
   parsePageParam,
   paymentAttribution,
   pluralize,
-  sortByCreatedAtDesc,
   sortPaymentsNewest,
   stellarExpertContractUrl,
   stellarExpertTxUrl,
@@ -177,15 +176,6 @@ describe('payment and sorting helpers', () => {
     expect(
       sortPaymentsNewest([older, newer, sameLedger]).map((payment) => payment.eventId),
     ).toEqual(['b', 'c', 'a']);
-  });
-
-  it('sorts records by createdAt descending without mutating input', () => {
-    const input = [
-      { id: 'a', createdAt: '2026-12-16T10:00:00.000Z' },
-      { id: 'b', createdAt: '2026-12-16T12:00:00.000Z' },
-    ];
-    expect(sortByCreatedAtDesc(input).map((item) => item.id)).toEqual(['b', 'a']);
-    expect(input.map((item) => item.id)).toEqual(['a', 'b']);
   });
 
   it('builds query strings and links safely', () => {

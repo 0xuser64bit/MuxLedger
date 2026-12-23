@@ -18,6 +18,7 @@ import {
   Panel,
   PanelBody,
   PanelHeader,
+  TextLink,
 } from '../../../../components/ui';
 import ui from '../../../../components/ui.module.css';
 import {
@@ -250,7 +251,16 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
 
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader title="Payment address" />
+            <PanelHeader
+              title="Payment address"
+              action={
+                readOnly || destinations.length === 0 ? undefined : (
+                  <TextLink href={`/destinations/new?invoiceId=${invoice.id}`}>
+                    Issue another
+                  </TextLink>
+                )
+              }
+            />
             <PanelBody>
               {destinations.length === 0 ? (
                 <EmptyState

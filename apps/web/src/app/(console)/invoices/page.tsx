@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
+import { CustomerFilter } from '../../../components/customer-filter';
 import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
 import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
@@ -26,6 +27,7 @@ import {
   totalPagesFor,
   type SearchParams,
 } from '../../../lib/console';
+import { uuidParam } from '../../../lib/ids';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -58,23 +60,30 @@ export default async function InvoicesPage({
   const rawStatus = firstParam(params.status);
   const statusFilter: InvoiceStatus | 'all' = isInvoiceStatus(rawStatus) ? rawStatus : 'all';
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
+  const customerId = uuidParam(params.customerId);
   const requestedPage = parsePageParam(firstParam(params.page));
   const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
   let data;
+  let customer;
   try {
-    data = await api.getInvoicesPage({
-      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
-      ...(query.length > 0 ? { q: query } : {}),
-      limit: CONSOLE_PAGE_SIZE,
-      offset,
-    });
+    [data, customer] = await Promise.all([
+      api.getInvoicesPage({
+        ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+        customerId,
+        ...(query.length > 0 ? { q: query } : {}),
+        limit: CONSOLE_PAGE_SIZE,
+        offset,
+      }),
+      customerId === undefined ? null : api.getCustomer(customerId),
+    ]);
   } catch (caught) {
     return <LoadError title="Invoices" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
   const queryParams = {
+    customerId,
     status: statusFilter !== 'all' ? statusFilter : undefined,
     q: query.length > 0 ? query : undefined,
   };
@@ -84,7 +93,7 @@ export default async function InvoicesPage({
 
   const counts = data.counts;
   const filtered = data.items;
-  const hasFilters = statusFilter !== 'all' || query.length > 0;
+  const hasFilters = statusFilter !== 'all' || query.length > 0 || customerId !== undefined;
   const hasAnyInvoices = counts.all > 0 || hasFilters;
 
   return (
@@ -105,6 +114,11 @@ export default async function InvoicesPage({
         }
       />
 
+      <CustomerFilter
+        customer={customer}
+        allHref={buildPageHref('/invoices', { ...queryParams, customerId: undefined }, 1)}
+      />
+
       <div className={styles.toolbar}>
         <nav className={styles.tabs} aria-label="Filter invoices by status">
           {STATUS_TABS.map((tab) => {
@@ -114,6 +128,7 @@ export default async function InvoicesPage({
                 key={tab.value}
                 href={`/invoices${buildQueryString({
                   status: tab.value === 'all' ? undefined : tab.value,
+                  customerId,
                   q: query.length > 0 ? query : undefined,
                 })}`}
                 className={`${styles.tab} ${active ? styles.tabActive : ''}`}
@@ -131,7 +146,7 @@ export default async function InvoicesPage({
           label="Search invoices"
           placeholder="Search reference or customer"
           query={query}
-          filter={statusFilter === 'all' ? undefined : { name: 'status', value: statusFilter }}
+          filters={{ customerId, status: queryParams.status }}
         />
       </div>
 

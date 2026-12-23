@@ -214,6 +214,17 @@
   padding: 0 var(--panel-pad) var(--panel-pad);
 }
 
+.customerFilter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.9rem;
+  color: var(--text-soft);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
 .sectionLink {
   display: inline-flex;
   align-items: center;
