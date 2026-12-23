@@ -78,7 +78,9 @@ In about a minute, `pnpm demo` deploys **your own** treasury contract to Stellar
 testnet, creates four invoices, pays three of them from new accounts, sends one
 payment to an address nobody issued, and starts the app on
 <http://localhost:3000>. It prints a link for every transaction and the operator
-password. It needs ports 3000 and 3001.
+password. It needs ports 3000 and 3001. Your data stays in `.demo/`. If you come
+back after a week, remove that folder first, because Stellar's public RPC will
+have dropped the older events.
 
 ### Check the claims
 

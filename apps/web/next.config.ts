@@ -23,7 +23,9 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+            // Browsers may talk to this site and to Stellar testnet, nothing else.
+            value:
+              "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; connect-src 'self' https://soroban-testnet.stellar.org https://friendbot.stellar.org",
           },
           {
             key: 'Permissions-Policy',
