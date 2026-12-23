@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import { SubmitButton } from '../components/submit-button';
+import { keepFormValues } from '../lib/client/keep-form-values';
 import { createSandboxInvoiceAction } from './actions/sandbox';
 import styles from './landing.module.css';
 
@@ -13,7 +14,7 @@ export function SandboxForm({ assetCode }: { readonly assetCode: string }) {
   });
   const failed = state.status === 'error';
   return (
-    <form action={action} className={styles.sandbox}>
+    <form action={action} onReset={keepFormValues} className={styles.sandbox}>
       <label htmlFor="sandbox-amount" className={styles.sandboxLabel}>
         Bill yourself something
       </label>
@@ -34,9 +35,15 @@ export function SandboxForm({ assetCode }: { readonly assetCode: string }) {
         </div>
         <SubmitButton pendingText="Creating…">Create the invoice</SubmitButton>
       </div>
-      <p id="sandbox-note" className={styles.sandboxNote} role={failed ? 'alert' : undefined}>
-        {failed ? state.message : 'Then pay it in one click. Free testnet XLM, no wallet.'}
-      </p>
+      {failed ? (
+        <p id="sandbox-note" className={styles.sandboxNote} role="alert">
+          {state.message}
+        </p>
+      ) : (
+        <p id="sandbox-note" className={styles.sandboxNote}>
+          Then pay it in one click. Free testnet XLM, no wallet.
+        </p>
+      )}
     </form>
   );
 }

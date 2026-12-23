@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { createDestinationAction } from '../../app/actions/destinations';
 import type { ActionState } from '../../lib/action-state';
+import { keepFormValues } from '../../lib/client/keep-form-values';
 import {
   shouldShowFormError,
   useEditedFields,
@@ -88,7 +89,7 @@ export function DestinationForm({
       : customers.map((customer) => ({ id: customer.id, label: customer.name }));
 
   return (
-    <form action={formAction} className={ui.formGrid} noValidate>
+    <form action={formAction} onReset={keepFormValues} className={ui.formGrid} noValidate>
       {showError && state.message ? <FormError message={state.message} /> : null}
       <input type="hidden" name="targetType" value={targetType} />
 

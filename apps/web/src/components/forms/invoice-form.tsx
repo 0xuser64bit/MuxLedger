@@ -6,6 +6,7 @@ import { useActionState, useState } from 'react';
 import { createInvoiceAction } from '../../app/actions/invoices';
 import type { AssetDisplayConfig } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
+import { keepFormValues } from '../../lib/client/keep-form-values';
 import {
   shouldShowFormError,
   useEditedFields,
@@ -53,7 +54,7 @@ export function InvoiceForm({
   const previewAmountMinor = parsedAmount?.ok ? parsedAmount.amountMinor : null;
 
   return (
-    <form action={formAction} className={ui.formGrid} noValidate>
+    <form action={formAction} onReset={keepFormValues} className={ui.formGrid} noValidate>
       {showError && state.message ? <FormError message={state.message} /> : null}
 
       <div className={ui.field}>
