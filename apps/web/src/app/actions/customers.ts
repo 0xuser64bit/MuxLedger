@@ -35,7 +35,7 @@ export async function createCustomerAction(
     return { status: 'error', message: safeActionError(error) };
   }
 
-  revalidatePath('/');
+  revalidatePath('/overview');
   revalidatePath('/customers');
   redirect(`/customers/${customer.id}`);
 }

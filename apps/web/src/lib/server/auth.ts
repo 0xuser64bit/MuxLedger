@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { loadOperatorEnv, type OperatorEnv } from '../../config/env';
-import { SESSION_COOKIE_NAME, safeNextPath, verifySessionToken } from './session';
+import { CONSOLE_HOME, SESSION_COOKIE_NAME, safeNextPath, verifySessionToken } from './session';
 
 export interface OperatorSession {
   readonly env: OperatorEnv;
@@ -21,7 +21,7 @@ function loginPath(nextPath?: string): string {
     return '/login';
   }
   const safe = safeNextPath(nextPath);
-  return safe === '/' ? '/login' : `/login?next=${encodeURIComponent(safe)}`;
+  return safe === CONSOLE_HOME ? '/login' : `/login?next=${encodeURIComponent(safe)}`;
 }
 
 export async function requireOperatorSession(nextPath?: string): Promise<OperatorSession> {

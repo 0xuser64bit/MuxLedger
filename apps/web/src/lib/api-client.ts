@@ -5,6 +5,8 @@ const timestampSchema = z.string().min(1);
 const canonicalAmountSchema = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const positiveAmountSchema = z.string().regex(/^[1-9][0-9]*$/);
 
+const signedAmountSchema = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
+
 const customerSchema = z.object({
   id: identifierSchema,
   name: z.string().min(1),
@@ -55,6 +57,14 @@ const paymentSchema = z.object({
   operationIndex: z.number().int().nonnegative(),
   eventLedgerClosedAt: timestampSchema,
   ingestedAt: timestampSchema,
+});
+
+const paymentWithRefundSchema = paymentSchema.extend({
+  paymentRef: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
+  refundedAmountMinor: positiveAmountSchema.nullable(),
 });
 
 const ingestionCursorSchema = z.object({
@@ -176,6 +186,74 @@ const overviewSchema = z.object({
   attentionInvoices: z.array(invoiceWithCustomerSchema),
 });
 
+const checkoutSchema = z.object({
+  id: identifierSchema,
+  reference: z.string().min(1),
+  assetContractId: z.string().min(1),
+  amountMinor: positiveAmountSchema,
+  paidAmountMinor: canonicalAmountSchema,
+  outstandingAmountMinor: canonicalAmountSchema,
+  status: invoiceStatusSchema,
+  address: z.string().min(1),
+  payments: z.array(
+    z.object({
+      txHash: z.string().min(1),
+      fromAddress: z.string().min(1),
+      amountMinor: positiveAmountSchema,
+      ledger: nonNegativeCountSchema,
+      eventLedgerClosedAt: timestampSchema,
+    }),
+  ),
+});
+
+const booksSchema = z.object({
+  status: z.enum(['balanced', 'catching_up', 'mismatch', 'unchecked']),
+  contractId: z.string().min(1),
+  assetContractId: z.string().min(1),
+  ledger: z.object({
+    paymentsMinor: canonicalAmountSchema,
+    untaggedDepositsMinor: canonicalAmountSchema,
+    settledMinor: canonicalAmountSchema,
+    refundedMinor: canonicalAmountSchema,
+    expectedBalanceMinor: signedAmountSchema,
+  }),
+  chain: z
+    .object({
+      balanceMinor: canonicalAmountSchema,
+      lastModifiedLedger: nonNegativeCountSchema.nullable(),
+      checkedAt: timestampSchema,
+    })
+    .nullable(),
+  differenceMinor: signedAmountSchema.nullable(),
+  verifiedThroughLedger: nonNegativeCountSchema.nullable(),
+  movements: z.array(
+    z.object({
+      eventId: z.string().min(1),
+      kind: z.enum(['settlement', 'refund', 'untagged_deposit']),
+      counterparty: z.string().min(1),
+      amountMinor: positiveAmountSchema,
+      txHash: z.string().min(1),
+      ledger: nonNegativeCountSchema,
+      eventLedgerClosedAt: timestampSchema,
+    }),
+  ),
+});
+
+const webhookDeliveriesSchema = z.object({
+  enabled: z.boolean(),
+  items: z.array(
+    z.object({
+      id: z.string().min(1),
+      eventType: z.string().min(1),
+      status: z.enum(['pending', 'delivered', 'failed']),
+      attempts: nonNegativeCountSchema,
+      lastResponse: z.string().nullable(),
+      createdAt: timestampSchema,
+      deliveredAt: timestampSchema.nullable(),
+    }),
+  ),
+});
+
 const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.string().min(1),
@@ -190,6 +268,7 @@ export type Invoice = Readonly<z.infer<typeof invoiceSchema>>;
 export type InvoiceStatus = Readonly<z.infer<typeof invoiceStatusSchema>>;
 export type Destination = Readonly<z.infer<typeof destinationSchema>>;
 export type Payment = Readonly<z.infer<typeof paymentSchema>>;
+export type PaymentWithRefund = Readonly<z.infer<typeof paymentWithRefundSchema>>;
 export type IngestionCursorStatus = Readonly<z.infer<typeof ingestionCursorSchema>>;
 export type OperatorStatus = Readonly<z.infer<typeof operatorStatusSchema>>;
 export type CustomerListItem = Readonly<z.infer<typeof customerListItemSchema>>;
@@ -201,6 +280,11 @@ export type DestinationsPage = Readonly<z.infer<typeof destinationsPageSchema>>;
 export type PaymentWithDisplay = Readonly<z.infer<typeof paymentWithDisplaySchema>>;
 export type PaymentsPage = Readonly<z.infer<typeof paymentsPageSchema>>;
 export type Overview = Readonly<z.infer<typeof overviewSchema>>;
+
+export type Checkout = Readonly<z.infer<typeof checkoutSchema>>;
+export type Books = Readonly<z.infer<typeof booksSchema>>;
+export type BooksMovement = Books['movements'][number];
+export type WebhookDeliveries = Readonly<z.infer<typeof webhookDeliveriesSchema>>;
 
 export type ApiClientErrorKind = 'http' | 'network' | 'timeout' | 'invalid_response';
 
@@ -237,6 +321,7 @@ const SAFE_CODE_MESSAGES: Readonly<Record<string, string>> = {
   destination_not_found: 'That destination could not be found.',
   customer_invoice_mismatch: 'The selected customer does not own the selected invoice.',
   destination_allocation_failed: 'A unique destination could not be allocated. Try again.',
+  checkout_unavailable: 'This invoice has no payment address yet.',
   not_found: 'That record could not be found.',
   rate_limited: 'Too many requests. Wait a moment and try again.',
 };
@@ -318,13 +403,16 @@ export interface ApiClient {
   getInvoice(id: string): Promise<Invoice>;
   getDestinations(filters?: DestinationFilters): Promise<Destination[]>;
   getDestination(id: string): Promise<Destination>;
-  getPayments(query?: PaymentQuery): Promise<Payment[]>;
+  getPayments(query?: PaymentQuery): Promise<PaymentWithRefund[]>;
   getStatus(): Promise<OperatorStatus>;
   getOverview(): Promise<Overview>;
   getCustomersPage(query?: ConsoleListQuery): Promise<CustomersPage>;
   getInvoicesPage(query?: ConsoleInvoiceQuery): Promise<InvoicesPage>;
   getDestinationsPage(query?: ConsoleListQuery): Promise<DestinationsPage>;
   getPaymentsPage(query?: ConsolePaymentQuery): Promise<PaymentsPage>;
+  getCheckout(invoiceId: string): Promise<Checkout>;
+  getBooks(): Promise<Books>;
+  getWebhookDeliveries(): Promise<WebhookDeliveries>;
   createCustomer(input: CreateCustomerInput): Promise<Customer>;
   createInvoice(input: CreateInvoiceInput): Promise<InvoiceRecord>;
   createDestination(input: CreateDestinationInput): Promise<Destination>;
@@ -481,7 +569,7 @@ export function createApiClient({
           limit: query.limit,
           offset: query.offset,
         })}`,
-        z.array(paymentSchema),
+        z.array(paymentWithRefundSchema),
       ),
     getStatus: () => request('/v1/status', operatorStatusSchema),
     getOverview: () => request('/v1/operator/overview', overviewSchema),
@@ -523,6 +611,10 @@ export function createApiClient({
         })}`,
         paymentsPageSchema,
       ),
+    getCheckout: (invoiceId) =>
+      request(`/v1/checkout/${encodeURIComponent(invoiceId)}`, checkoutSchema),
+    getBooks: () => request('/v1/books', booksSchema),
+    getWebhookDeliveries: () => request('/v1/webhooks/deliveries', webhookDeliveriesSchema),
     createCustomer: (input) =>
       request('/v1/customers', customerSchema, { method: 'POST', body: input }),
     createInvoice: (input) =>

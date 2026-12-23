@@ -1,14 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { loadOperatorEnv, type OperatorEnv } from './config/env';
-import { SESSION_COOKIE_NAME, safeNextPath, verifySessionToken } from './lib/server/session';
+import {
+  CONSOLE_HOME,
+  SESSION_COOKIE_NAME,
+  safeNextPath,
+  verifySessionToken,
+} from './lib/server/session';
 
 function redirectToLogin(request: NextRequest): NextResponse {
   const url = request.nextUrl.clone();
   const nextPath = safeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`);
   url.pathname = '/login';
   url.search = '';
-  if (nextPath !== '/') {
+  if (nextPath !== CONSOLE_HOME) {
     url.searchParams.set('next', nextPath);
   }
   return NextResponse.redirect(url);
@@ -42,11 +47,12 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
-    '/',
+    '/overview/:path*',
     '/invoices/:path*',
     '/customers/:path*',
     '/destinations/:path*',
     '/payments/:path*',
+    '/books/:path*',
     '/network/:path*',
   ],
 };

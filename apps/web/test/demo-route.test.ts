@@ -1,7 +1,8 @@
+import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { GET } from '../src/app/demo/route.js';
-import { verifySessionToken } from '../src/lib/server/session.js';
+import { signSessionToken, verifySessionToken } from '../src/lib/server/session.js';
 
 const ENV_KEYS = [
   'NODE_ENV',
@@ -44,7 +45,7 @@ afterEach(() => {
 describe('GET /demo', () => {
   it('redirects to login without issuing a cookie when demo mode is disabled', () => {
     setDemoEnv('false');
-    const response = GET(new Request('http://localhost/demo'));
+    const response = GET(new NextRequest('http://localhost/demo'));
     expect(response.status).toBe(307);
     expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/login');
     expect(response.headers.get('set-cookie')).toBeNull();
@@ -52,9 +53,9 @@ describe('GET /demo', () => {
 
   it('issues a signed read-only session cookie when demo mode is enabled', () => {
     setDemoEnv('true');
-    const response = GET(new Request('http://localhost/demo'));
+    const response = GET(new NextRequest('http://localhost/demo'));
     expect(response.status).toBe(307);
-    expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/');
+    expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/overview');
     expect(response.headers.get('cache-control')).toBe('no-store');
 
     const setCookie = response.headers.get('set-cookie');
@@ -67,5 +68,19 @@ describe('GET /demo', () => {
       secret: 'test-session-secret-0123456789abcdefghijklmnopqrstuvwxyz',
     });
     expect(payload?.readOnly).toBe(true);
+  });
+
+  it('opens the requested page and leaves an operator signed in', () => {
+    setDemoEnv('true');
+    const token = signSessionToken({
+      secret: 'test-session-secret-0123456789abcdefghijklmnopqrstuvwxyz',
+    });
+    const response = GET(
+      new NextRequest('http://localhost/demo?next=/books', {
+        headers: { cookie: `muxledger_session=${token}` },
+      }),
+    );
+    expect(new URL(response.headers.get('location') ?? '').pathname).toBe('/books');
+    expect(response.headers.get('set-cookie')).toBeNull();
   });
 });

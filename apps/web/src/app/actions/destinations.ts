@@ -35,7 +35,7 @@ export async function createDestinationAction(
     return { status: 'error', message: safeActionError(error) };
   }
 
-  revalidatePath('/');
+  revalidatePath('/overview');
   revalidatePath('/destinations');
   revalidatePath('/invoices');
   revalidatePath('/customers');
