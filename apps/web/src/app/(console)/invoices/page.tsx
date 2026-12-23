@@ -21,11 +21,12 @@ import {
   buildQueryString,
   CONSOLE_PAGE_SIZE,
   firstParam,
+  formatCount,
   pageRangeLabel,
   parsePageParam,
   pluralize,
-  totalPagesFor,
   type SearchParams,
+  totalPagesFor,
 } from '../../../lib/console';
 import { uuidParam } from '../../../lib/ids';
 import { loadConsoleContext } from '../../../lib/server/console';
@@ -135,7 +136,7 @@ export default async function InvoicesPage({
                 aria-current={active ? 'page' : undefined}
               >
                 {tab.label}
-                <span className={styles.tabCount}>{counts[tab.value]}</span>
+                <span className={styles.tabCount}>{formatCount(counts[tab.value])}</span>
               </Link>
             );
           })}

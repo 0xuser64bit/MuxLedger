@@ -16,11 +16,12 @@ import {
   buildPageHref,
   CONSOLE_PAGE_SIZE,
   firstParam,
+  formatCount,
   pageRangeLabel,
   parsePageParam,
   pluralize,
-  totalPagesFor,
   type SearchParams,
+  totalPagesFor,
 } from '../../../lib/console';
 import { uuidParam } from '../../../lib/ids';
 import { loadConsoleContext } from '../../../lib/server/console';
@@ -104,10 +105,10 @@ export default async function DestinationsPage({
             {pluralize(data.total, 'address', 'addresses')}
           </span>
           <span>
-            For invoices <strong>{data.counts.invoiceLinked}</strong>
+            For invoices <strong>{formatCount(data.counts.invoiceLinked)}</strong>
           </span>
           <span>
-            For customers <strong>{data.counts.customerOnly}</strong>
+            For customers <strong>{formatCount(data.counts.customerOnly)}</strong>
           </span>
         </div>
       ) : null}

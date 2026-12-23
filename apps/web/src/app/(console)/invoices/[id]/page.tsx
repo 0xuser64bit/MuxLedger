@@ -255,9 +255,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
               title="Payment address"
               action={
                 readOnly || destinations.length === 0 ? undefined : (
-                  <TextLink href={`/destinations/new?invoiceId=${invoice.id}`}>
-                    Issue another
-                  </TextLink>
+                  <TextLink href={`/destinations/new?invoiceId=${invoice.id}`}>Issue new</TextLink>
                 )
               }
             />

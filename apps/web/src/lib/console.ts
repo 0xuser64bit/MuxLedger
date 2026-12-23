@@ -1,3 +1,4 @@
+import { groupDecimalString } from './amount';
 import type { OperatorStatus, Payment } from './api-client';
 
 export const STELLAR_EXPERT_TESTNET = 'https://stellar.expert/explorer/testnet';
@@ -90,7 +91,7 @@ export function pageRangeLabel(total: number, offset: number, count: number): st
   if (total === 0 || count === 0) {
     return '0';
   }
-  return `${offset + 1}–${offset + count}`;
+  return `${formatCount(offset + 1)}–${formatCount(offset + count)}`;
 }
 
 export function buildQueryString(params: Readonly<Record<string, string | undefined>>): string {
@@ -104,8 +105,13 @@ export function buildQueryString(params: Readonly<Record<string, string | undefi
   return query.length > 0 ? `?${query}` : '';
 }
 
+/** 12000 as 12,000, like the amounts next to it. */
+export function formatCount(count: number): string {
+  return groupDecimalString(String(count));
+}
+
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
+  return `${formatCount(count)} ${count === 1 ? singular : plural}`;
 }
 
 export function sortPaymentsNewest<T extends Payment>(payments: readonly T[]): T[] {

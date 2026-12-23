@@ -15,7 +15,12 @@ import {
 import ui from '../../../components/ui.module.css';
 import { formatAmount, formatRelativeTime, truncateMiddle } from '../../../lib/amount';
 import type { Books, OperatorStatus, Overview } from '../../../lib/api-client';
-import { paymentAttribution, pluralize, summarizeIngestion } from '../../../lib/console';
+import {
+  formatCount,
+  paymentAttribution,
+  pluralize,
+  summarizeIngestion,
+} from '../../../lib/console';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -104,10 +109,10 @@ export default async function OverviewPage() {
           <dt>
             <Link href="/payments?attribution=unmatched">Payments with no owner</Link>
           </dt>
-          <dd className="tnum">{counts.unmatchedPayments}</dd>
+          <dd className="tnum">{formatCount(counts.unmatchedPayments)}</dd>
           <dd className={styles.factNote}>
             {counts.unmatchedPayments === 0
-              ? `All ${counts.payments} matched`
+              ? `All ${formatCount(counts.payments)} matched`
               : `Out of ${pluralize(counts.payments, 'payment')}`}
           </dd>
         </div>

@@ -27,7 +27,12 @@ import {
   type InvoicesPage,
   type PaymentsPage,
 } from '../../../../lib/api-client';
-import { buildQueryString, paymentAttribution, pluralize } from '../../../../lib/console';
+import {
+  buildQueryString,
+  formatCount,
+  paymentAttribution,
+  pluralize,
+} from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
 import { loadConsoleContext } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
@@ -87,7 +92,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
   const viewAll = (path: string, page: { readonly total: number }) =>
     page.total > PREVIEW_ROWS ? (
       <TextLink href={`${path}${buildQueryString({ customerId: id })}`}>
-        View all {page.total}
+        All {formatCount(page.total)}
       </TextLink>
     ) : undefined;
 
@@ -126,7 +131,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
       <div className={styles.statStrip}>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Invoices</p>
-          <p className={styles.statValue}>{invoices.total}</p>
+          <p className={styles.statValue}>{formatCount(invoices.total)}</p>
           <p className={styles.statSub}>{pluralize(destinations.total, 'address', 'addresses')}</p>
         </div>
         <div className={styles.statBox}>

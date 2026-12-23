@@ -13,11 +13,12 @@ import {
   buildPageHref,
   CONSOLE_PAGE_SIZE,
   firstParam,
+  formatCount,
   pageRangeLabel,
   parsePageParam,
   pluralize,
-  totalPagesFor,
   type SearchParams,
+  totalPagesFor,
 } from '../../../lib/console';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
@@ -149,7 +150,7 @@ export default async function CustomersPage({
                       </span>
                     </td>
                     <td data-label="Invoices" className={`${ui.num} tnum`}>
-                      {customer.invoiceCount}
+                      {formatCount(customer.invoiceCount)}
                     </td>
                     <td data-label="Received" className={`${ui.num} tnum`}>
                       {formatAmount(customer.receivedAmountMinor, asset)}

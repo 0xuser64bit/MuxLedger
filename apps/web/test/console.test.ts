@@ -184,6 +184,7 @@ describe('payment and sorting helpers', () => {
     expect(buildQueryString({ status: 'partial', q: 'acme co' })).toBe('?status=partial&q=acme+co');
     expect(pluralize(1, 'invoice')).toBe('1 invoice');
     expect(pluralize(2, 'invoice')).toBe('2 invoices');
+    expect(pluralize(12345, 'invoice')).toBe('12,345 invoices');
     expect(stellarExpertTxUrl('abc/def')).toBe(
       'https://stellar.expert/explorer/testnet/tx/abc%2Fdef',
     );
