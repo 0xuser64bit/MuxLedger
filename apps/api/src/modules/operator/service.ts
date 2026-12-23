@@ -130,7 +130,7 @@ export interface DestinationsPageResult {
   };
 }
 
-export interface PaymentListItem extends PaymentRecord {
+export interface PaymentListItem extends Omit<PaymentRecord, 'paymentRef' | 'refundedAmountMinor'> {
   readonly customerName: string | null;
   readonly invoiceReference: string | null;
 }

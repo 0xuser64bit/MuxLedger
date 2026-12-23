@@ -3,6 +3,7 @@ import type {
   StellarContractBalance,
   StellarContractEvent,
 } from '@muxledger/stellar';
+import { paymentRef } from '@muxledger/stellar';
 import { makeTestRefundEvent, makeTestSacTransferEvent } from '@muxledger/stellar/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -264,6 +265,10 @@ describe('refunds', () => {
     expect(await get('/operator/customers')).toMatchObject({
       items: [{ receivedAmountMinor: '100' }],
     });
+    // The payment itself keeps its on-chain amount and says what went back.
+    expect(await get(`/payments?invoiceId=${INVOICE_ID}`)).toMatchObject([
+      { amountMinor: '130', refundedAmountMinor: '30', paymentRef: paymentRef('p1') },
+    ]);
   });
 });
 

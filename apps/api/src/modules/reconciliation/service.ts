@@ -3,7 +3,7 @@ import { and, asc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
-import { chainPayments, destinations, invoices } from '../../db/schema.js';
+import { chainPayments, destinations, invoices, refunds } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { parseInput } from '../../lib/validation.js';
 import { netReceivedBy } from './net-received.js';
@@ -36,6 +36,9 @@ export interface PaymentRecord {
   readonly operationIndex: number;
   readonly eventLedgerClosedAt: string;
   readonly ingestedAt: string;
+  /** How the treasury contract names this payment when refunding it. */
+  readonly paymentRef: string | null;
+  readonly refundedAmountMinor: string | null;
 }
 
 export interface PaymentListQuery {
@@ -148,9 +151,18 @@ export class ReconciliationService {
           operationIndex: chainPayments.operationIndex,
           eventLedgerClosedAt: chainPayments.eventLedgerClosedAt,
           ingestedAt: chainPayments.ingestedAt,
+          paymentRef: chainPayments.paymentRef,
+          refundedAmountMinor: refunds.amountMinor,
         })
         .from(chainPayments)
         .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
+        .leftJoin(
+          refunds,
+          and(
+            eq(refunds.paymentRef, chainPayments.paymentRef),
+            eq(refunds.contractId, chainPayments.contractId),
+          ),
+        )
         .where(and(...conditions))
         .orderBy(
           asc(chainPayments.ledger),
