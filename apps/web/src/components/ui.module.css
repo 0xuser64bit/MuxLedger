@@ -593,6 +593,7 @@
 
 /* Positioned, so the hidden labels inside scroll with the table and not the page. */
 .tableWrap {
+  container: table / inline-size;
   position: relative;
   width: 100%;
   overflow-x: auto;
@@ -711,15 +712,31 @@
   color: var(--text-muted);
 }
 
-/* Too narrow for every column, too wide to stack: drop what the others imply. */
-@media (min-width: 761px) and (max-width: 1180px) {
-  .table .wideOnly {
-    display: none;
-  }
-
+/*
+ * A table narrows with its panel, not with the window. First it gives up space
+ * between columns, then the columns that repeat what others say.
+ */
+@container table (max-width: 1000px) {
   .table th,
   .table td {
     padding-inline: 0.6rem;
+  }
+}
+
+@container table (max-width: 880px) {
+  .table .wideOnly {
+    display: none;
+  }
+}
+
+@container table (max-width: 760px) {
+  .table th,
+  .table td {
+    padding-inline: 0.45rem;
+  }
+
+  .table .repeatsLink {
+    display: none;
   }
 }
 

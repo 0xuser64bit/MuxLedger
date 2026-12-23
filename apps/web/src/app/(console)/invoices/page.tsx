@@ -206,7 +206,7 @@ export default async function InvoicesPage({
                   <th className={ui.num}>Received</th>
                   <th className={ui.num}>Outstanding</th>
                   <th className={ui.wideOnly}>Progress</th>
-                  <th>
+                  <th className={ui.repeatsLink}>
                     <span className="srOnly">Open invoice</span>
                   </th>
                 </tr>
@@ -254,7 +254,7 @@ export default async function InvoicesPage({
                           </span>
                         </div>
                       </td>
-                      <td className={ui.cellActions} data-label="">
+                      <td className={`${ui.cellActions} ${ui.repeatsLink}`} data-label="">
                         <Link
                           href={`/invoices/${invoice.id}`}
                           aria-label={`Open invoice ${invoice.reference}`}
