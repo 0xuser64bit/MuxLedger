@@ -1197,8 +1197,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "muxledger-contract"
-version = "0.1.0"
+name = "muxledger-treasury"
+version = "1.0.0"
 dependencies = [
  "soroban-sdk",
 ]
