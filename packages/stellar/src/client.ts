@@ -19,6 +19,7 @@ import type { xdr } from '@stellar/stellar-sdk';
  */
 
 export const TESTNET_PASSPHRASE = Networks.TESTNET;
+export const TESTNET_RPC_URL = 'https://soroban-testnet.stellar.org';
 
 const TIMEOUT_SECONDS = 60;
 const FRIENDBOT_URL = 'https://friendbot.stellar.org';
@@ -35,8 +36,22 @@ export interface SubmittedTransaction {
   readonly returnValue: unknown;
 }
 
+/** Messages for the numbered errors a contract call can fail with. */
+type ContractErrors = Readonly<Record<number, string>>;
+
+const TRANSFER_ERRORS: ContractErrors = {
+  10: 'This account does not hold enough to pay that amount.',
+};
+const SETTLE_ERRORS: ContractErrors = {
+  2: 'There is nothing above the reserve to settle right now.',
+};
+const REFUND_ERRORS: ContractErrors = {
+  3: 'This payment was already refunded.',
+  10: 'The treasury does not hold enough for this refund.',
+};
+
 export class StellarTransactionError extends Error {
-  readonly code: 'INSUFFICIENT_BALANCE' | 'NOT_FUNDED' | 'REJECTED' | 'TIMED_OUT';
+  readonly code: 'NOT_FUNDED' | 'REJECTED' | 'TIMED_OUT';
 
   constructor(code: StellarTransactionError['code'], message: string) {
     super(message);
@@ -60,7 +75,7 @@ export function keypairSigner(keypair: Keypair): Signer {
 export class StellarClient {
   private readonly server: Server;
 
-  constructor(rpcUrl: string) {
+  constructor(rpcUrl: string = TESTNET_RPC_URL) {
     this.server = new Server(rpcUrl);
   }
 
@@ -95,6 +110,7 @@ export class StellarClient {
         new Address(args.to).toScVal(),
         nativeToScVal(args.amountMinor, { type: 'i128' }),
       ),
+      TRANSFER_ERRORS,
     );
   }
 
@@ -106,6 +122,7 @@ export class StellarClient {
     return this.submit(
       signer,
       new Contract(args.treasuryId).call('settle', new Address(args.assetContractId).toScVal()),
+      SETTLE_ERRORS,
     );
   }
 
@@ -129,6 +146,7 @@ export class StellarClient {
         nativeToScVal(args.amountMinor, { type: 'i128' }),
         nativeToScVal(Buffer.from(args.paymentRef, 'hex'), { type: 'bytes' }),
       ),
+      REFUND_ERRORS,
     );
   }
 
@@ -159,7 +177,11 @@ export class StellarClient {
     return (await this.server.getLatestLedger()).sequence;
   }
 
-  private async submit(signer: Signer, operation: xdr.Operation): Promise<SubmittedTransaction> {
+  private async submit(
+    signer: Signer,
+    operation: xdr.Operation,
+    contractErrors: ContractErrors = {},
+  ): Promise<SubmittedTransaction> {
     let source: Account;
     try {
       source = await this.server.getAccount(signer.address);
@@ -185,15 +207,11 @@ export class StellarClient {
       prepared = await this.server.prepareTransaction(transaction);
     } catch (error) {
       const detail = error instanceof Error ? error.message : '';
-      if (/#10\)|balance is not sufficient|resulting balance/i.test(detail)) {
-        throw new StellarTransactionError(
-          'INSUFFICIENT_BALANCE',
-          'This account does not hold enough to pay that amount.',
-        );
-      }
+      const contractError = Number(/Error\(Contract, #(\d+)\)/.exec(detail)?.[1]);
       throw new StellarTransactionError(
         'REJECTED',
-        `The network would reject this transaction. ${detail.split('\n')[0] ?? ''}`.trim(),
+        contractErrors[contractError] ??
+          `The network would reject this transaction. ${detail.split('\n')[0] ?? ''}`.trim(),
       );
     }
 

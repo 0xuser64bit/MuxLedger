@@ -19,12 +19,12 @@ import { formatMuxedContractAddress, paymentRef } from '@muxledger/stellar';
 import {
   Keypair,
   StellarClient,
+  TESTNET_RPC_URL,
   keypairSigner,
   type SubmittedTransaction,
 } from '@muxledger/stellar/client';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const RPC_URL = 'https://soroban-testnet.stellar.org';
 const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 const CHECK = process.argv.includes('--check');
 const API_PORT = CHECK ? 3101 : 3001;
@@ -58,7 +58,7 @@ interface Books {
   readonly ledger: Readonly<Record<string, string>>;
 }
 
-const stellar = new StellarClient(RPC_URL);
+const stellar = new StellarClient();
 const children: ChildProcess[] = [];
 
 function say(message: string): void {
@@ -172,7 +172,7 @@ function apiEnv(state: State): Record<string, string> {
     PORT: String(API_PORT),
     DATABASE_PATH: path.join(DIRECTORY, 'muxledger.db'),
     API_ACCESS_TOKEN: state.apiToken,
-    STELLAR_RPC_URL: RPC_URL,
+    STELLAR_RPC_URL: TESTNET_RPC_URL,
     STELLAR_CONTRACT_ID: state.treasuryId,
     STELLAR_ASSET_CONTRACT_ID: XLM,
     INGESTION_ENABLED: 'true',
