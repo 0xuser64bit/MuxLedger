@@ -11,6 +11,8 @@ import formStyles from '../../../../components/forms.module.css';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Issue an address' };
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }

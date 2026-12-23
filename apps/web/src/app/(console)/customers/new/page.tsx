@@ -10,6 +10,8 @@ import formStyles from '../../../../components/forms.module.css';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'New customer' };
+
 export default async function NewCustomerPage() {
   const { readOnly } = await loadConsoleContext();
   if (readOnly) {

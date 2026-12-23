@@ -26,6 +26,8 @@ import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'System' };
+
 const BANNER_CLASS: Record<IngestionTone, string> = {
   ok: styles.bannerOk ?? '',
   warn: styles.bannerWarn ?? '',

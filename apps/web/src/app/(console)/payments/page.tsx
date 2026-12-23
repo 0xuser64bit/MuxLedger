@@ -36,6 +36,8 @@ import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Payments' };
+
 type AttributionFilter = 'all' | AttributionKind;
 
 const TABS: readonly { readonly value: AttributionFilter; readonly label: string }[] = [

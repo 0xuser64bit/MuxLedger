@@ -28,6 +28,8 @@ import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Invoices' };
+
 const STATUS_TABS: readonly {
   readonly value: InvoiceStatus | 'all';
   readonly label: string;

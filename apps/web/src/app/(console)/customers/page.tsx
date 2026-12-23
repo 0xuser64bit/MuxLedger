@@ -19,6 +19,8 @@ import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { title: 'Customers' };
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
