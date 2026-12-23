@@ -200,7 +200,7 @@ export default async function PaymentsPage({
                       <td data-label="From">
                         <span className={styles.kvActions}>
                           <span className={ui.cellMono} title={payment.fromAddress}>
-                            {truncateMiddle(payment.fromAddress, 8, 6)}
+                            {truncateMiddle(payment.fromAddress, 4, 4)}
                           </span>
                           <CopyButton
                             value={payment.fromAddress}

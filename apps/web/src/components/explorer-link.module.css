@@ -23,3 +23,10 @@
 .iconOnly:hover {
   background: var(--track);
 }
+
+.hash {
+  font-family: var(--font-mono);
+  font-size: 0.77rem;
+  font-variant-ligatures: none;
+  white-space: nowrap;
+}

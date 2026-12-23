@@ -229,7 +229,7 @@ export default async function DestinationDetailPage({
                         </td>
                         <td data-label="From">
                           <span className={ui.cellMono} title={payment.fromAddress}>
-                            {truncateMiddle(payment.fromAddress, 8, 6)}
+                            {truncateMiddle(payment.fromAddress, 4, 4)}
                           </span>
                         </td>
                         <td data-label="Ledger">

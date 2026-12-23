@@ -130,7 +130,7 @@ export default async function CustomersPage({
                   <th className={ui.num}>Invoices</th>
                   <th className={ui.num}>Received</th>
                   <th className={ui.num}>Outstanding</th>
-                  <th>Added</th>
+                  <th className={ui.wideOnly}>Added</th>
                   <th>
                     <span className="srOnly">Open customer</span>
                   </th>
@@ -156,7 +156,9 @@ export default async function CustomersPage({
                     <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
                       {formatAmount(customer.outstandingAmountMinor, asset)}
                     </td>
-                    <td data-label="Added">{formatDate(customer.createdAt)}</td>
+                    <td data-label="Added" className={ui.wideOnly}>
+                      {formatDate(customer.createdAt)}
+                    </td>
                     <td className={ui.cellActions} data-label="">
                       <Link
                         href={`/customers/${customer.id}`}

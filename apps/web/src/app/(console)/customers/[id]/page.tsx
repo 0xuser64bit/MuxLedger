@@ -241,7 +241,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                   <thead>
                     <tr>
                       <th className={ui.num}>Amount</th>
-                      <th>Attribution</th>
+                      <th>For</th>
                       <th>Ledger</th>
                       <th>Transaction</th>
                     </tr>
@@ -258,7 +258,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                           <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
                             {formatAmount(payment.amountMinor, asset)}
                           </td>
-                          <td data-label="Attribution">
+                          <td data-label="For">
                             {kind === 'invoice' && invoice ? (
                               <Link href={`/invoices/${invoice.id}`} className={ui.rowLink}>
                                 {invoice.reference}

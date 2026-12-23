@@ -1,5 +1,6 @@
 .form {
   display: flex;
+  flex: 0 1 27rem;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
@@ -7,7 +8,7 @@
 
 .wrap {
   position: relative;
-  flex: 1 1 19rem;
+  flex: 1;
   min-width: 0;
 }
 
@@ -43,6 +44,7 @@
 
 @media (max-width: 520px) {
   .form {
+    flex: none;
     width: 100%;
   }
 }

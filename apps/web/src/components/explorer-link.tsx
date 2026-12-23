@@ -46,7 +46,7 @@ export function ExplorerIconLink({
 export function TransactionLink({ hash }: { readonly hash: string }) {
   return (
     <ExplorerLink href={stellarExpertTxUrl(hash)}>
-      <span className="mono">
+      <span className={styles.hash}>
         {hash.slice(0, 8)}…{hash.slice(-6)}
       </span>
     </ExplorerLink>

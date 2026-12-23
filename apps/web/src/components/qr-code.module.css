@@ -1,3 +1,9 @@
+/* The code has a white margin of two modules. On a white panel that margin can hang
+   over the edge, so the visible squares line up with the text. */
+.qr {
+  margin: -6%;
+}
+
 .qr svg {
   width: 100%;
   height: auto;

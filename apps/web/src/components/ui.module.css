@@ -601,7 +601,12 @@
   border-bottom: 1px solid var(--line-soft);
   font-size: 0.86rem;
   vertical-align: middle;
-  overflow-wrap: anywhere;
+  /* Unlike `anywhere`, this never squeezes a column below its longest word. */
+  overflow-wrap: break-word;
+}
+
+.table .cellMain {
+  min-width: 9.5rem;
 }
 
 .table tbody tr:last-child td {
@@ -638,13 +643,17 @@
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 400;
+  white-space: normal;
+}
+
+.cellMain .cellSub {
   overflow-wrap: anywhere;
 }
 
 .cellMono {
   font-family: var(--font-mono);
   font-size: 0.77rem;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .cellActions {
@@ -738,8 +747,13 @@
     text-align: left;
   }
 
+  .table td:empty {
+    display: none;
+  }
+
   .table td.cellMain {
     display: block;
+    min-width: 0;
     padding-bottom: 0.45rem;
     text-align: left;
   }
