@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, asc, desc, eq, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, lte, sql } from 'drizzle-orm';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { webhookDeliveries } from '../../db/schema.js';
@@ -25,6 +25,9 @@ export const RETRY_DELAYS_MS = [
   6 * HOUR,
   24 * HOUR,
 ];
+
+/** Events of one payment share a timestamp; the row number keeps their order. */
+const rowNumber = sql`${webhookDeliveries}.rowid`;
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const BATCH_SIZE = 20;
@@ -96,7 +99,7 @@ export class WebhookDispatcher {
           lte(webhookDeliveries.nextAttemptAt, this.now().toISOString()),
         ),
       )
-      .orderBy(asc(webhookDeliveries.createdAt))
+      .orderBy(asc(webhookDeliveries.createdAt), asc(rowNumber))
       .limit(BATCH_SIZE)
       .all();
 
@@ -179,7 +182,7 @@ export function listWebhookDeliveries(database: DatabaseClient): WebhookDelivery
       deliveredAt: webhookDeliveries.deliveredAt,
     })
     .from(webhookDeliveries)
-    .orderBy(desc(webhookDeliveries.createdAt))
+    .orderBy(desc(webhookDeliveries.createdAt), desc(rowNumber))
     .limit(20)
     .all();
 }
