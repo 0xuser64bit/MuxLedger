@@ -111,6 +111,69 @@ test.describe('forms', () => {
   });
 });
 
+test.describe('buttons', () => {
+  test('keep focus and width while they work, and submit once', async ({ page }) => {
+    await loginAsOperator(page);
+    await page.goto('/customers/new');
+    await page.getByLabel(/name/i).first().fill('Impatient Ltd');
+    let posts = 0;
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/customers/new', async (route) => {
+      if (route.request().method() === 'POST') {
+        posts += 1;
+        await held;
+      }
+      await route.continue();
+    });
+
+    const submit = page.locator('main button[type=submit]');
+    const width = (await submit.boundingBox())?.width;
+    await submit.dblclick();
+    await expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await expect(submit).toBeFocused();
+    await page.keyboard.press('Enter');
+    expect((await submit.boundingBox())?.width).toBe(width);
+    answer();
+    await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}/);
+    expect(posts).toBe(1);
+  });
+
+  test('register a press at their very edge', async ({ page }) => {
+    await openUnpaidCheckout(page);
+    const pay = page.getByRole('button', { name: /free test account/ });
+    // Caught before the button sees it, so nothing is sent to Stellar.
+    await page.evaluate(`document.addEventListener('click', (event) => {
+      event.stopPropagation();
+      document.body.dataset.clicked = event.target.closest('button')?.textContent ?? 'nothing';
+    }, true)`);
+    const box = await pay.boundingBox();
+    if (!box) {
+      throw new Error('The pay button is not on the page');
+    }
+    await page.mouse.move(box.x + 1, box.y + box.height / 2);
+    await page.mouse.down();
+    // Until the button has finished shrinking away from the pointer.
+    await page.evaluate('Promise.all(document.getAnimations().map((each) => each.finished))');
+    await page.mouse.up();
+    await expect(page.locator('body')).toHaveAttribute('data-clicked', /free test account/);
+  });
+});
+
+test('searching keeps the page, the filter and the keyboard focus', async ({ page }) => {
+  await loginAsOperator(page);
+  await page.goto('/invoices?status=paid');
+  await page.evaluate("document.body.dataset.kept = 'yes'");
+  const search = page.getByRole('searchbox');
+  await search.fill('INV-2101');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/invoices\?status=paid&q=INV-2101$/);
+  await expect(page.locator('body')).toHaveAttribute('data-kept', 'yes');
+  await expect(search).toBeFocused();
+  await page.goBack();
+  await expect(search).toHaveValue('');
+});
+
 test.describe('console frame', () => {
   test('a missing record keeps the navigation and leads to the overview', async ({ page }) => {
     await loginAsOperator(page);
