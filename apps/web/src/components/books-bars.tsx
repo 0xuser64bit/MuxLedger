@@ -30,7 +30,7 @@ export function BooksBars({
         <div className={styles.bar}>
           {parts.map(({ label, percent, amountMinor }) =>
             // By amount, not percent: a tiny share still shows as a sliver.
-            amountMinor !== '0' ? (
+            amountMinor !== null && amountMinor !== '0' ? (
               <div key={label} className={styles.part} style={{ width: `${percent}%` }} />
             ) : null,
           )}
@@ -39,7 +39,9 @@ export function BooksBars({
           {parts.map(({ label, amountMinor }) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd className="tnum">{formatAmount(amountMinor, asset)}</dd>
+              <dd className="tnum">
+                {amountMinor === null ? 'Not read yet' : formatAmount(amountMinor, asset)}
+              </dd>
             </div>
           ))}
         </dl>

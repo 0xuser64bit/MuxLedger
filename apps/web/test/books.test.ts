@@ -51,6 +51,15 @@ describe('summarizeBooks', () => {
     expect(percents(books({ paymentsMinor: huge }, huge))).toEqual([0, 0, 100]);
   });
 
+  it('says that the balance is unknown instead of zero before the first read', () => {
+    const value = { ...books({ paymentsMinor: '100' }), chain: null, status: 'unchecked' as const };
+    expect(summarizeBooks(value).parts.map(({ amountMinor }) => amountMinor)).toEqual([
+      '0',
+      '0',
+      null,
+    ]);
+  });
+
   it('never calls unequal books a match', () => {
     expect(summarizeBooks({ ...books({}), status: 'mismatch' })).toMatchObject({ tone: 'danger' });
     expect(summarizeBooks({ ...books({}), status: 'unchecked' })).toMatchObject({
