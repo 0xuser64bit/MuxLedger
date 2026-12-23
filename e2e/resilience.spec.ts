@@ -81,7 +81,8 @@ test.describe('checkout under a bad network', () => {
     await page.evaluate(() => sessionStorage.setItem('muxledger.testAccount', 'not a secret'));
 
     const pay = page.getByRole('button', { name: /free test account/ });
-    await pay.click();
+    // By keyboard, because Safari does not focus a button on a mouse click.
+    await pay.press('Enter');
     await expect(page.getByText('The testnet faucet did not fund a test account.')).toBeVisible();
     await expect(pay).toHaveAttribute('aria-disabled', 'false');
     await expect(pay).toBeFocused();
