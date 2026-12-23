@@ -1,5 +1,7 @@
 import { URL } from 'node:url';
 
+import { formatNonNegativeInteger } from '@muxledger/domain';
+import { Address, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import type { ScVal } from '@stellar/stellar-sdk/xdr';
 import { Server } from '@stellar/stellar-sdk/rpc';
 
@@ -10,7 +12,8 @@ const MAX_U32 = 0xffffffff;
 const MAX_RPC_TIMEOUT_MS = 2_147_483_647;
 const MAX_EVENT_LIMIT = 10_000;
 
-export type RpcOperation = 'config' | 'getEvents' | 'getHealth' | 'getTransaction';
+export type RpcOperation =
+  'config' | 'getEvents' | 'getHealth' | 'getLedgerEntries' | 'getTransaction';
 
 export class StellarRpcError extends Error {
   readonly code = 'STELLAR_RPC_ERROR';
@@ -58,10 +61,19 @@ export interface StellarTransactionResult {
   readonly ledger: number | null;
 }
 
+export interface StellarContractBalance {
+  readonly amountMinor: string;
+  /** The ledger that last changed this balance, or `null` if it never held any. */
+  readonly lastModifiedLedger: number | null;
+  /** The ledger the RPC node had reached when it answered. */
+  readonly asOfLedger: number;
+}
+
 export interface SorobanRpcClient {
   getHealth(): Promise<StellarRpcHealth>;
   getEvents(request: StellarEventsRequest): Promise<StellarEventsPage>;
   getTransaction(txHash: string): Promise<StellarTransactionResult>;
+  getContractBalance(assetContractId: string, holder: string): Promise<StellarContractBalance>;
 }
 
 export interface SorobanRpcClientOptions {
@@ -363,6 +375,46 @@ export function createSorobanRpcClient({
         'getTransaction',
         'Stellar RPC returned an invalid transaction status',
       );
+    },
+
+    async getContractBalance(
+      assetContractId: string,
+      holder: string,
+    ): Promise<StellarContractBalance> {
+      if (!isContractAddress(assetContractId) || !isContractAddress(holder)) {
+        throw new StellarRpcError('getLedgerEntries', 'Invalid contract address');
+      }
+
+      const key = xdr.LedgerKey.contractData(
+        new xdr.LedgerKeyContractData({
+          contract: new Address(assetContractId).toScAddress(),
+          durability: xdr.ContractDataDurability.persistent,
+          key: nativeToScVal(['Balance', holder], { type: ['symbol', 'address'] }),
+        }),
+      );
+
+      try {
+        const { entries, latestLedger } = await server.getLedgerEntries(key);
+        const asOfLedger = parseLedgerValue(latestLedger, 'getLedgerEntries');
+        const entry = entries[0];
+        if (entry === undefined) {
+          return { amountMinor: '0', lastModifiedLedger: null, asOfLedger };
+        }
+        if (entry.val.type !== 'contractData') {
+          throw new TypeError('Unexpected ledger entry');
+        }
+        const balance = scValToNative(entry.val.value.val) as { amount?: unknown };
+        if (typeof balance.amount !== 'bigint') {
+          throw new TypeError('Unexpected balance entry');
+        }
+        return {
+          amountMinor: formatNonNegativeInteger(balance.amount),
+          lastModifiedLedger: parseLedgerValue(entry.lastModifiedLedgerSeq, 'getLedgerEntries'),
+          asOfLedger,
+        };
+      } catch {
+        throw new StellarRpcError('getLedgerEntries');
+      }
     },
   };
 }

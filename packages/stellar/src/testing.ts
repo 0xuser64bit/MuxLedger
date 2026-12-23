@@ -1,6 +1,7 @@
 import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 
 import type { StellarContractEvent } from './sac-events.js';
+import { paymentRef } from './treasury-events.js';
 
 /**
  * Test-only fixture builder for SAC contract events. Not imported by runtime
@@ -76,5 +77,43 @@ export function makeTestSacTransferEvent(
     ...(options.inSuccessfulContractCall === undefined
       ? {}
       : { inSuccessfulContractCall: options.inSuccessfulContractCall }),
+  };
+}
+
+export interface TestRefundEventOptions {
+  readonly id?: string;
+  readonly ledger?: number;
+  readonly txHash?: string;
+  readonly paymentEventId: string;
+  readonly toAddress?: string;
+  readonly amount?: bigint;
+}
+
+/** Builds the `refunded` event the treasury contract publishes. */
+export function makeTestRefundEvent(options: TestRefundEventOptions): StellarContractEvent {
+  return {
+    id: options.id ?? '0000000000001000001-0000000002',
+    type: 'contract',
+    ledger: options.ledger ?? 100,
+    ledgerClosedAt: '2026-12-16T00:00:00Z',
+    transactionIndex: 1,
+    operationIndex: 1,
+    txHash: options.txHash ?? 'tx-refund-1',
+    contractId: DEFAULT_DESTINATION_CONTRACT_ID,
+    topics: [
+      xdr.ScVal.scvSymbol('refunded'),
+      new Address(DEFAULT_ASSET_CONTRACT_ID).toScVal(),
+      nativeToScVal(Buffer.from(paymentRef(options.paymentEventId), 'hex'), { type: 'bytes' }),
+    ],
+    value: xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol('amount'),
+        val: nativeToScVal(options.amount ?? 10_000_000n, { type: 'i128' }),
+      }),
+      new xdr.ScMapEntry({
+        key: xdr.ScVal.scvSymbol('to'),
+        val: new Address(options.toAddress ?? DEFAULT_FROM_ACCOUNT).toScVal(),
+      }),
+    ]),
   };
 }
