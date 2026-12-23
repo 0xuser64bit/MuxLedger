@@ -6,13 +6,17 @@ import { PlusIcon } from '../../../../components/icons';
 import { LoadError } from '../../../../components/load-error';
 import { BackLink, EmptyState, PageHeader, Panel } from '../../../../components/ui';
 import ui from '../../../../components/ui.module.css';
-import { firstParam, type SearchParams } from '../../../../lib/console';
+import type { SearchParams } from '../../../../lib/console';
+import { uuidParam } from '../../../../lib/ids';
 import { loadConsoleContext } from '../../../../lib/server/console';
 import formStyles from '../../../../components/forms.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Issue an address' };
+
+/** Older invoices offer the same on their own page. */
+const INVOICE_OPTIONS = 100;
 
 export default async function NewDestinationPage({
   searchParams,
@@ -24,13 +28,18 @@ export default async function NewDestinationPage({
     redirect('/destinations');
   }
   const params = await searchParams;
-  const initialInvoiceId = firstParam(params.invoiceId);
-  const initialCustomerId = firstParam(params.customerId);
+  const initialInvoiceId = uuidParam(params.invoiceId);
+  const initialCustomerId = uuidParam(params.customerId);
 
   let customers;
-  let invoices;
+  let newest;
+  let linked;
   try {
-    [customers, invoices] = await Promise.all([api.getCustomers(), api.getInvoices()]);
+    [customers, newest, linked] = await Promise.all([
+      api.getCustomers(),
+      api.getInvoicesPage({ customerId: initialCustomerId, limit: INVOICE_OPTIONS }),
+      initialInvoiceId === undefined ? null : api.getInvoice(initialInvoiceId).catch(() => null),
+    ]);
   } catch (caught) {
     return (
       <LoadError
@@ -41,7 +50,7 @@ export default async function NewDestinationPage({
     );
   }
 
-  if (customers.length === 0 && invoices.length === 0) {
+  if (customers.length === 0) {
     return (
       <>
         <BackLink href="/destinations">Addresses</BackLink>
@@ -69,6 +78,10 @@ export default async function NewDestinationPage({
   const customerOptions = [...customers]
     .sort((left, right) => left.name.localeCompare(right.name))
     .map((customer) => ({ id: customer.id, name: customer.name }));
+  const invoices =
+    linked === null || newest.items.some((invoice) => invoice.id === linked.id)
+      ? newest.items
+      : [linked, ...newest.items];
   const invoiceOptions = [...invoices]
     .sort((left, right) => left.reference.localeCompare(right.reference))
     .map((invoice) => ({
@@ -90,6 +103,7 @@ export default async function NewDestinationPage({
           <DestinationForm
             customers={customerOptions}
             invoices={invoiceOptions}
+            hasMoreInvoices={newest.total > newest.items.length}
             {...(initialInvoiceId !== undefined ? { initialInvoiceId } : {})}
             {...(initialCustomerId !== undefined ? { initialCustomerId } : {})}
           />

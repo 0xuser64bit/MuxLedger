@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { MuxedAddress } from '../../../components/address';
 import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
+import { CustomerFilter } from '../../../components/customer-filter';
 import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
 import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
@@ -15,12 +16,14 @@ import {
   buildPageHref,
   CONSOLE_PAGE_SIZE,
   firstParam,
+  formatCount,
   pageRangeLabel,
   parsePageParam,
   pluralize,
-  totalPagesFor,
   type SearchParams,
+  totalPagesFor,
 } from '../../../lib/console';
+import { uuidParam } from '../../../lib/ids';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -36,22 +39,28 @@ export default async function DestinationsPage({
   const { api, readOnly } = await loadConsoleContext();
   const params = await searchParams;
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
+  const customerId = uuidParam(params.customerId);
   const requestedPage = parsePageParam(firstParam(params.page));
   const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
   let data;
+  let customer;
   try {
-    data = await api.getDestinationsPage({
-      ...(query.length > 0 ? { q: query } : {}),
-      limit: CONSOLE_PAGE_SIZE,
-      offset,
-    });
+    [data, customer] = await Promise.all([
+      api.getDestinationsPage({
+        customerId,
+        ...(query.length > 0 ? { q: query } : {}),
+        limit: CONSOLE_PAGE_SIZE,
+        offset,
+      }),
+      customerId === undefined ? null : api.getCustomer(customerId),
+    ]);
   } catch (caught) {
     return <LoadError title="Addresses" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
-  const queryParams = { q: query.length > 0 ? query : undefined };
+  const queryParams = { customerId, q: query.length > 0 ? query : undefined };
   if (requestedPage > totalPages) {
     redirect(buildPageHref('/destinations', queryParams, totalPages));
   }
@@ -74,12 +83,18 @@ export default async function DestinationsPage({
         }
       />
 
+      <CustomerFilter
+        customer={customer}
+        allHref={buildPageHref('/destinations', { ...queryParams, customerId: undefined }, 1)}
+      />
+
       <div className={styles.toolbar}>
         <SearchForm
           action="/destinations"
           label="Search addresses"
           placeholder="Search address, owner or invoice"
           query={query}
+          filters={{ customerId }}
         />
       </div>
 
@@ -90,17 +105,17 @@ export default async function DestinationsPage({
             {pluralize(data.total, 'address', 'addresses')}
           </span>
           <span>
-            For invoices <strong>{data.counts.invoiceLinked}</strong>
+            For invoices <strong>{formatCount(data.counts.invoiceLinked)}</strong>
           </span>
           <span>
-            For customers <strong>{data.counts.customerOnly}</strong>
+            For customers <strong>{formatCount(data.counts.customerOnly)}</strong>
           </span>
         </div>
       ) : null}
 
       <Panel>
         {data.items.length === 0 ? (
-          query.length > 0 ? (
+          query.length > 0 || customerId !== undefined ? (
             <EmptyState
               title="No addresses match this search"
               description="Try part of a W… address, a muxed ID, a customer name, or an invoice reference."

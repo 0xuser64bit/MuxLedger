@@ -6,7 +6,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, destinations, invoices, refunds } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { parseInput } from '../../lib/validation.js';
-import { netReceivedBy } from './net-received.js';
+import { netReceivedByInvoice } from './net-received.js';
 
 export interface ReconciledInvoice {
   readonly id: string;
@@ -62,7 +62,7 @@ export class ReconciliationService {
   private withBalance(invoice: InvoiceRow): ReconciledInvoice {
     const balance = calculateInvoiceBalanceFromPaidTotal(
       invoice.amountMinor,
-      netReceivedBy(this.db, 'invoiceId', invoice.id).get(invoice.id) ?? '0',
+      netReceivedByInvoice(this.db, { invoiceId: invoice.id }).get(invoice.id) ?? '0',
     );
 
     return {
@@ -94,25 +94,31 @@ export class ReconciliationService {
   }
 
   listInvoices(query: { readonly customerId?: string | undefined } = {}): ReconciledInvoice[] {
-    const rows = this.db
-      .select({
-        id: invoices.id,
-        customerId: invoices.customerId,
-        reference: invoices.reference,
-        assetContractId: invoices.assetContractId,
-        amountMinor: invoices.amountMinor,
-        createdAt: invoices.createdAt,
-      })
-      .from(invoices)
-      .where(query.customerId === undefined ? undefined : eq(invoices.customerId, query.customerId))
-      .orderBy(asc(invoices.createdAt), asc(invoices.id))
-      .all();
-
-    const received = netReceivedBy(this.db, 'invoiceId');
-    return rows.map((invoice) => ({
-      ...invoice,
-      ...calculateInvoiceBalanceFromPaidTotal(invoice.amountMinor, received.get(invoice.id) ?? '0'),
-    }));
+    return this.db.transaction((db) => {
+      const received = netReceivedByInvoice(db, { customerId: query.customerId });
+      return db
+        .select({
+          id: invoices.id,
+          customerId: invoices.customerId,
+          reference: invoices.reference,
+          assetContractId: invoices.assetContractId,
+          amountMinor: invoices.amountMinor,
+          createdAt: invoices.createdAt,
+        })
+        .from(invoices)
+        .where(
+          query.customerId === undefined ? undefined : eq(invoices.customerId, query.customerId),
+        )
+        .orderBy(asc(invoices.createdAt), asc(invoices.id))
+        .all()
+        .map((invoice) => ({
+          ...invoice,
+          ...calculateInvoiceBalanceFromPaidTotal(
+            invoice.amountMinor,
+            received.get(invoice.id) ?? '0',
+          ),
+        }));
+    });
   }
 
   listPayments(query: PaymentListQuery = {}): PaymentRecord[] {

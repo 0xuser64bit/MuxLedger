@@ -6,7 +6,8 @@ export interface BooksSummary {
   /** Where that money is now: paid out, refunded, or held on-chain. */
   readonly parts: readonly {
     readonly label: string;
-    readonly amountMinor: string;
+    /** `null` while nobody has read it from the chain. */
+    readonly amountMinor: string | null;
     readonly percent: number;
   }[];
   readonly headline: string;
@@ -29,9 +30,9 @@ export function summarizeBooks({ status, ledger, chain }: Books): BooksSummary {
   const amounts = [
     { label: 'Settled', amount: BigInt(ledger.settledMinor) },
     { label: 'Refunded', amount: BigInt(ledger.refundedMinor) },
-    { label: 'In the contract', amount: BigInt(chain?.balanceMinor ?? '0') },
+    { label: 'In the contract', amount: chain === null ? null : BigInt(chain.balanceMinor) },
   ];
-  const accounted = amounts.reduce((total, { amount }) => total + amount, 0n);
+  const accounted = amounts.reduce((total, { amount }) => total + (amount ?? 0n), 0n);
   const scale = received > accounted ? received : accounted;
   const percent = (amount: bigint) => (scale === 0n ? 0 : Number((amount * 10_000n) / scale) / 100);
 
@@ -40,8 +41,8 @@ export function summarizeBooks({ status, ledger, chain }: Books): BooksSummary {
     receivedMinor: received.toString(),
     parts: amounts.map(({ label, amount }) => ({
       label,
-      amountMinor: amount.toString(),
-      percent: percent(amount),
+      amountMinor: amount?.toString() ?? null,
+      percent: percent(amount ?? 0n),
     })),
   };
 }

@@ -36,6 +36,7 @@
 }
 
 .btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -56,6 +57,13 @@
 
 .btn:active:not(:disabled, [aria-disabled='true']) {
   transform: scale(0.97);
+}
+
+/* Covers the edge the button shrinks away from, or a press there would miss. */
+.btn:active:not(:disabled, [aria-disabled='true'])::after {
+  position: absolute;
+  inset: calc(-2% - 2px);
+  content: '';
 }
 
 /* `aria-disabled` keeps keyboard focus on a button while it works. */
@@ -212,6 +220,17 @@
 
 .panelBody {
   padding: 0 var(--panel-pad) var(--panel-pad);
+}
+
+.customerFilter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-bottom: 0.9rem;
+  color: var(--text-soft);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
 }
 
 .sectionLink {
@@ -574,6 +593,7 @@
 
 /* Positioned, so the hidden labels inside scroll with the table and not the page. */
 .tableWrap {
+  container: table / inline-size;
   position: relative;
   width: 100%;
   overflow-x: auto;
@@ -692,15 +712,31 @@
   color: var(--text-muted);
 }
 
-/* Too narrow for every column, too wide to stack: drop what the others imply. */
-@media (min-width: 761px) and (max-width: 1180px) {
-  .table .wideOnly {
-    display: none;
-  }
-
+/*
+ * A table narrows with its panel, not with the window. First it gives up space
+ * between columns, then the columns that repeat what others say.
+ */
+@container table (max-width: 1000px) {
   .table th,
   .table td {
     padding-inline: 0.6rem;
+  }
+}
+
+@container table (max-width: 880px) {
+  .table .wideOnly {
+    display: none;
+  }
+}
+
+@container table (max-width: 760px) {
+  .table th,
+  .table td {
+    padding-inline: 0.45rem;
+  }
+
+  .table .repeatsLink {
+    display: none;
   }
 }
 

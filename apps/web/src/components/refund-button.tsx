@@ -6,6 +6,7 @@ import type { AssetDisplayConfig } from '../config/env';
 import { compareDecimalStrings, formatAmount, parseAmountToMinor } from '../lib/amount';
 import { describeFailure, varialSigner, stellarClient } from '../lib/client/testnet';
 import { useRefreshWhile } from '../lib/client/use-refresh-while';
+import { ButtonLabel } from './button-label';
 import { AlertIcon } from './icons';
 import styles from './refund-button.module.css';
 import ui from './ui.module.css';
@@ -37,6 +38,9 @@ export function RefundButton({
   const slow = useRefreshWhile(state === 'sent');
 
   function open() {
+    if (state === 'sent') {
+      return;
+    }
     // A failure from last time says nothing about this attempt.
     if (state === 'idle') {
       setError(null);
@@ -86,7 +90,7 @@ export function RefundButton({
       <button
         type="button"
         className={`${ui.btn} ${ui.btnSecondary} ${ui.btnSmall}`}
-        disabled={state === 'sent'}
+        aria-disabled={state === 'sent'}
         onClick={open}
       >
         {state === 'sent'
@@ -154,7 +158,9 @@ export function RefundButton({
               className={`${ui.btn} ${ui.btnPrimary}`}
               aria-disabled={state === 'working'}
             >
-              {state === 'working' ? 'Waiting for Varial…' : 'Sign the refund'}
+              <ButtonLabel pending={state === 'working'} pendingText="Waiting for Varial…">
+                Sign the refund
+              </ButtonLabel>
             </button>
             <button
               type="button"

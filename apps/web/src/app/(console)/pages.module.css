@@ -283,6 +283,11 @@
   align-content: start;
 }
 
+/* The longest muxed ID has 20 digits. They fit on one line at this size. */
+.destinationMetaItems .metaValue {
+  font-size: 0.69rem;
+}
+
 .metaLabel {
   color: var(--text-muted);
   font-size: 0.68rem;

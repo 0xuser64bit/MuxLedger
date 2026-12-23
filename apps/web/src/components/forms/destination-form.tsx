@@ -35,11 +35,13 @@ type TargetType = 'invoice' | 'customer';
 export function DestinationForm({
   customers,
   invoices,
+  hasMoreInvoices,
   initialInvoiceId,
   initialCustomerId,
 }: {
   readonly customers: readonly DestinationCustomerOption[];
   readonly invoices: readonly DestinationInvoiceOption[];
+  readonly hasMoreInvoices: boolean;
   readonly initialInvoiceId?: string;
   readonly initialCustomerId?: string;
 }) {
@@ -156,6 +158,15 @@ export function DestinationForm({
             </option>
           ))}
         </select>
+        {targetType === 'invoice' && hasMoreInvoices ? (
+          <p className={ui.fieldHint}>
+            These are the newest {invoices.length}. For an older one,{' '}
+            <Link href="/invoices" className={ui.rowLink}>
+              find the invoice
+            </Link>{' '}
+            and issue the address there.
+          </p>
+        ) : null}
         {errors.targetId ? (
           <p id="destination-target-error" className={ui.fieldError}>
             {errors.targetId}

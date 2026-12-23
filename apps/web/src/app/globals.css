@@ -1,4 +1,26 @@
 /*
+ * Arial with the metrics of Hanken Grotesk, so text keeps its place when the
+ * web font arrives. Arial's bold is wider and needs its own scale.
+ */
+@font-face {
+  font-family: 'Hanken Fallback';
+  font-weight: 100 549;
+  src: local('Arial');
+  size-adjust: 100.8%;
+  ascent-override: 99.2%;
+  descent-override: 29.8%;
+}
+
+@font-face {
+  font-family: 'Hanken Fallback';
+  font-weight: 550 900;
+  src: local('Arial Bold');
+  size-adjust: 95%;
+  ascent-override: 105.3%;
+  descent-override: 31.6%;
+}
+
+/*
  * Ink is what MuxLedger has written down. Yellow is money confirmed on Stellar.
  * Nothing else in the interface is yellow, so a full bar always means paid.
  */
@@ -26,7 +48,8 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --font-sans: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans:
+    'Hanken Grotesk Variable', 'Hanken Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);

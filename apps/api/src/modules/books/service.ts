@@ -1,4 +1,4 @@
-import { and, desc, eq, exists, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, lt, sql } from 'drizzle-orm';
 
 import type { Env } from '../../config/env.js';
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
@@ -69,10 +69,25 @@ export class BooksService {
   }
 
   private read(db: Pick<DrizzleDatabase, 'select'>): Books {
+    const cursor = db
+      .select()
+      .from(ingestionCursors)
+      .where(
+        eq(ingestionCursors.streamKey, ingestionStreamKey(this.assetContractId, this.contractId)),
+      )
+      .get();
+    const nextLedger = cursor?.nextLedger ?? null;
+
+    // The worker stores a transfer moments before it moves the cursor and stores
+    // the new balance. Until then the transfer has no balance to be compared with.
     const inScope = (
       table: typeof chainPayments | typeof treasuryMovements,
     ): ReturnType<typeof and> =>
-      and(eq(table.contractId, this.contractId), eq(table.assetContractId, this.assetContractId));
+      and(
+        eq(table.contractId, this.contractId),
+        eq(table.assetContractId, this.assetContractId),
+        nextLedger === null ? undefined : lt(table.ledger, nextLedger),
+      );
     const isRefund = exists(
       db
         .select({ one: sql`1` })
@@ -128,13 +143,6 @@ export class BooksService {
       .limit(25)
       .all();
 
-    const cursor = db
-      .select()
-      .from(ingestionCursors)
-      .where(
-        eq(ingestionCursors.streamKey, ingestionStreamKey(this.assetContractId, this.contractId)),
-      )
-      .get();
     const chain =
       cursor?.balanceMinor != null && cursor.balanceCheckedAt !== null
         ? {
@@ -143,7 +151,6 @@ export class BooksService {
             checkedAt: cursor.balanceCheckedAt,
           }
         : null;
-    const nextLedger = cursor?.nextLedger ?? null;
     const difference = chain === null ? null : BigInt(chain.balanceMinor) - expected;
 
     let status: BooksStatus;

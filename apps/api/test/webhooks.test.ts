@@ -91,6 +91,24 @@ describe('WebhookDispatcher', () => {
     ]);
   });
 
+  it('keeps the order of events queued at the same moment', async () => {
+    const types = ['invoice.paid', 'payment.refunded', 'invoice.paid'] as const;
+    database.db.transaction((tx) => {
+      for (const type of types) {
+        enqueueWebhook(tx, type, {}, now.toISOString());
+      }
+    });
+    await dispatcher.deliverDue();
+
+    const expected = ['payment.received', ...types];
+    expect(
+      requests.map(({ init }) => (JSON.parse(String(init.body)) as { type: string }).type),
+    ).toEqual(expected);
+    expect(listWebhookDeliveries(database).map(({ eventType }) => eventType)).toEqual(
+      expected.toReversed(),
+    );
+  });
+
   it('retries with the same id until the receiver recovers', async () => {
     respond = async () => new Response(null, { status: 503 });
     await dispatcher.deliverDue();

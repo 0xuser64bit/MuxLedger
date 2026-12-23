@@ -10,7 +10,6 @@ import {
   parsePageParam,
   paymentAttribution,
   pluralize,
-  sortByCreatedAtDesc,
   sortPaymentsNewest,
   stellarExpertContractUrl,
   stellarExpertTxUrl,
@@ -179,21 +178,13 @@ describe('payment and sorting helpers', () => {
     ).toEqual(['b', 'c', 'a']);
   });
 
-  it('sorts records by createdAt descending without mutating input', () => {
-    const input = [
-      { id: 'a', createdAt: '2026-12-16T10:00:00.000Z' },
-      { id: 'b', createdAt: '2026-12-16T12:00:00.000Z' },
-    ];
-    expect(sortByCreatedAtDesc(input).map((item) => item.id)).toEqual(['b', 'a']);
-    expect(input.map((item) => item.id)).toEqual(['a', 'b']);
-  });
-
   it('builds query strings and links safely', () => {
     expect(buildQueryString({})).toBe('');
     expect(buildQueryString({ status: undefined, q: '' })).toBe('');
     expect(buildQueryString({ status: 'partial', q: 'acme co' })).toBe('?status=partial&q=acme+co');
     expect(pluralize(1, 'invoice')).toBe('1 invoice');
     expect(pluralize(2, 'invoice')).toBe('2 invoices');
+    expect(pluralize(12345, 'invoice')).toBe('12,345 invoices');
     expect(stellarExpertTxUrl('abc/def')).toBe(
       'https://stellar.expert/explorer/testnet/tx/abc%2Fdef',
     );

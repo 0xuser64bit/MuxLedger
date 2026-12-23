@@ -81,7 +81,8 @@ export const chainPayments = sqliteTable(
   (table) => [
     uniqueIndex('chain_payments_payment_ref_unique').on(table.paymentRef),
     index('chain_payments_contract_muxed_id_idx').on(table.contractId, table.muxedId),
-    index('chain_payments_destination_id_idx').on(table.destinationId),
+    // With the amount, a total per address is read from the index alone.
+    index('chain_payments_destination_amount_idx').on(table.destinationId, table.amountMinor),
     index('chain_payments_ledger_idx').on(table.ledger),
     index('chain_payments_newest_idx').on(
       table.ledger,

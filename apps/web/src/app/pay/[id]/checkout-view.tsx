@@ -213,7 +213,11 @@ export function CheckoutView({
               </button>
             </div>
 
-            <div aria-live="polite">
+            <div aria-live="polite" className={styles.outcome}>
+              <p className={`${styles.hint} ${status || failure ? styles.hintHidden : ''}`}>
+                The test account lives in this tab and needs no wallet. Nothing here is worth real
+                money.
+              </p>
               {status ? (
                 <p className={styles.working}>
                   <span className={styles.spinner} aria-hidden="true" />
@@ -240,12 +244,7 @@ export function CheckoutView({
                     ) : null}
                   </span>
                 </p>
-              ) : (
-                <p className={styles.hint}>
-                  The test account lives in this tab and needs no wallet. Nothing here is worth real
-                  money.
-                </p>
-              )}
+              ) : null}
             </div>
           </section>
         )}

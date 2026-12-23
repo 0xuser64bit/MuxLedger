@@ -50,6 +50,13 @@
       "when": 1798009613429,
       "tag": "0006_treasury_books_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798043234970,
+      "tag": "0007_payment_totals_index",
+      "breakpoints": true
     }
   ]
 }

@@ -270,6 +270,7 @@ export type Destination = Readonly<z.infer<typeof destinationSchema>>;
 export type Payment = Readonly<z.infer<typeof paymentSchema>>;
 export type PaymentWithRefund = Readonly<z.infer<typeof paymentWithRefundSchema>>;
 export type OperatorStatus = Readonly<z.infer<typeof operatorStatusSchema>>;
+export type CustomerSummary = Readonly<z.infer<typeof customerListItemSchema>>;
 export type CustomersPage = Readonly<z.infer<typeof customersPageSchema>>;
 export type InvoicesPage = Readonly<z.infer<typeof invoicesPageSchema>>;
 export type DestinationWithDisplay = Readonly<z.infer<typeof destinationWithDisplaySchema>>;
@@ -368,11 +369,15 @@ export interface ConsoleListQuery {
   readonly offset?: number | undefined;
 }
 
-export interface ConsoleInvoiceQuery extends ConsoleListQuery {
+export interface ConsoleRecordQuery extends ConsoleListQuery {
+  readonly customerId?: string | undefined;
+}
+
+export interface ConsoleInvoiceQuery extends ConsoleRecordQuery {
   readonly status?: InvoiceStatus | undefined;
 }
 
-export interface ConsolePaymentQuery extends ConsoleListQuery {
+export interface ConsolePaymentQuery extends ConsoleRecordQuery {
   readonly attribution?: 'invoice' | 'customer' | 'unmatched' | undefined;
 }
 
@@ -395,7 +400,7 @@ export interface CreateDestinationInput {
 export interface ApiClient {
   getCustomers(): Promise<Customer[]>;
   getCustomer(id: string): Promise<Customer>;
-  getInvoices(query?: { readonly customerId?: string | undefined }): Promise<Invoice[]>;
+  getCustomerSummary(id: string): Promise<CustomerSummary>;
   getInvoice(id: string): Promise<Invoice>;
   getDestinations(filters?: DestinationFilters): Promise<Destination[]>;
   getDestination(id: string): Promise<Destination>;
@@ -404,7 +409,7 @@ export interface ApiClient {
   getOverview(): Promise<Overview>;
   getCustomersPage(query?: ConsoleListQuery): Promise<CustomersPage>;
   getInvoicesPage(query?: ConsoleInvoiceQuery): Promise<InvoicesPage>;
-  getDestinationsPage(query?: ConsoleListQuery): Promise<DestinationsPage>;
+  getDestinationsPage(query?: ConsoleRecordQuery): Promise<DestinationsPage>;
   getPaymentsPage(query?: ConsolePaymentQuery): Promise<PaymentsPage>;
   getCheckout(invoiceId: string): Promise<Checkout>;
   getBooks(): Promise<Books>;
@@ -539,11 +544,8 @@ export function createApiClient({
   return {
     getCustomers: () => request('/v1/customers', z.array(customerSchema)),
     getCustomer: (id) => request(`/v1/customers/${encodeURIComponent(id)}`, customerSchema),
-    getInvoices: (query = {}) =>
-      request(
-        `/v1/invoices${buildQuery({ customerId: query.customerId })}`,
-        z.array(invoiceSchema),
-      ),
+    getCustomerSummary: (id) =>
+      request(`/v1/operator/customers/${encodeURIComponent(id)}`, customerListItemSchema),
     getInvoice: (id) => request(`/v1/invoices/${encodeURIComponent(id)}`, invoiceSchema),
     getDestinations: (filters = {}) =>
       request(
@@ -582,6 +584,7 @@ export function createApiClient({
       request(
         `/v1/operator/invoices${buildQuery({
           q: query.q,
+          customerId: query.customerId,
           status: query.status,
           limit: query.limit,
           offset: query.offset,
@@ -592,6 +595,7 @@ export function createApiClient({
       request(
         `/v1/operator/destinations${buildQuery({
           q: query.q,
+          customerId: query.customerId,
           limit: query.limit,
           offset: query.offset,
         })}`,
@@ -601,6 +605,7 @@ export function createApiClient({
       request(
         `/v1/operator/payments${buildQuery({
           q: query.q,
+          customerId: query.customerId,
           attribution: query.attribution,
           limit: query.limit,
           offset: query.offset,

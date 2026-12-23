@@ -13,11 +13,12 @@ import {
   buildPageHref,
   CONSOLE_PAGE_SIZE,
   firstParam,
+  formatCount,
   pageRangeLabel,
   parsePageParam,
   pluralize,
-  totalPagesFor,
   type SearchParams,
+  totalPagesFor,
 } from '../../../lib/console';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
@@ -132,7 +133,7 @@ export default async function CustomersPage({
                   <th className={ui.num}>Received</th>
                   <th className={ui.num}>Outstanding</th>
                   <th className={ui.wideOnly}>Added</th>
-                  <th>
+                  <th className={ui.repeatsLink}>
                     <span className="srOnly">Open customer</span>
                   </th>
                 </tr>
@@ -149,7 +150,7 @@ export default async function CustomersPage({
                       </span>
                     </td>
                     <td data-label="Invoices" className={`${ui.num} tnum`}>
-                      {customer.invoiceCount}
+                      {formatCount(customer.invoiceCount)}
                     </td>
                     <td data-label="Received" className={`${ui.num} tnum`}>
                       {formatAmount(customer.receivedAmountMinor, asset)}
@@ -160,7 +161,7 @@ export default async function CustomersPage({
                     <td data-label="Added" className={ui.wideOnly}>
                       {formatDate(customer.createdAt)}
                     </td>
-                    <td className={ui.cellActions} data-label="">
+                    <td className={`${ui.cellActions} ${ui.repeatsLink}`} data-label="">
                       <Link
                         href={`/customers/${customer.id}`}
                         aria-label={`Open customer ${customer.name}`}

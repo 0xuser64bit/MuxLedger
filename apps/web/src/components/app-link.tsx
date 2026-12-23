@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from 'next/link';
 import type { ComponentProps } from 'react';
 
-import styles from './app-link.module.css';
+import { PendingBar } from './pending-bar';
 
 type NextLinkProps = ComponentProps<typeof Link>;
 
@@ -12,15 +12,7 @@ export type AppLinkProps = Omit<NextLinkProps, 'href' | 'prefetch'> & {
 };
 
 function PendingNavigation() {
-  const { pending } = useLinkStatus();
-  if (!pending) {
-    return null;
-  }
-  return (
-    <span className={styles.bar} role="status">
-      <span className="srOnly"> Loading…</span>
-    </span>
-  );
+  return useLinkStatus().pending ? <PendingBar /> : null;
 }
 
 /**

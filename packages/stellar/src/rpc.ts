@@ -10,7 +10,8 @@ import type { StellarContractEvent } from './sac-events.js';
 
 const MAX_U32 = 0xffffffff;
 const MAX_RPC_TIMEOUT_MS = 2_147_483_647;
-const MAX_EVENT_LIMIT = 10_000;
+export const MAX_EVENT_LIMIT = 10_000;
+const DEFAULT_EVENT_LIMIT = 100;
 
 export type RpcOperation =
   'config' | 'getEvents' | 'getHealth' | 'getLedgerEntries' | 'getTransaction';
@@ -33,24 +34,24 @@ export interface StellarRpcHealth {
   readonly ledgerRetentionWindow: number;
 }
 
-export interface StellarEventsRangeRequest {
-  readonly contractIds: readonly string[];
+/** Which events to read: the treasury's own, and asset transfers that touch it. */
+export interface StellarEventsRequest {
+  readonly assetContractId: string;
+  readonly treasuryContractId: string;
   readonly startLedger: number;
+  /** Exclusive. */
   readonly endLedger: number;
   readonly limit?: number;
 }
 
-export interface StellarEventsCursorRequest {
-  readonly contractIds: readonly string[];
-  readonly cursor: string;
-  readonly limit?: number;
-}
-
-export type StellarEventsRequest = StellarEventsRangeRequest | StellarEventsCursorRequest;
-
 export interface StellarEventsPage {
   readonly events: readonly StellarContractEvent[];
-  readonly cursor: string;
+  /**
+   * The last ledger this page covers in full. The RPC scans a limited number of
+   * ledgers per request, so a page with few events, or none, does not mean the
+   * requested range is done.
+   */
+  readonly completeThroughLedger: number;
   readonly latestLedger: number;
   readonly oldestLedger: number;
 }
@@ -140,24 +141,15 @@ function parseNonEmptyString(value: unknown, operation: RpcOperation): string {
 
 function validateEventRequest(request: StellarEventsRequest): void {
   if (
-    !Array.isArray(request.contractIds) ||
-    request.contractIds.length === 0 ||
-    request.contractIds.length > 5 ||
-    !request.contractIds.every((contractId) => isContractAddress(contractId))
+    !isContractAddress(request.assetContractId) ||
+    !isContractAddress(request.treasuryContractId)
   ) {
     throw new StellarRpcError('getEvents', 'Invalid contract filter');
   }
 
-  const limit = request.limit ?? 100;
+  const limit = request.limit ?? DEFAULT_EVENT_LIMIT;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_EVENT_LIMIT) {
     throw new StellarRpcError('getEvents', 'Invalid event limit');
-  }
-
-  if ('cursor' in request) {
-    if (typeof request.cursor !== 'string' || request.cursor.length === 0) {
-      throw new StellarRpcError('getEvents', 'Invalid event cursor');
-    }
-    return;
   }
 
   if (
@@ -171,6 +163,37 @@ function validateEventRequest(request: StellarEventsRequest): void {
   ) {
     throw new StellarRpcError('getEvents', 'Invalid event ledger range');
   }
+}
+
+/**
+ * Asks for only the transfers to or from the treasury. A busy asset such as XLM
+ * has dozens of transfers per ledger, and nearly all of them are someone else's.
+ */
+function treasuryEventFilters({ assetContractId, treasuryContractId }: StellarEventsRequest) {
+  const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXDR('base64');
+  const treasury = new Address(treasuryContractId).toScVal().toXDR('base64');
+  return [
+    {
+      type: 'contract' as const,
+      contractIds: [assetContractId],
+      // `**` matches any further topics, so an unexpected shape still arrives
+      // and stops the scan instead of being filtered out unseen.
+      topics: [
+        [transfer, '*', treasury, '**'],
+        [transfer, treasury, '**'],
+      ],
+    },
+    { type: 'contract' as const, contractIds: [treasuryContractId] },
+  ];
+}
+
+/** A cursor is a position in the chain, with the ledger in its upper 32 bits. */
+function cursorLedger(cursor: string): number {
+  const position = /^(\d{1,19})-\d+$/.exec(cursor)?.[1];
+  if (position === undefined) {
+    throw new StellarRpcError('getEvents', 'Stellar RPC returned an invalid event cursor');
+  }
+  return parseLedgerValue(Number(BigInt(position) >> 32n), 'getEvents');
 }
 
 function mapEvent(raw: unknown): StellarContractEvent {
@@ -299,25 +322,17 @@ export function createSorobanRpcClient({
     async getEvents(request: StellarEventsRequest): Promise<StellarEventsPage> {
       validateEventRequest(request);
 
-      const filters = [
-        {
-          type: 'contract' as const,
-          contractIds: [...request.contractIds],
-        },
-      ];
-      const limit = request.limit ?? 100;
+      const filters = treasuryEventFilters(request);
+      const limit = request.limit ?? DEFAULT_EVENT_LIMIT;
 
       let raw: unknown;
       try {
-        raw =
-          'cursor' in request
-            ? await server.getEvents({ cursor: request.cursor, filters, limit })
-            : await server.getEvents({
-                startLedger: request.startLedger,
-                endLedger: request.endLedger,
-                filters,
-                limit,
-              });
+        raw = await server.getEvents({
+          startLedger: request.startLedger,
+          endLedger: request.endLedger,
+          filters,
+          limit,
+        });
       } catch {
         throw new StellarRpcError('getEvents');
       }
@@ -330,9 +345,11 @@ export function createSorobanRpcClient({
         throw new StellarRpcError('getEvents', 'Stellar RPC returned invalid events');
       }
 
+      const reached = cursorLedger(parseNonEmptyString(page.cursor, 'getEvents'));
       return {
         events: page.events.map(mapEvent),
-        cursor: parseNonEmptyString(page.cursor, 'getEvents'),
+        // A full page may end in the middle of a ledger.
+        completeThroughLedger: page.events.length >= limit ? reached - 1 : reached,
         latestLedger: parseLedgerValue(page.latestLedger, 'getEvents'),
         oldestLedger: parseLedgerValue(page.oldestLedger, 'getEvents'),
       };

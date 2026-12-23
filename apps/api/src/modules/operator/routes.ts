@@ -18,11 +18,17 @@ const pageQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
+const customerId = z.uuid().optional();
+
+const destinationQuerySchema = pageQuerySchema.extend({ customerId });
+
 const invoiceQuerySchema = pageQuerySchema.extend({
+  customerId,
   status: z.enum(['unpaid', 'partial', 'paid', 'overpaid']).optional(),
 });
 
 const paymentQuerySchema = pageQuerySchema.extend({
+  customerId,
   attribution: z.enum(['invoice', 'customer', 'unmatched']).optional(),
 });
 
@@ -39,13 +45,18 @@ export function registerOperatorViewRoutes(
     return service.listCustomers(query);
   });
 
+  app.get('/operator/customers/:id', async (request) => {
+    const { id } = parseInput(z.object({ id: z.uuid() }), request.params);
+    return service.getCustomer(id);
+  });
+
   app.get('/operator/invoices', async (request) => {
     const query = parseInput(invoiceQuerySchema, request.query ?? {});
     return service.listInvoices(query);
   });
 
   app.get('/operator/destinations', async (request) => {
-    const query = parseInput(pageQuerySchema, request.query ?? {});
+    const query = parseInput(destinationQuerySchema, request.query ?? {});
     return service.listDestinations(query);
   });
 

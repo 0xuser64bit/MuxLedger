@@ -51,8 +51,10 @@ The worker is the only process that writes payments.
 
 1. Ask the RPC for the newest and oldest ledgers it has. If the next ledger to
    read is older than that, stop with `INGESTION_RETENTION_GAP`.
-2. Fetch every event of the asset contract from the next ledger up to the newest,
-   less a confirmation lag.
+2. Fetch the asset transfers that touch the treasury, and the treasury's own
+   events, from the next ledger up to the newest, less a confirmation lag. This
+   goes 1,000 ledgers at a time. The RPC may read fewer than asked without saying
+   so, so its cursor, not the end of the request, says how far it got.
 3. Decode strictly. A transfer that involves the treasury and does not have the
    expected shape stops the scan. Zero-value transfers are valid and carry no
    money, so they are skipped. Anyone can send one, and it must not stop the
@@ -61,8 +63,9 @@ The worker is the only process that writes payments.
 5. In one database transaction, write the payment, its webhook, and an
    `invoice.paid` webhook if this payment completed the invoice. The event ID is
    the primary key, so reading a ledger twice changes nothing.
-6. Move the cursor forward only when the whole range is stored.
-7. Read the treasury's balance for the books.
+6. Read the treasury's balance for the books.
+7. Store the balance and move the cursor in one write, past only those ledgers
+   whose events are all stored. A long catch-up keeps what it has already read.
 
 A payment to an unknown number is kept and shown as having no owner. Transfers
 that leave the treasury, or arrive without a number, are kept as movements.

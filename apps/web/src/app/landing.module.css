@@ -74,7 +74,7 @@
 }
 
 .title {
-  max-width: 11ch;
+  max-width: 6.16em;
   font-size: clamp(3.1rem, 8.6vw, 7.75rem);
   font-weight: 700;
   letter-spacing: -0.055em;
@@ -167,7 +167,7 @@
 }
 
 .main h2 {
-  max-width: 16ch;
+  max-width: 8.96em;
   font-size: clamp(2rem, 4vw, 3.25rem);
   font-weight: 700;
   letter-spacing: -0.04em;
