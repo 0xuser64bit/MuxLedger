@@ -187,10 +187,17 @@
 
 .panelHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
   padding: 1.15rem var(--panel-pad) 0.9rem;
+}
+
+.panelHeader > :first-child {
+  /* Text wraps first; the action only drops below when the text is squeezed. */
+  flex: 1 1 9rem;
+  min-width: 0;
 }
 
 .panelTitle {
@@ -358,6 +365,7 @@
   min-height: 2.35rem;
   padding-inline: 0.95rem;
   border-radius: var(--radius-sm);
+  color: var(--text);
   font-size: 0.92rem;
 }
 
@@ -365,7 +373,6 @@
   min-height: 1.75rem;
   padding: 0.3rem;
 }
-  color: var(--text);
 
 .copyButtonCopied {
   border-color: var(--ink);
@@ -750,6 +757,11 @@
 
   .table td:empty {
     display: none;
+  }
+
+  .table .cellMono {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .table td.cellMain {

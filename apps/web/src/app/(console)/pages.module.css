@@ -379,6 +379,8 @@
 }
 
 .addressLink {
+  display: inline-block;
+  padding-block: 0.2rem;
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.8rem;
