@@ -8,6 +8,7 @@ import {
   formatRelativeTime,
   groupDecimalString,
   parseAmountToMinor,
+  paymentProgressLabel,
   paymentProgressPercent,
   subtractDecimalStrings,
   sumDecimalStrings,
@@ -53,6 +54,13 @@ describe('exact amount helpers', () => {
     expect(paymentProgressPercent('1500', '1000')).toBe(100);
     expect(paymentProgressPercent('9007199254740993', '9007199254740993')).toBe(100);
     expect(paymentProgressPercent('1', '0')).toBe(0);
+  });
+
+  it('never shows a payment that arrived as 0%', () => {
+    expect(paymentProgressLabel('0', '1000')).toBe('0%');
+    expect(paymentProgressLabel('1', '1000')).toBe('<1%');
+    expect(paymentProgressLabel('999', '1000')).toBe('99%');
+    expect(paymentProgressLabel('1000', '1000')).toBe('100%');
   });
 
   it('formats base units with and without asset metadata', () => {
