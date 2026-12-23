@@ -1,5 +1,5 @@
 import { Keypair } from '@stellar/stellar-sdk';
-import { Api, Server } from '@stellar/stellar-sdk/rpc';
+import { type Api, Server } from '@stellar/stellar-sdk/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { StellarClient, keypairSigner } from './client.js';
