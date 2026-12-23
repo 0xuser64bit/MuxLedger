@@ -269,15 +269,11 @@ export type InvoiceStatus = Readonly<z.infer<typeof invoiceStatusSchema>>;
 export type Destination = Readonly<z.infer<typeof destinationSchema>>;
 export type Payment = Readonly<z.infer<typeof paymentSchema>>;
 export type PaymentWithRefund = Readonly<z.infer<typeof paymentWithRefundSchema>>;
-export type IngestionCursorStatus = Readonly<z.infer<typeof ingestionCursorSchema>>;
 export type OperatorStatus = Readonly<z.infer<typeof operatorStatusSchema>>;
-export type CustomerListItem = Readonly<z.infer<typeof customerListItemSchema>>;
 export type CustomersPage = Readonly<z.infer<typeof customersPageSchema>>;
-export type InvoiceWithCustomer = Readonly<z.infer<typeof invoiceWithCustomerSchema>>;
 export type InvoicesPage = Readonly<z.infer<typeof invoicesPageSchema>>;
 export type DestinationWithDisplay = Readonly<z.infer<typeof destinationWithDisplaySchema>>;
 export type DestinationsPage = Readonly<z.infer<typeof destinationsPageSchema>>;
-export type PaymentWithDisplay = Readonly<z.infer<typeof paymentWithDisplaySchema>>;
 export type PaymentsPage = Readonly<z.infer<typeof paymentsPageSchema>>;
 export type Overview = Readonly<z.infer<typeof overviewSchema>>;
 
