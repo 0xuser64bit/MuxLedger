@@ -253,6 +253,31 @@ describe('books', () => {
     expect(await get('/books')).toMatchObject({ status: 'unchecked', chain: null });
   });
 
+  it('never reports a mismatch while a scan is under way', async () => {
+    const chain = new FakeChain();
+    const service = ingestion(chain);
+    chain.add(payment('p1', 100n, 20));
+    chain.balance = { amountMinor: '100', lastModifiedLedger: 20, asOfLedger: 100 };
+    await service.pollOnce();
+
+    // Read the books at every point where another process could.
+    const seen = new Set<string>();
+    chain.onRequest = async () => {
+      seen.add((await get<Books>('/books')).status);
+    };
+    chain.latestLedger = 110;
+    chain.add(payment('p2', 1n, 105), payment('p3', 2n, 106));
+    chain.balance = { amountMinor: '103', lastModifiedLedger: 106, asOfLedger: 110 };
+    await service.pollOnce();
+
+    expect([...seen]).toEqual(['balanced']);
+    chain.onRequest = async () => undefined;
+    expect(await get('/books')).toMatchObject({
+      status: 'balanced',
+      ledger: { paymentsMinor: '103' },
+    });
+  });
+
   it('keeps ingesting past a zero-value transfer', async () => {
     const chain = new FakeChain();
     chain.add(payment('zero', 0n, 20), payment('p1', 100n, 21));
