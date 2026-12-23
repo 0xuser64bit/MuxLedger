@@ -169,7 +169,8 @@
   margin-top: 1rem;
 }
 
-.payButton {
+/* Doubled to outrank the shared button, which loads in either order. */
+.payButton.payButton {
   width: 100%;
   min-height: 3rem;
   font-size: 0.98rem;

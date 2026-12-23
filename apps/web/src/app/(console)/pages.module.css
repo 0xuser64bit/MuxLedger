@@ -277,6 +277,7 @@
 }
 
 .destinationMetaItems {
+  font-size: 0.86rem;
   display: grid;
   gap: 0.55rem;
   align-content: start;

@@ -365,6 +365,7 @@
   min-height: 1.75rem;
   padding: 0.3rem;
 }
+  color: var(--text);
 
 .copyButtonCopied {
   border-color: var(--ink);
