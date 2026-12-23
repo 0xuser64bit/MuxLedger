@@ -8,7 +8,7 @@ import { ui } from './ui';
 
 export function RefreshButton({
   label = 'Refresh',
-  pendingText = 'Refreshing…',
+  pendingText = label,
 }: {
   readonly label?: string | undefined;
   readonly pendingText?: string | undefined;

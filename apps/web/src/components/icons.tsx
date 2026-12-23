@@ -32,25 +32,20 @@ function Svg({
   );
 }
 
+/** Two equal bars: the ledger, and the chain it is checked against. */
 export function BrandGlyph({ size = 24, className }: IconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
-      viewBox="0 0 32 32"
-      fill="none"
+      viewBox="0 0 64 64"
       aria-hidden="true"
       className={className}
     >
-      <path
-        d="M5.5 9.5 10.9 22.5 16 12.8l5.1 9.7L26.5 9.5"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="16" cy="9.5" r="2" fill="currentColor" />
+      <rect width="64" height="64" rx="14" fill="#fdda24" />
+      <rect x="14" y="19" width="36" height="11" fill="#14161f" />
+      <rect x="14" y="35" width="36" height="11" fill="#fff" />
     </svg>
   );
 }
@@ -275,6 +270,14 @@ export function LockIcon(props: IconProps) {
     <Svg {...props}>
       <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" />
       <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+    </Svg>
+  );
+}
+
+export function BooksIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 9h16M4 15h16" />
     </Svg>
   );
 }

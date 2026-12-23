@@ -87,9 +87,9 @@ describe('runMigrations', () => {
 
     expect(migrationsFolder).toBe(path.join(process.cwd(), 'drizzle'));
     expect(() => runMigrations(database, migrationsFolder)).not.toThrow();
-    expect(migrationCount(database)).toBe(6);
+    expect(migrationCount(database)).toBe(7);
     expect(() => runMigrations(database, migrationsFolder)).not.toThrow();
-    expect(migrationCount(database)).toBe(6);
+    expect(migrationCount(database)).toBe(7);
     const indexes = database.sqlite
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('customers_created_at_id_idx', 'invoices_created_at_id_idx', 'destinations_created_at_id_idx', 'chain_payments_newest_idx') ORDER BY name",

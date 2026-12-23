@@ -63,6 +63,10 @@ const operatorEnvSchema = z
       .enum(['true', 'false'])
       .default('false')
       .transform((value) => value === 'true'),
+    SANDBOX_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
   })
   .superRefine((value, context) => {
     if ((value.ASSET_CODE === undefined) !== (value.ASSET_DECIMALS === undefined)) {

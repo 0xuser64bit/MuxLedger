@@ -9,10 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function ConsoleLayout({ children }: Readonly<{ children: ReactNode }>) {
   const { env, readOnly } = await requireOperatorSession();
   const asset = assetDisplayConfig(env);
-  const assetLabel =
-    asset === null
-      ? 'Exact base units'
-      : `${asset.code} · ${asset.decimals} decimal${asset.decimals === 1 ? '' : 's'}`;
+  const assetLabel = asset === null ? 'base units' : asset.code;
 
   return (
     <ConsoleShell assetLabel={assetLabel} readOnly={readOnly}>

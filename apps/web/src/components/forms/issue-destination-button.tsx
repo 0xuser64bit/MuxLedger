@@ -24,7 +24,7 @@ export function IssueDestinationButton({ invoiceId }: { readonly invoiceId: stri
       <div className={styles.inlineActions}>
         <SubmitButton variant="accent" pendingText="Issuing destination…">
           <PlusIcon size={16} />
-          Issue destination now
+          Issue an address
         </SubmitButton>
       </div>
     </form>

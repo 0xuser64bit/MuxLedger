@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
+import { MuxedAddress } from '../../../components/address';
 import { CopyButton } from '../../../components/copy-button';
 import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
 import { Pagination } from '../../../components/pagination';
@@ -45,7 +46,7 @@ export default async function DestinationsPage({
   } catch (caught) {
     return (
       <>
-        <PageHeader title="Destinations" />
+        <PageHeader title="Addresses" />
         <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
       </>
     );
@@ -60,15 +61,15 @@ export default async function DestinationsPage({
   return (
     <>
       <PageHeader
-        title="Destinations"
-        description="Immutable CAP-84 virtual addresses. Each W… address resolves to the pooled contract and carries a unique uint64 muxed ID."
+        title="Addresses"
+        description="Every address pays into the same contract. The bold end says whose it is."
         actions={
           <>
             <RefreshButton />
             {readOnly ? null : (
               <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
                 <PlusIcon size={16} />
-                Issue destination
+                Issue address
               </Link>
             )}
           </>
@@ -111,13 +112,13 @@ export default async function DestinationsPage({
         <div className={styles.summaryBar}>
           <span>
             Showing {pageRangeLabel(data.total, data.offset, data.items.length)} of{' '}
-            {pluralize(data.total, 'destination')}
+            {pluralize(data.total, 'address', 'addresses')}
           </span>
           <span>
-            Invoice-linked <strong>{data.counts.invoiceLinked}</strong>
+            For invoices <strong>{data.counts.invoiceLinked}</strong>
           </span>
           <span>
-            Customer-only <strong>{data.counts.customerOnly}</strong>
+            For customers <strong>{data.counts.customerOnly}</strong>
           </span>
         </div>
       ) : null}
@@ -126,7 +127,7 @@ export default async function DestinationsPage({
         {data.items.length === 0 ? (
           query.length > 0 ? (
             <EmptyState
-              title="No destinations match this search"
+              title="No addresses match this search"
               description="Try part of a W… address, a muxed ID, a customer name, or an invoice reference."
               action={
                 <Link href="/destinations" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
@@ -136,7 +137,7 @@ export default async function DestinationsPage({
             />
           ) : (
             <EmptyState
-              title="No destinations issued yet"
+              title="No addresses yet"
               description={
                 readOnly
                   ? 'No destinations are present in the demo workspace.'
@@ -146,7 +147,7 @@ export default async function DestinationsPage({
                 readOnly ? undefined : (
                   <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
                     <PlusIcon size={16} />
-                    Issue destination
+                    Issue address
                   </Link>
                 )
               }
@@ -161,7 +162,7 @@ export default async function DestinationsPage({
                   <div className={styles.destinationRowMain}>
                     <div className={styles.destinationRowAddress}>
                       <Link href={`/destinations/${destination.id}`} className={styles.addressLink}>
-                        {destination.address}
+                        <MuxedAddress value={destination.address} />
                       </Link>
                       <CopyButton
                         value={destination.address}
@@ -185,7 +186,7 @@ export default async function DestinationsPage({
                         <span>Customer account</span>
                       )}
                       <span aria-hidden="true">·</span>
-                      <span className="mono">muxed ID {destination.muxedId}</span>
+                      <span className="mono">number {destination.muxedId}</span>
                     </div>
                   </div>
                   <div className={styles.destinationRowSide}>

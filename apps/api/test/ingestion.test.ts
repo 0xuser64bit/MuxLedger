@@ -16,6 +16,7 @@ import {
   makeTestEnv,
   migratedTestDatabase,
   testLogger,
+  emptyContractBalance,
 } from './helpers.js';
 import type { DatabaseClient } from '../src/db/client.js';
 import { customers, destinations, ingestionCursors } from '../src/db/schema.js';
@@ -90,6 +91,7 @@ function makeFakeRpc(
   return {
     state,
     rpc: {
+      getContractBalance: emptyContractBalance,
       async getHealth(): Promise<StellarRpcHealth> {
         state.healthCalls += 1;
         return { ...state.health };
@@ -225,7 +227,7 @@ describe('IngestionService cursor and retention policy', () => {
     expect(cursorValue(database)).toBe(101);
     expect(state.eventsCalls).toEqual([
       {
-        contractIds: [TEST_ASSET_CONTRACT_ID],
+        contractIds: [TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID],
         startLedger: 100,
         endLedger: 101,
         limit: 100,
@@ -453,7 +455,7 @@ describe('IngestionService verification and idempotency', () => {
     expect(cursorValue(database)).toBe(100);
   });
 
-  it('ignores unrelated, non-transfer, plain, and unsuccessful events and advances', async () => {
+  it('ignores unrelated, non-transfer, and unsuccessful events and advances', async () => {
     const database = setupDatabase();
     seedCustomerAndDestination(database, { muxedId: '42' });
     const events = [
@@ -464,7 +466,6 @@ describe('IngestionService verification and idempotency', () => {
       }),
       makeTestSacTransferEvent({ id: 'system', ledger: 99, type: 'system' }),
       makeTestSacTransferEvent({ id: 'mint', ledger: 99, eventName: 'mint' }),
-      makeTestSacTransferEvent({ id: 'plain', ledger: 99, muxedId: null }),
       makeTestSacTransferEvent({
         id: 'unsuccessful',
         ledger: 99,
@@ -475,7 +476,7 @@ describe('IngestionService verification and idempotency', () => {
 
     const result = await makeService(database, fake.rpc).pollOnce();
 
-    expect(result).toMatchObject({ inserted: 0, duplicates: 0, ignored: 5 });
+    expect(result).toMatchObject({ inserted: 0, duplicates: 0, ignored: 4 });
     expect(paymentRows(database)).toEqual([]);
     expect(fake.state.transactionCalls).toEqual([]);
     expect(cursorValue(database)).toBe(100);
@@ -633,8 +634,13 @@ describe('IngestionService pagination and bounds', () => {
       'event-3',
     ]);
     expect(fake.state.eventsCalls).toEqual([
-      { contractIds: [TEST_ASSET_CONTRACT_ID], startLedger: 100, endLedger: 102, limit: 2 },
-      { contractIds: [TEST_ASSET_CONTRACT_ID], cursor: 'page-1', limit: 2 },
+      {
+        contractIds: [TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID],
+        startLedger: 100,
+        endLedger: 102,
+        limit: 2,
+      },
+      { contractIds: [TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID], cursor: 'page-1', limit: 2 },
     ]);
     expect(cursorValue(database)).toBe(102);
   });

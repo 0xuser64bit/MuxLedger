@@ -93,6 +93,12 @@ function setup(body: unknown, status = 200) {
   return { client, calls };
 }
 
+const PAYMENT_WITH_REFUND = {
+  ...PAYMENT,
+  paymentRef: 'a'.repeat(64),
+  refundedAmountMinor: null,
+};
+
 describe('createApiClient reads', () => {
   it('sends authenticated, uncached requests and validates responses', async () => {
     const { client, calls } = setup([CUSTOMER]);
@@ -151,7 +157,7 @@ describe('createApiClient reads', () => {
       if (url.endsWith(`/invoices/${INVOICE.id}`)) return jsonResponse(INVOICE);
       if (url.endsWith('/destinations')) return jsonResponse([DESTINATION]);
       if (url.endsWith(`/destinations/${DESTINATION.id}`)) return jsonResponse(DESTINATION);
-      if (url.endsWith('/payments')) return jsonResponse([PAYMENT]);
+      if (url.endsWith('/payments')) return jsonResponse([PAYMENT_WITH_REFUND]);
       if (url.endsWith('/status')) return jsonResponse(STATUS);
       return jsonResponse({}, 404);
     };
@@ -165,7 +171,7 @@ describe('createApiClient reads', () => {
     expect(await client.getInvoice(INVOICE.id)).toEqual(INVOICE);
     expect(await client.getDestinations()).toEqual([DESTINATION]);
     expect(await client.getDestination(DESTINATION.id)).toEqual(DESTINATION);
-    expect(await client.getPayments()).toEqual([PAYMENT]);
+    expect(await client.getPayments()).toEqual([PAYMENT_WITH_REFUND]);
     expect(await client.getStatus()).toEqual(STATUS);
     expect(await client.getCustomer(CUSTOMER.id).catch(() => null)).toBeNull();
   });

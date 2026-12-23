@@ -21,11 +21,11 @@ export default function AppError({
         placeItems: 'center',
         minHeight: '100vh',
         padding: '2rem',
-        background: 'var(--paper-100)',
+        background: 'var(--canvas)',
       }}
     >
       <div style={{ display: 'grid', gap: '0.7rem', maxWidth: '30rem', textAlign: 'center' }}>
-        <p style={{ color: 'var(--rose)', fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+        <p style={{ color: 'var(--danger)', fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
           Something went wrong
         </p>
         <h1 style={{ fontSize: 'clamp(1.9rem, 4vw, 2.5rem)' }}>This view could not be rendered</h1>
@@ -38,9 +38,9 @@ export default function AppError({
             onClick={() => reset()}
             style={{
               padding: '0.55rem 1rem',
-              border: '1px solid var(--ink-900)',
+              border: '1px solid var(--ink)',
               borderRadius: '8px',
-              background: 'var(--ink-900)',
+              background: 'var(--ink)',
               color: '#fff',
               fontSize: '0.86rem',
               fontWeight: 600,

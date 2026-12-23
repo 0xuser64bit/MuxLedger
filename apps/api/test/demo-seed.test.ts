@@ -1,57 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
-import { seedDemoData } from '../src/db/demo-seed.js';
-import { migratedTestDatabase } from './helpers.js';
+import { buildApp } from '../src/app.js';
+import { DEMO_ASSET_CONTRACT_ID, DEMO_CONTRACT_ID, seedDemoData } from '../src/db/demo-seed.js';
+import { TEST_API_ACCESS_TOKEN, makeTestEnv, migratedTestDatabase, testLogger } from './helpers.js';
 
 describe('seedDemoData', () => {
-  it('inserts a coherent demo workspace from verified testnet transfer data', () => {
+  it('loads books that balance, and nothing more the second time', async () => {
     const database = migratedTestDatabase();
+    expect(seedDemoData(database)).toMatchObject({ invoices: 6, chainPayments: 7, refunds: 1 });
+    expect(Object.values(seedDemoData(database)).every((changes) => changes === 0)).toBe(true);
 
-    const first = seedDemoData(database);
-    expect(first.inserted).toEqual({
-      customers: 3,
-      invoices: 5,
-      destinations: 6,
-      payments: 7,
+    const config = makeTestEnv({
+      STELLAR_CONTRACT_ID: DEMO_CONTRACT_ID,
+      STELLAR_ASSET_CONTRACT_ID: DEMO_ASSET_CONTRACT_ID,
     });
-    expect(first.totals).toEqual({
-      customers: 3,
-      invoices: 5,
-      destinations: 6,
-      payments: 7,
-    });
-
-    // 5 invoice-attributed payments, 1 customer-account payment, 1 unmatched payment.
-    const attributed = database.sqlite
-      .prepare(
-        `SELECT COUNT(*) AS count FROM chain_payments p
-         JOIN destinations d ON d.id = p.destination_id
-         WHERE d.invoice_id IS NOT NULL`,
-      )
-      .get() as { count: number };
-    const customerOnly = database.sqlite
-      .prepare(
-        `SELECT COUNT(*) AS count FROM chain_payments p
-         JOIN destinations d ON d.id = p.destination_id
-         WHERE d.invoice_id IS NULL`,
-      )
-      .get() as { count: number };
-    const unmatched = database.sqlite
-      .prepare('SELECT COUNT(*) AS count FROM chain_payments WHERE destination_id IS NULL')
-      .get() as { count: number };
-    expect(attributed.count).toBe(5);
-    expect(customerOnly.count).toBe(1);
-    expect(unmatched.count).toBe(1);
-
-    // Re-running is idempotent and leaves totals unchanged.
-    const second = seedDemoData(database);
-    expect(second.inserted).toEqual({
-      customers: 0,
-      invoices: 0,
-      destinations: 0,
-      payments: 0,
-    });
-    expect(second.totals).toEqual(first.totals);
+    const app = buildApp({ config, logger: testLogger(config), database });
+    const headers = { authorization: `Bearer ${TEST_API_ACCESS_TOKEN}` };
+    const books = await app.inject({ url: '/v1/books', headers });
+    expect(books.json()).toMatchObject({ status: 'balanced', differenceMinor: '0' });
+    const invoices = await app.inject({ url: '/v1/invoices', headers });
+    expect(
+      invoices.json<{ reference: string; status: string }[]>().map(({ status }) => status),
+    ).toEqual(expect.arrayContaining(['paid', 'partial', 'unpaid']));
+    await app.close();
   });
 
   it('fails with a clear message when the database has not been migrated', () => {

@@ -1,0 +1,19 @@
+.address {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+
+.short {
+  white-space: nowrap;
+}
+
+.shared {
+  color: var(--text-muted);
+}
+
+.own {
+  display: inline-block;
+  color: var(--ink);
+  font-weight: 700;
+}

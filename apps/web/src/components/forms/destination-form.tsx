@@ -94,7 +94,7 @@ export function DestinationForm({
 
       <fieldset className={ui.field} style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className={ui.fieldLabel} style={{ marginBottom: '0.4rem' }}>
-          Attach destination to
+          Who is it for?
         </legend>
         <div className={styles.targetSwitch}>
           <label
@@ -110,9 +110,7 @@ export function DestinationForm({
               onChange={() => selectType('invoice')}
             />
             <span className={styles.targetTitle}>Invoice</span>
-            <span className={styles.targetHint}>
-              Reconciled against an expected amount on that invoice.
-            </span>
+            <span className={styles.targetHint}>Counts toward the amount due on that invoice.</span>
           </label>
           <label
             className={`${styles.targetOption ?? ''} ${customers.length === 0 ? (styles.targetOptionDisabled ?? '') : ''}`}
@@ -128,7 +126,7 @@ export function DestinationForm({
             />
             <span className={styles.targetTitle}>Customer account</span>
             <span className={styles.targetHint}>
-              Attributed to the customer without counting toward an invoice.
+              Belongs to the customer without counting toward an invoice.
             </span>
           </label>
         </div>
@@ -164,7 +162,7 @@ export function DestinationForm({
       </div>
 
       <div className={ui.formActions}>
-        <SubmitButton pendingText="Issuing destination…">Issue destination</SubmitButton>
+        <SubmitButton pendingText="Issuing destination…">Issue address</SubmitButton>
         <Link href="/destinations" className={`${ui.btn} ${ui.btnGhost ?? ''}`}>
           Cancel
         </Link>

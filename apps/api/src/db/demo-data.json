@@ -1,0 +1,312 @@
+{
+  "customers": [
+    {
+      "id": "0e2468ab-29e9-4ba3-80d9-d6c053bc3b4f",
+      "name": "Halcyon Freight",
+      "externalRef": "crm-1042",
+      "createdAt": "2026-12-23T07:27:24.802Z"
+    },
+    {
+      "id": "e6592b2f-f22f-4aea-bf8b-5d5db00291ba",
+      "name": "Tern & Ash Studio",
+      "externalRef": "crm-1043",
+      "createdAt": "2026-12-23T07:27:24.804Z"
+    },
+    {
+      "id": "3fd403e4-1e1c-4eea-8fd6-755086f92d2c",
+      "name": "Pavel Orlov",
+      "externalRef": "crm-1044",
+      "createdAt": "2026-12-23T07:27:24.805Z"
+    },
+    {
+      "id": "bea1985d-2644-47d6-a42e-63ce6283226f",
+      "name": "Zoë & Fils, Œuvres d’Art",
+      "externalRef": "crm-1045",
+      "createdAt": "2026-12-23T07:27:24.806Z"
+    }
+  ],
+  "invoices": [
+    {
+      "id": "da874ceb-a88e-4065-aab0-a87b7a2f9ec5",
+      "customerId": "0e2468ab-29e9-4ba3-80d9-d6c053bc3b4f",
+      "reference": "INV-2101",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "amountMinor": "1200000000",
+      "createdAt": "2026-12-23T07:27:24.807Z"
+    },
+    {
+      "id": "fe9db98f-f745-4f98-98d0-e3c3fd0c9e30",
+      "customerId": "e6592b2f-f22f-4aea-bf8b-5d5db00291ba",
+      "reference": "INV-2102",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "amountMinor": "485000000",
+      "createdAt": "2026-12-23T07:27:24.810Z"
+    },
+    {
+      "id": "ad5fa93b-3735-4126-b23c-f3c31dc82368",
+      "customerId": "3fd403e4-1e1c-4eea-8fd6-755086f92d2c",
+      "reference": "INV-2103",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "amountMinor": "3000000000",
+      "createdAt": "2026-12-23T07:27:24.811Z"
+    },
+    {
+      "id": "21ff3f82-b9dd-459d-902f-15e87510153f",
+      "customerId": "bea1985d-2644-47d6-a42e-63ce6283226f",
+      "reference": "INV-2104",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "amountMinor": "752500000",
+      "createdAt": "2026-12-23T07:27:24.813Z"
+    },
+    {
+      "id": "03c56cb6-e8a3-4ad7-943f-d70335c50d5e",
+      "customerId": "0e2468ab-29e9-4ba3-80d9-d6c053bc3b4f",
+      "reference": "INV-2105",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "amountMinor": "640000000",
+      "createdAt": "2026-12-23T07:27:24.814Z"
+    },
+    {
+      "id": "d57f9ddf-ea08-4132-a863-04f969ff36e1",
+      "customerId": "bea1985d-2644-47d6-a42e-63ce6283226f",
+      "reference": "INV-2106",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "amountMinor": "180000000",
+      "createdAt": "2026-12-23T07:27:24.815Z"
+    }
+  ],
+  "destinations": [
+    {
+      "id": "cbccb598-821f-446a-b5d0-26ca68631a7c",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "13607800785575597360",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZPGYT23Z5A6VGDTQ4",
+      "customerId": "0e2468ab-29e9-4ba3-80d9-d6c053bc3b4f",
+      "invoiceId": "da874ceb-a88e-4065-aab0-a87b7a2f9ec5",
+      "createdAt": "2026-12-23T07:27:24.809Z"
+    },
+    {
+      "id": "c8273d8f-e533-497d-b260-76e457b75295",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "4023332218695012592",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHYN6VX5LBZM2Q6DROM",
+      "customerId": "e6592b2f-f22f-4aea-bf8b-5d5db00291ba",
+      "invoiceId": "fe9db98f-f745-4f98-98d0-e3c3fd0c9e30",
+      "createdAt": "2026-12-23T07:27:24.811Z"
+    },
+    {
+      "id": "e40834e7-0fe7-4bc9-98b4-c346677afd9f",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "9948951248671669485",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZCQRYZZORQH45WXX6",
+      "customerId": "3fd403e4-1e1c-4eea-8fd6-755086f92d2c",
+      "invoiceId": "ad5fa93b-3735-4126-b23c-f3c31dc82368",
+      "createdAt": "2026-12-23T07:27:24.812Z"
+    },
+    {
+      "id": "93df3b8f-fbcf-4d32-8e04-47723ad9800f",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "5781907174449069048",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHYUB5OXYPSUN37BQUG",
+      "customerId": "bea1985d-2644-47d6-a42e-63ce6283226f",
+      "invoiceId": "21ff3f82-b9dd-459d-902f-15e87510153f",
+      "createdAt": "2026-12-23T07:27:24.813Z"
+    },
+    {
+      "id": "baa5c435-f0b6-4516-86f9-7385f02f3de1",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "6644894787213426836",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHYXBXNCNFDM4ASSGH6",
+      "customerId": "0e2468ab-29e9-4ba3-80d9-d6c053bc3b4f",
+      "invoiceId": "03c56cb6-e8a3-4ad7-943f-d70335c50d5e",
+      "createdAt": "2026-12-23T07:27:24.814Z"
+    },
+    {
+      "id": "a6860c40-6e72-466f-a51a-521343f82dc3",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "17870235165577396896",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ5772QZ5R32CUASLW",
+      "customerId": "bea1985d-2644-47d6-a42e-63ce6283226f",
+      "invoiceId": "d57f9ddf-ea08-4132-a863-04f969ff36e1",
+      "createdAt": "2026-12-23T07:27:24.815Z"
+    },
+    {
+      "id": "2b491f3a-f325-495f-a62b-8ecd04b81d06",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "muxedId": "8969318641001286520",
+      "address": "WBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHY7DZNPEFEK6LPAA5G",
+      "customerId": "3fd403e4-1e1c-4eea-8fd6-755086f92d2c",
+      "invoiceId": null,
+      "createdAt": "2026-12-23T07:27:24.816Z"
+    }
+  ],
+  "chainPayments": [
+    {
+      "eventId": "0027476791283236864-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "4023332218695012592",
+      "destinationId": "c8273d8f-e533-497d-b260-76e457b75295",
+      "fromAddress": "GATC3MSCPA3V2TCYLX25DQ5YYZJ5STI4AW2BWGNNXG2FAANSJJLQ6CT6",
+      "amountMinor": "600000000",
+      "txHash": "5707e5d83a9f98986593c4e0485c07125325168636cf776d9e199e89e7df7f0f",
+      "ledger": 6397439,
+      "transactionIndex": 20,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:27:33Z",
+      "ingestedAt": "2026-12-23T07:28:29.990Z",
+      "paymentRef": "0f64bad29fc91d24057329bf1dccdb6de83896d6886c6d5d0e4077f8a5b9940a"
+    },
+    {
+      "eventId": "0027476791283245056-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "5781907174449069048",
+      "destinationId": "93df3b8f-fbcf-4d32-8e04-47723ad9800f",
+      "fromAddress": "GC7R63Z6D3USTHJHWYDB3XBMHBVBKJ23SC374JB2DXA2ZXAC4QTVHGWJ",
+      "amountMinor": "752500000",
+      "txHash": "9c9fa295628a31dada3d496cebc65e12d329372b8189c16118f1c98d8b06b4a3",
+      "ledger": 6397439,
+      "transactionIndex": 22,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:27:33Z",
+      "ingestedAt": "2026-12-23T07:28:30.258Z",
+      "paymentRef": "d7e88436042dcf345dba8f5fe0f704dd4102d335363413a9cdb473257f0ebf3a"
+    },
+    {
+      "eventId": "0027476791283294208-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "9948951248671669485",
+      "destinationId": "e40834e7-0fe7-4bc9-98b4-c346677afd9f",
+      "fromAddress": "GBDRNLASMRODMWM5UGPZ2AG34UPFM2FJB5B6QATRR2DZR7MZJNTTZ5KH",
+      "amountMinor": "900000000",
+      "txHash": "f98f1d8a9601cc674f63687ace3a1f399d73e0f8b04f96cea2bea5f216e5ef4d",
+      "ledger": 6397439,
+      "transactionIndex": 34,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:27:33Z",
+      "ingestedAt": "2026-12-23T07:28:30.595Z",
+      "paymentRef": "27bc53a79cb7b006a3fde8cf3ca054fe019b0da341de9f80b4a0a85fee07b1f9"
+    },
+    {
+      "eventId": "0027476791283322880-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "13607800785575597360",
+      "destinationId": "cbccb598-821f-446a-b5d0-26ca68631a7c",
+      "fromAddress": "GCA2KVR6WSKFPEH6E5VBBNGNECHML5QI2PFUE7QX5S5G7W3RWREWTSXU",
+      "amountMinor": "1200000000",
+      "txHash": "dcb7b33c73891fa5c84fb0d906ed7b862145a5283d063a66ba7c070a9673c0b6",
+      "ledger": 6397439,
+      "transactionIndex": 41,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:27:33Z",
+      "ingestedAt": "2026-12-23T07:28:30.858Z",
+      "paymentRef": "5a06d3f260766fc962ec98bd3aa5b51301aa284a8ba942118fa65d03fe23e505"
+    },
+    {
+      "eventId": "0027476872887611392-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "424242",
+      "destinationId": null,
+      "fromAddress": "GAYRCTEEH62B2SDPGUAXDAKAAS5IQC42GIV72MEXRYWHRJVIVPDQFYF5",
+      "amountMinor": "30000000",
+      "txHash": "5e63bbaab9699711a25532e464202c7c31ddcc45242d9961a256ab18cc125311",
+      "ledger": 6397458,
+      "transactionIndex": 19,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:29:08Z",
+      "ingestedAt": "2026-12-23T07:29:09.577Z",
+      "paymentRef": "06fd25539a204fba1284a3359ecc0e414b6aecb203ac2b7fb25d00b562577553"
+    },
+    {
+      "eventId": "0027476872887615488-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "6644894787213426836",
+      "destinationId": "baa5c435-f0b6-4516-86f9-7385f02f3de1",
+      "fromAddress": "GCGZZV36Z5CO3KQGWG7ZQSLFVMZXKIX4YV2GYHJ7DAVS3JMW5JJ6CHGB",
+      "amountMinor": "400000000",
+      "txHash": "5832ea8c79a6ef69c1a3349261118e2c409d45da3b7f2bb41c9c6a267a50b305",
+      "ledger": 6397458,
+      "transactionIndex": 20,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:29:08Z",
+      "ingestedAt": "2026-12-23T07:29:09.827Z",
+      "paymentRef": "7227978dac457587a5b79cd46628783c45650096d9de15ff59c33dd506c13be8"
+    },
+    {
+      "eventId": "0027476872887623680-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "muxedId": "8969318641001286520",
+      "destinationId": "2b491f3a-f325-495f-a62b-8ecd04b81d06",
+      "fromAddress": "GAF3MDQF4RGVJP7DRQTKASAO633MOOPBKK2SXOBVS6GEFY4TSWM5PNNS",
+      "amountMinor": "250000000",
+      "txHash": "b5283e164a9bdab48b2a45b72d385c1cb82b3e4d2e794ae8e6e49a4beffaacc0",
+      "ledger": 6397458,
+      "transactionIndex": 22,
+      "operationIndex": 0,
+      "eventLedgerClosedAt": "2026-12-23T07:29:08Z",
+      "ingestedAt": "2026-12-23T07:29:10.077Z",
+      "paymentRef": "81d9d73f5557c114c97e3c62539884a38e6567f2ddd1ed23f464de5009d134b3"
+    }
+  ],
+  "treasuryMovements": [
+    {
+      "eventId": "0027476851412795392-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "direction": "out",
+      "counterparty": "GATC3MSCPA3V2TCYLX25DQ5YYZJ5STI4AW2BWGNNXG2FAANSJJLQ6CT6",
+      "amountMinor": "115000000",
+      "txHash": "4394ed5389d2460bd1a308eab665f58d1f615358bfe9f7fa7988b0c0701c2fc2",
+      "ledger": 6397453,
+      "eventLedgerClosedAt": "2026-12-23T07:28:43Z",
+      "ingestedAt": "2026-12-23T07:28:45.578Z"
+    },
+    {
+      "eventId": "0027476860002693120-0000000000",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "direction": "out",
+      "counterparty": "GDAXKGRD73NZYUUHBEFH4FED7BLGDOQE5QL45E2NBQOQSCFDZ2AP422W",
+      "amountMinor": "3287500000",
+      "txHash": "7af312c37064f3d4b18a2c2e4e0ac6a42c9cbeb742644eb63f82e00688755bea",
+      "ledger": 6397455,
+      "eventLedgerClosedAt": "2026-12-23T07:28:53Z",
+      "ingestedAt": "2026-12-23T07:28:56.095Z"
+    }
+  ],
+  "refunds": [
+    {
+      "eventId": "0027476851412795392-0000000001",
+      "contractId": "CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "assetContractId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "paymentRef": "0f64bad29fc91d24057329bf1dccdb6de83896d6886c6d5d0e4077f8a5b9940a",
+      "toAddress": "GATC3MSCPA3V2TCYLX25DQ5YYZJ5STI4AW2BWGNNXG2FAANSJJLQ6CT6",
+      "amountMinor": "115000000",
+      "txHash": "4394ed5389d2460bd1a308eab665f58d1f615358bfe9f7fa7988b0c0701c2fc2",
+      "ledger": 6397453,
+      "eventLedgerClosedAt": "2026-12-23T07:28:43Z",
+      "ingestedAt": "2026-12-23T07:28:45.966Z"
+    }
+  ],
+  "ingestionCursors": [
+    {
+      "streamKey": "testnet:CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC:CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2",
+      "nextLedger": 6397459,
+      "updatedAt": "2026-12-23T07:29:08.807Z",
+      "lastPolledAt": "2026-12-23T07:29:08.807Z",
+      "lastPollStatus": "processed",
+      "lastPollErrorCode": null,
+      "latestLedger": 6397458,
+      "oldestLedger": 6276499,
+      "balanceMinor": "730000000",
+      "balanceModifiedLedger": 6397458,
+      "balanceCheckedAt": "2026-12-23T07:29:10.321Z"
+    }
+  ]
+}

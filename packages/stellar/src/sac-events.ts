@@ -31,8 +31,9 @@ export type SacIgnoredReason =
   | 'other_asset_contract'
   | 'unsuccessful_call'
   | 'not_transfer'
-  | 'other_destination_contract'
-  | 'plain_transfer';
+  | 'other_parties'
+  | 'self_transfer'
+  | 'zero_amount';
 
 export interface SacTransferPayment {
   readonly eventId: string;
@@ -48,9 +49,24 @@ export interface SacTransferPayment {
   readonly muxedId: Uint64String;
 }
 
+/** Money that moved without identifying a deposit address. */
+export interface SacMovement {
+  readonly eventId: string;
+  readonly ledger: number;
+  readonly ledgerClosedAt: string;
+  readonly txHash: string;
+  readonly assetContractId: string;
+  readonly contractId: string;
+  /** `in` is a deposit to the bare `C...` address; `out` left the contract. */
+  readonly direction: 'in' | 'out';
+  readonly counterparty: string;
+  readonly amountMinor: I128Amount;
+}
+
 export type SacEventClassification =
   | { readonly kind: 'ignored'; readonly reason: SacIgnoredReason }
-  | { readonly kind: 'transfer'; readonly payment: SacTransferPayment };
+  | { readonly kind: 'transfer'; readonly payment: SacTransferPayment }
+  | { readonly kind: 'movement'; readonly movement: SacMovement };
 
 export class SacEventError extends Error {
   readonly code = 'INVALID_SAC_EVENT';
@@ -91,14 +107,63 @@ function decodeNative(value: ScVal, detail: string): unknown {
   }
 }
 
+function decodeInteger(value: ScVal, type: 'scvI128' | 'scvU64', detail: string): bigint {
+  if (value.type !== type) {
+    malformed(detail);
+  }
+  const native = decodeNative(value, detail);
+  if (typeof native !== 'bigint') {
+    malformed(detail);
+  }
+  return native;
+}
+
+/**
+ * Reads transfer data, which is a bare `i128` or a map with `amount` and an
+ * optional `to_muxed_id`. SEP-41 permits extra map keys, so they are skipped.
+ */
+function decodeTransferData(value: ScVal): { amount: bigint; muxedId: bigint | null } {
+  if (value.type === 'scvI128') {
+    return { amount: decodeInteger(value, 'scvI128', 'amount is not an i128'), muxedId: null };
+  }
+  if (value.type !== 'scvMap' || !value.map) {
+    malformed('value is not a map');
+  }
+
+  let amount: bigint | null = null;
+  let muxedId: bigint | null = null;
+
+  for (const entry of value.map) {
+    if (entry.key.type !== 'scvSymbol') {
+      continue;
+    }
+    const key = entry.key.sym.toString();
+    if (key === 'amount') {
+      if (amount !== null) {
+        malformed('duplicate amount key');
+      }
+      amount = decodeInteger(entry.val, 'scvI128', 'amount is not an i128');
+    } else if (key === 'to_muxed_id') {
+      if (muxedId !== null) {
+        malformed('duplicate to_muxed_id key');
+      }
+      muxedId = decodeInteger(entry.val, 'scvU64', 'to_muxed_id is not a u64');
+    }
+  }
+
+  if (amount === null) {
+    malformed('map is missing the amount');
+  }
+  return { amount, muxedId };
+}
+
 /**
  * Classifies an event emitted by the configured SAC contract.
  *
- * Unrelated events are returned as `ignored` without error. A `transfer` event
- * that targets the configured destination contract is decoded strictly; any
- * malformed field throws `SacEventError` so ingestion fails closed. Extra data
- * map keys are ignored as permitted by SEP-41. No ScVal payload or rejected
- * value is echoed in an error message.
+ * Transfers that do not touch the pooled contract are ignored. Transfers that
+ * do are decoded strictly, and a malformed field throws `SacEventError` so
+ * ingestion stops instead of skipping money. No rejected value is echoed in an
+ * error message.
  */
 export function parseSacTransferEvent(
   event: StellarContractEvent,
@@ -132,110 +197,67 @@ export function parseSacTransferEvent(
   const from = decodeAddress(event.topics[1] as ScVal, 'source topic is not an address');
   const to = decodeAddress(event.topics[2] as ScVal, 'destination topic is not an address');
 
-  if (to.type !== 'contract' || to.toString() !== expected.destinationContractId) {
-    return { kind: 'ignored', reason: 'other_destination_contract' };
+  const incoming = to.toString() === expected.destinationContractId;
+  const outgoing = from.toString() === expected.destinationContractId;
+  if (!incoming && !outgoing) {
+    return { kind: 'ignored', reason: 'other_parties' };
+  }
+  if (incoming && outgoing) {
+    return { kind: 'ignored', reason: 'self_transfer' };
   }
 
   // Current SAC events append a SEP-11 asset string as a fourth topic; the
   // three-topic CAP-84 form is also accepted.
-  if (event.topics.length === 4) {
-    const assetTopic = event.topics[3] as ScVal;
-    if (assetTopic.type !== 'scvString') {
-      malformed('asset topic is not a string');
-    }
+  if (event.topics.length === 4 && (event.topics[3] as ScVal).type !== 'scvString') {
+    malformed('asset topic is not a string');
   }
 
-  const value = event.value;
-  if (value.type === 'scvI128') {
-    return { kind: 'ignored', reason: 'plain_transfer' };
-  }
-  if (value.type !== 'scvMap' || !value.map) {
-    malformed('value is not a map');
-  }
+  const { amount, muxedId } = decodeTransferData(event.value);
 
-  let amountMinor: I128Amount | undefined;
-  let muxedId: Uint64String | undefined;
-  let sawAmount = false;
-  let sawMuxedId = false;
-
-  for (const entry of value.map) {
-    if (entry.key.type !== 'scvSymbol') {
-      continue;
-    }
-
-    const key = entry.key.sym.toString();
-
-    if (key === 'amount') {
-      if (sawAmount) {
-        malformed('duplicate amount key');
-      }
-      sawAmount = true;
-
-      if (entry.val.type !== 'scvI128') {
-        malformed('amount is not an i128');
-      }
-      const native = decodeNative(entry.val, 'amount could not be decoded');
-      if (typeof native !== 'bigint') {
-        malformed('amount did not decode to an integer');
-      }
-      try {
-        amountMinor = parsePositiveI128(native.toString());
-      } catch {
-        malformed('amount is invalid');
-      }
-    } else if (key === 'to_muxed_id') {
-      if (sawMuxedId) {
-        malformed('duplicate to_muxed_id key');
-      }
-      sawMuxedId = true;
-
-      if (entry.val.type !== 'scvU64') {
-        malformed('to_muxed_id is not a u64');
-      }
-      const native = decodeNative(entry.val, 'to_muxed_id could not be decoded');
-      if (typeof native !== 'bigint') {
-        malformed('to_muxed_id did not decode to an integer');
-      }
-      try {
-        muxedId = parseUint64(native.toString());
-      } catch {
-        malformed('to_muxed_id is invalid');
-      }
-    }
+  // The SAC accepts zero-value transfers from anyone. Treating one as malformed
+  // would let any account halt ingestion.
+  if (amount === 0n) {
+    return { kind: 'ignored', reason: 'zero_amount' };
   }
 
-  if (!sawMuxedId) {
-    return { kind: 'ignored', reason: 'plain_transfer' };
+  let amountMinor: I128Amount;
+  try {
+    amountMinor = parsePositiveI128(amount.toString());
+  } catch {
+    malformed('amount is invalid');
   }
 
-  if (!amountMinor || !muxedId) {
-    malformed('map is missing a required field');
-  }
+  const shared = {
+    eventId: event.id,
+    ledger: event.ledger,
+    ledgerClosedAt: event.ledgerClosedAt,
+    txHash: event.txHash,
+    assetContractId: expected.assetContractId,
+    contractId: expected.destinationContractId,
+    amountMinor,
+  };
 
-  const fromAddress = from.toString();
-  if (
-    from.type !== 'account' &&
-    from.type !== 'contract' &&
-    from.type !== 'muxedAccount' &&
-    from.type !== 'muxedContract'
-  ) {
-    malformed('source address type is unsupported');
+  if (outgoing) {
+    return {
+      kind: 'movement',
+      movement: { ...shared, direction: 'out', counterparty: to.toString() },
+    };
+  }
+  if (muxedId === null) {
+    return {
+      kind: 'movement',
+      movement: { ...shared, direction: 'in', counterparty: from.toString() },
+    };
   }
 
   return {
     kind: 'transfer',
     payment: {
-      eventId: event.id,
-      ledger: event.ledger,
-      ledgerClosedAt: event.ledgerClosedAt,
-      txHash: event.txHash,
+      ...shared,
       transactionIndex: event.transactionIndex,
       operationIndex: event.operationIndex,
-      assetContractId: expected.assetContractId,
-      contractId: to.toString(),
-      fromAddress,
-      amountMinor,
-      muxedId,
+      fromAddress: from.toString(),
+      muxedId: parseUint64(muxedId.toString()),
     },
   };
 }

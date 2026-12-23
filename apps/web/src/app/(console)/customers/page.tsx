@@ -60,7 +60,7 @@ export default async function CustomersPage({
     <>
       <PageHeader
         title="Customers"
-        description="Businesses and people whose invoices and destinations are attributed in this ledger."
+        description="Who you bill, and what they still owe."
         actions={
           <>
             <RefreshButton />
@@ -137,7 +137,7 @@ export default async function CustomersPage({
             ) : (
               <EmptyState
                 title="No customers yet"
-                description="Add the customer you are invoicing. You can store your CRM or billing reference alongside the name."
+                description="Add who you are billing. You can keep your own reference next to the name."
                 action={
                   readOnly ? undefined : (
                     <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>

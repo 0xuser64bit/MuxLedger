@@ -6,6 +6,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Env } from '../config/env.js';
 import type { DatabaseClient } from '../db/client.js';
 import { registerBearerAuth } from '../modules/auth/bearer.js';
+import { BooksService } from '../modules/books/service.js';
+import { CheckoutService } from '../modules/checkout/service.js';
 import { registerCustomerRoutes } from '../modules/customers/routes.js';
 import { CustomerService } from '../modules/customers/service.js';
 import { registerDestinationRoutes } from '../modules/destinations/routes.js';
@@ -18,6 +20,7 @@ import { registerReconciliationRoutes } from '../modules/reconciliation/routes.j
 import { ReconciliationService } from '../modules/reconciliation/service.js';
 import { registerStatusRoutes } from '../modules/status/routes.js';
 import { StatusService } from '../modules/status/service.js';
+import { listWebhookDeliveries } from '../modules/webhooks/service.js';
 
 export interface ProductRuntime {
   readonly newId?: () => string;
@@ -60,6 +63,8 @@ export async function registerV1Routes(
   });
   const reconciliationService = new ReconciliationService({ database });
   const operatorViewService = new OperatorViewService({ database });
+  const booksService = new BooksService({ database, config });
+  const checkoutService = new CheckoutService({ database, reconciliation: reconciliationService });
   const statusService = new StatusService({ database, config });
 
   await app.register(
@@ -71,6 +76,14 @@ export async function registerV1Routes(
       registerReconciliationRoutes(scoped, reconciliationService);
       registerOperatorViewRoutes(scoped, operatorViewService);
       registerStatusRoutes(scoped, statusService);
+      scoped.get('/books', async () => booksService.getBooks());
+      scoped.get<{ Params: { id: string } }>('/checkout/:id', async (request) =>
+        checkoutService.get(request.params.id),
+      );
+      scoped.get('/webhooks/deliveries', async () => ({
+        enabled: config.WEBHOOK_URL !== undefined,
+        items: listWebhookDeliveries(database),
+      }));
     },
     { prefix: '/v1' },
   );

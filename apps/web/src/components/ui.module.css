@@ -13,8 +13,9 @@
 }
 
 .pageTitle {
-  font-size: clamp(1.9rem, 3.2vw, 2.55rem);
-  letter-spacing: -0.03em;
+  font-size: clamp(2rem, 3.4vw, 2.75rem);
+  font-weight: 700;
+  letter-spacing: -0.04em;
   overflow-wrap: anywhere;
 }
 
@@ -43,19 +44,18 @@
   padding: 0.5rem 0.95rem;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 0.86rem;
+  font-size: 0.92rem;
   font-weight: 600;
-  letter-spacing: -0.005em;
   line-height: 1.1;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
-    transform 140ms ease;
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    transform 160ms var(--ease-out);
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -63,36 +63,35 @@
 }
 
 .btnPrimary {
-  background: var(--ink-900);
-  border-color: var(--ink-900);
-  color: var(--text-invert);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
 }
 
 .btnPrimary:hover:not(:disabled) {
-  background: var(--ink-800);
-  border-color: var(--ink-800);
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
 }
 
 .btnAccent {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--ink);
+  border-color: var(--ink);
   color: #fff;
 }
 
 .btnAccent:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 
 .btnSecondary {
-  background: var(--paper-0);
+  background: var(--surface);
   border-color: var(--line);
   color: var(--text);
 }
 
 .btnSecondary:hover:not(:disabled) {
-  border-color: var(--ink-600);
-  background: var(--paper-50);
+  border-color: var(--text-muted);
 }
 
 .btnGhost {
@@ -102,7 +101,7 @@
 }
 
 .btnGhost:hover:not(:disabled) {
-  background: rgba(19, 32, 30, 0.06);
+  background: var(--track);
   color: var(--text);
 }
 
@@ -154,20 +153,20 @@
   font-size: 0.76rem;
   font-weight: 600;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
 }
 
 .pageLink:hover {
   border-color: var(--line);
-  background: var(--paper-0);
+  background: var(--surface);
   color: var(--text);
 }
 
 .pageLinkActive {
-  background: var(--ink-900) !important;
-  color: var(--text-invert) !important;
+  background: var(--ink) !important;
+  color: var(--surface) !important;
 }
 
 .pageEllipsis {
@@ -193,10 +192,9 @@
 }
 
 .panel {
-  border: 1px solid var(--line-soft);
+  min-width: 0;
   border-radius: var(--radius-lg);
-  background: var(--paper-0);
-  box-shadow: var(--shadow-soft);
+  background: var(--surface);
 }
 
 .panelHeader {
@@ -208,9 +206,7 @@
 }
 
 .panelTitle {
-  font-family: var(--font-serif);
-  font-size: 1.28rem;
-  letter-spacing: -0.02em;
+  font-size: 1.15rem;
 }
 
 .panelSubtitle {
@@ -231,77 +227,84 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  color: var(--accent-strong);
+  color: var(--ink);
   font-size: 0.82rem;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .sectionLink:hover {
-  color: var(--ink-950);
+  color: var(--ink);
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.2rem 0.55rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 0.73rem;
+  gap: 0.4rem;
+  font-size: 0.85rem;
   font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
 }
 
 .badge::before {
-  width: 0.4rem;
-  height: 0.4rem;
+  width: 0.62rem;
+  height: 0.62rem;
+  border: 1.5px solid var(--ink);
   border-radius: 50%;
-  background: currentColor;
   content: '';
 }
 
 .badgeUnpaid {
-  background: var(--paper-100);
-  border-color: var(--line-soft);
   color: var(--text-soft);
 }
 
 .badgePartial {
-  background: var(--amber-soft);
-  border-color: var(--amber-line);
-  color: var(--amber);
+  color: var(--ink);
 }
 
 .badgePaid {
-  background: var(--accent-soft);
-  border-color: #b8ddd2;
-  color: var(--accent-strong);
+  color: var(--ink);
 }
 
 .badgeOverpaid {
-  background: var(--blue-soft);
-  border-color: #bdd4e8;
-  color: var(--blue);
+  color: var(--ink);
+}
+
+/* The dot fills the way the invoice does. */
+.badgePartial::before {
+  background: linear-gradient(90deg, var(--money) 50%, transparent 50%);
+}
+
+.badgePaid::before,
+.attributionInvoice::before,
+.attributionCustomer::before {
+  background: var(--money);
+}
+
+.badgeOverpaid::before {
+  background: var(--money);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--ink);
+  margin: 0 0.2rem;
+}
+
+.attributionUnmatched::before {
+  border-color: var(--danger);
+  border-style: dashed;
 }
 
 .attributionInvoice {
-  background: var(--accent-soft);
-  border-color: #b8ddd2;
-  color: var(--accent-strong);
+  color: var(--ink);
 }
 
 .attributionCustomer {
-  background: var(--blue-soft);
-  border-color: #bdd4e8;
-  color: var(--blue);
+  color: var(--ink);
 }
 
 .attributionUnmatched {
-  background: var(--rose-soft);
-  border-color: var(--rose-line);
-  color: var(--rose);
+  color: var(--danger);
 }
 
 .emptyState {
@@ -313,21 +316,12 @@
 }
 
 .emptyIcon {
-  display: grid;
-  place-items: center;
-  width: 2.8rem;
-  height: 2.8rem;
-  margin-bottom: 0.3rem;
-  border: 1px solid var(--line-soft);
-  border-radius: 50%;
-  background: var(--paper-50);
   color: var(--text-muted);
 }
 
 .emptyTitle {
-  font-family: var(--font-serif);
-  font-size: 1.15rem;
-  font-weight: 500;
+  font-size: 1.1rem;
+  font-weight: 650;
 }
 
 .emptyDescription {
@@ -346,10 +340,10 @@
   align-items: flex-start;
   gap: 0.9rem;
   padding: 1.1rem 1.25rem;
-  border: 1px solid var(--rose-line);
+  border: 1px solid var(--danger-line);
   border-radius: var(--radius-md);
-  background: var(--rose-soft);
-  color: #6f1c34;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .errorPanelIcon {
@@ -380,20 +374,20 @@
   padding: 0.28rem 0.58rem;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: var(--paper-0);
+  background: var(--surface);
   color: var(--text-soft);
   font-size: 0.74rem;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   transition:
-    border-color 140ms ease,
-    color 140ms ease,
-    background-color 140ms ease;
+    border-color 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out);
 }
 
 .copyButton:hover {
-  border-color: var(--ink-600);
+  border-color: var(--text-muted);
   color: var(--text);
 }
 
@@ -403,13 +397,13 @@
 }
 
 .copyButtonCopied {
-  border-color: #b8ddd2;
-  color: var(--accent-strong);
+  border-color: var(--money-line);
+  color: var(--ink);
 }
 
 .copyButtonError {
-  border-color: var(--rose-line);
-  color: var(--rose);
+  border-color: var(--danger-line);
+  color: var(--danger);
 }
 
 .copyLabels {
@@ -458,34 +452,34 @@
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  background: var(--paper-0);
+  background: var(--surface);
   color: var(--text);
   font-size: 0.9rem;
   transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease;
+    border-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
 }
 
 .input::placeholder {
-  color: #98a29d;
+  color: var(--text-muted);
 }
 
 .input:hover,
 .select:hover {
-  border-color: #bcb4a0;
+  border-color: var(--text-muted);
 }
 
 .input:focus,
 .select:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(14, 122, 101, 0.14);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--focus-halo);
 }
 
 .input[aria-invalid='true'],
 .select[aria-invalid='true'] {
-  border-color: var(--rose);
-  box-shadow: 0 0 0 3px rgba(161, 43, 76, 0.12);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 
 .select {
@@ -497,7 +491,7 @@
 }
 
 .fieldError {
-  color: var(--rose);
+  color: var(--danger);
   font-size: 0.78rem;
   line-height: 1.35;
 }
@@ -520,10 +514,10 @@
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.65rem 0.8rem;
-  border: 1px solid var(--rose-line);
+  border: 1px solid var(--danger-line);
   border-radius: var(--radius-sm);
-  background: var(--rose-soft);
-  color: #6f1c34;
+  background: var(--danger-soft);
+  color: var(--danger);
   font-size: 0.83rem;
   line-height: 1.45;
 }
@@ -532,12 +526,8 @@
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid #b8ddd2;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: 0.83rem;
+  color: var(--text-soft);
+  font-size: 0.88rem;
   line-height: 1.45;
 }
 
@@ -562,7 +552,7 @@
 }
 
 .backLink:hover {
-  color: var(--ink-950);
+  color: var(--ink);
 }
 
 .kvList {
@@ -609,13 +599,11 @@
 }
 
 .table th {
-  padding: 0.68rem 0.95rem;
+  padding: 0.5rem 0.95rem 0.6rem;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(250, 248, 242, 0.7);
   color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-size: 0.82rem;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
 }
@@ -643,11 +631,11 @@
 }
 
 .table tbody tr {
-  transition: background-color 120ms ease;
+  transition: background-color 120ms var(--ease-out);
 }
 
 .table tbody tr:hover {
-  background: rgba(243, 240, 231, 0.48);
+  background: var(--surface-subtle);
 }
 
 .num {
@@ -687,14 +675,15 @@
 }
 
 .rowLink {
-  color: var(--accent-strong);
   font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
 
 .rowLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: var(--ink);
 }
 
 .mutedText {
@@ -774,6 +763,11 @@
   }
 
   .table td.cellActions::before {
+    display: none;
+  }
+
+  /* The row title already links there. */
+  .table td.cellActions:has(> .mutedText) {
     display: none;
   }
 

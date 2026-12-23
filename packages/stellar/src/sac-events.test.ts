@@ -158,7 +158,7 @@ describe('parseSacTransferEvent', () => {
     });
     expect(parseSacTransferEvent(otherDestination, expected)).toEqual({
       kind: 'ignored',
-      reason: 'other_destination_contract',
+      reason: 'other_parties',
     });
 
     // An account destination cannot match the configured pooled contract.
@@ -167,27 +167,56 @@ describe('parseSacTransferEvent', () => {
     });
     expect(parseSacTransferEvent(accountDestination, expected)).toEqual({
       kind: 'ignored',
-      reason: 'other_destination_contract',
+      reason: 'other_parties',
     });
   });
 
-  it('ignores plain transfers and unsuccessful contract calls', () => {
-    const plain = makeEvent({ value: nativeToScVal(100n, { type: 'i128' }) });
-    expect(parseSacTransferEvent(plain, expected)).toEqual({
-      kind: 'ignored',
-      reason: 'plain_transfer',
-    });
+  it('reports deposits without a muxed id as untagged movements', () => {
+    for (const value of [nativeToScVal(100n, { type: 'i128' }), transferValue(100n)]) {
+      expect(parseSacTransferEvent(makeEvent({ value }), expected)).toMatchObject({
+        kind: 'movement',
+        movement: { direction: 'in', counterparty: FROM_ACCOUNT, amountMinor: '100' },
+      });
+    }
+  });
 
-    const mapWithoutId = makeEvent({ value: transferValue(100n) });
-    expect(parseSacTransferEvent(mapWithoutId, expected)).toEqual({
-      kind: 'ignored',
-      reason: 'plain_transfer',
-    });
+  it('reports transfers from the pooled contract as outgoing movements', () => {
+    const topics = [
+      symbolTopic('transfer'),
+      addressTopic(DESTINATION_CONTRACT),
+      addressTopic(FROM_ACCOUNT),
+    ];
+    // A refund to a muxed account also carries `to_muxed_id`. It is not a deposit.
+    for (const value of [transferValue(75n), transferValue(75n, 9n)]) {
+      expect(parseSacTransferEvent(makeEvent({ topics, value }), expected)).toMatchObject({
+        kind: 'movement',
+        movement: { direction: 'out', counterparty: FROM_ACCOUNT, amountMinor: '75' },
+      });
+    }
+  });
 
-    const unsuccessful = makeEvent({ inSuccessfulContractCall: false });
-    expect(parseSacTransferEvent(unsuccessful, expected)).toEqual({
+  it('ignores self transfers and unsuccessful contract calls', () => {
+    const self = makeEvent({
+      topics: [
+        symbolTopic('transfer'),
+        addressTopic(DESTINATION_CONTRACT),
+        addressTopic(DESTINATION_CONTRACT),
+      ],
+    });
+    expect(parseSacTransferEvent(self, expected)).toEqual({
       kind: 'ignored',
-      reason: 'unsuccessful_call',
+      reason: 'self_transfer',
+    });
+    expect(parseSacTransferEvent(makeEvent({ inSuccessfulContractCall: false }), expected)).toEqual(
+      { kind: 'ignored', reason: 'unsuccessful_call' },
+    );
+  });
+
+  it('ignores zero-value transfers, which anyone can send', () => {
+    // Testnet tx d8bdb987d1bb45e6487979de04fda792de802c22bb7c8532118becefe5398ebe
+    expect(parseSacTransferEvent(makeEvent({ value: transferValue(0n, 777n) }), expected)).toEqual({
+      kind: 'ignored',
+      reason: 'zero_amount',
     });
   });
 
@@ -233,9 +262,6 @@ describe('parseSacTransferEvent', () => {
       ]),
     });
     expectMalformed(negativeAmount);
-
-    const zeroAmount = makeEvent({ value: transferValue(0n, 1n) });
-    expectMalformed(zeroAmount);
   });
 
   it('rejects malformed matching transfer events fail-closed', () => {

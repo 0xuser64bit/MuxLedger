@@ -26,13 +26,6 @@ import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
-const TONE_CLASS: Record<IngestionTone, string> = {
-  ok: styles.toneOk ?? '',
-  warn: styles.toneWarn ?? '',
-  danger: styles.toneDanger ?? '',
-  neutral: styles.toneNeutral ?? '',
-};
-
 const BANNER_CLASS: Record<IngestionTone, string> = {
   ok: styles.bannerOk ?? '',
   warn: styles.bannerWarn ?? '',
@@ -42,23 +35,23 @@ const BANNER_CLASS: Record<IngestionTone, string> = {
 
 const BOUNDARIES = [
   {
-    title: 'Off-chain attribution',
-    copy: 'Invoice totals are attributed ledger records, not the pooled contract’s on-chain asset balance. Every W… address shares that single contract balance.',
+    title: 'One balance',
+    copy: 'All addresses share one contract balance. The books page compares that balance with the recorded payments after every read.',
     Icon: ShieldIcon,
   },
   {
-    title: 'No custody or signing',
-    copy: 'MuxLedger holds no private keys, signs no transactions, sponsors no fees, and submits nothing on-chain. Payers pay from their own wallets.',
+    title: 'No keys here',
+    copy: 'The server holds no private key and submits nothing. Payers, settlements and refunds are signed in a wallet.',
     Icon: LockIcon,
   },
   {
-    title: 'Verified ingestion',
-    copy: 'RPC events are untrusted until contract, event shape, transaction success, ledger, and hash checks pass. Malformed data and retention gaps fail closed.',
+    title: 'Nothing taken on trust',
+    copy: 'Each event is checked against its transaction before it counts. If data is malformed or missing, reading stops instead of guessing.',
     Icon: NetworkIcon,
   },
   {
-    title: 'Idempotent ledger',
-    copy: 'The unique RPC event ID is the idempotency key. Cursors advance only after a complete verified scan, so replays never double-count.',
+    title: 'Counted once',
+    copy: 'Every payment is keyed by its event ID, so reading the same ledger twice changes nothing.',
     Icon: CheckIcon,
   },
 ] as const;
@@ -72,7 +65,7 @@ export default async function NetworkPage() {
   } catch (caught) {
     return (
       <>
-        <PageHeader title="Network & ingestion" />
+        <PageHeader title="System" />
         <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
       </>
     );
@@ -89,26 +82,15 @@ export default async function NetworkPage() {
   return (
     <>
       <PageHeader
-        title="Network & ingestion"
-        description="Configured Stellar testnet scope and the worker’s last reported ingestion state. Only the worker writes cursor telemetry."
+        title="System"
+        description="How the chain is being read, and what this deployment is set up to read."
         actions={<RefreshButton />}
       />
 
       <div className={styles.detailGrid}>
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader
-              title="Worker ingestion"
-              subtitle="Status from the latest poll recorded in the shared ledger database."
-              action={
-                <span
-                  className={`${styles.ingestionState ?? ''} ${TONE_CLASS[summary.tone] ?? ''}`}
-                >
-                  <span className={styles.stateDot} aria-hidden="true" />
-                  {summary.label}
-                </span>
-              }
-            />
+            <PanelHeader title="Chain reader" />
             <PanelBody>
               <div
                 className={`${styles.statusBanner ?? ''} ${BANNER_CLASS[summary.tone] ?? ''}`}
@@ -129,7 +111,7 @@ export default async function NetworkPage() {
                   <p className={`${styles.workerCellValue} tnum`}>
                     {cursor?.nextLedger != null
                       ? groupDecimalString(String(cursor.nextLedger))
-                      : '—'}
+                      : 'None'}
                   </p>
                 </div>
                 <div className={styles.workerCell}>
@@ -137,7 +119,7 @@ export default async function NetworkPage() {
                   <p className={`${styles.workerCellValue} tnum`}>
                     {cursor?.latestLedger != null
                       ? groupDecimalString(String(cursor.latestLedger))
-                      : '—'}
+                      : 'None'}
                   </p>
                 </div>
                 <div className={styles.workerCell}>
@@ -145,7 +127,7 @@ export default async function NetworkPage() {
                   <p className={`${styles.workerCellValue} tnum`}>
                     {cursor?.oldestLedger != null
                       ? groupDecimalString(String(cursor.oldestLedger))
-                      : '—'}
+                      : 'None'}
                   </p>
                 </div>
                 <div className={styles.workerCell}>
@@ -158,7 +140,7 @@ export default async function NetworkPage() {
                 </div>
                 <div className={styles.workerCell}>
                   <p className={styles.workerCellLabel}>Last poll status</p>
-                  <p className={styles.workerCellValue}>{cursor?.lastStatus ?? '—'}</p>
+                  <p className={styles.workerCellValue}>{cursor?.lastStatus ?? 'None'}</p>
                 </div>
                 <div className={styles.workerCell}>
                   <p className={styles.workerCellLabel}>Last error code</p>
@@ -184,10 +166,7 @@ export default async function NetworkPage() {
           </Panel>
 
           <Panel>
-            <PanelHeader
-              title="Boundaries"
-              subtitle="What this deployment does and deliberately does not do."
-            />
+            <PanelHeader title="How payments are checked" />
             <PanelBody>
               <div className={styles.boundaryGrid}>
                 {BOUNDARIES.map(({ title, copy, Icon }) => (
@@ -206,20 +185,15 @@ export default async function NetworkPage() {
 
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader
-              title="Configuration"
-              subtitle="Validated server-side from server-only environment variables."
-            />
+            <PanelHeader title="Configuration" />
             <PanelBody>
               <dl className={ui.kvList}>
                 <div className={ui.kvRow}>
                   <dt>Network</dt>
-                  <dd>
-                    <span className={`${ui.badge} ${ui.badgePaid ?? ''}`}>Stellar testnet</span>
-                  </dd>
+                  <dd>Stellar testnet</dd>
                 </div>
                 <div className={ui.kvRow}>
-                  <dt>Pooled contract</dt>
+                  <dt>Treasury contract</dt>
                   <dd className={styles.kvStack}>
                     <span className={`${styles.kvMono} mono`} title={status.contractId}>
                       {truncateMiddle(status.contractId, 10, 8)}
@@ -228,14 +202,14 @@ export default async function NetworkPage() {
                       <CopyButton
                         value={status.contractId}
                         compact
-                        label="Copy pooled contract ID"
+                        label="Copy treasury contract ID"
                       />
                       <a
                         href={stellarExpertContractUrl(status.contractId)}
                         target="_blank"
                         rel="noreferrer noopener"
                         className={styles.expertLink}
-                        aria-label="View pooled contract on Stellar Expert"
+                        aria-label="View treasury contract on Stellar Expert"
                       >
                         <ExternalLinkIcon size={13} />
                       </a>
@@ -296,27 +270,6 @@ export default async function NetworkPage() {
               </dl>
             </PanelBody>
           </Panel>
-
-          <div className={styles.infoCard}>
-            <h2 className={styles.infoTitle}>Operator session</h2>
-            <ul className={styles.infoList}>
-              <li>
-                <LockIcon size={15} />
-                <span>
-                  The browser holds only an HMAC-signed HttpOnly session cookie. The API bearer
-                  token stays in server-side environment configuration.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  All product API calls run server-side from this Next.js app to the Fastify API
-                  with the server-only bearer token. No token or secret is exposed to client
-                  JavaScript.
-                </span>
-              </li>
-            </ul>
-          </div>
         </div>
       </div>
     </>

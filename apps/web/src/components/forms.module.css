@@ -1,52 +1,9 @@
 .layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
-  gap: 1.25rem;
-  align-items: start;
+  max-width: 38rem;
 }
 
 .formPanel {
   padding: 1.45rem 1.5rem 1.5rem;
-}
-
-.sideStack {
-  display: grid;
-  gap: 1rem;
-}
-
-.infoCard {
-  padding: 1.15rem 1.2rem;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-md);
-  background: rgba(255, 254, 250, 0.65);
-}
-
-.infoTitle {
-  font-family: var(--font-serif);
-  font-size: 1.08rem;
-  letter-spacing: -0.01em;
-}
-
-.infoList {
-  display: grid;
-  gap: 0.58rem;
-  margin: 0.7rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.infoList li {
-  display: flex;
-  gap: 0.55rem;
-  color: var(--text-soft);
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-
-.infoList svg {
-  flex-shrink: 0;
-  margin-top: 0.14rem;
-  color: var(--accent);
 }
 
 .amountPreview {
@@ -61,7 +18,7 @@
 }
 
 .amountPreview strong {
-  color: var(--accent-strong);
+  color: var(--ink);
   font-family: var(--font-mono);
   font-size: 0.77rem;
   font-weight: 500;
@@ -81,26 +38,25 @@
   padding: 0.75rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--paper-0);
+  background: var(--surface);
   cursor: pointer;
   transition:
-    border-color 140ms ease,
-    background-color 140ms ease,
-    box-shadow 140ms ease;
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
 }
 
 .targetOption:hover {
-  border-color: #bcb4a0;
+  border-color: var(--text-muted);
 }
 
 .targetOption:has(input:checked) {
-  border-color: var(--accent);
-  background: rgba(216, 235, 229, 0.45);
-  box-shadow: 0 0 0 2px rgba(14, 122, 101, 0.11);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--focus-halo);
 }
 
 .targetOption:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -137,12 +93,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
-}
-
-@media (max-width: 900px) {
-  .layout {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 520px) {

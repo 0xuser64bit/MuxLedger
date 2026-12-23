@@ -48,3 +48,9 @@ output/
 e2e/.tmp/
 playwright-report/
 test-results/
+
+# Generated Soroban test snapshots
+test_snapshots/
+
+# State of the local testnet demo
+.demo/

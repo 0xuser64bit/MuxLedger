@@ -1,0 +1,231 @@
+import { Link } from '../../../components/app-link';
+import { BooksBars, BooksVerdict } from '../../../components/books-bars';
+import { PlusIcon } from '../../../components/icons';
+import { RefreshButton } from '../../../components/refresh-button';
+import {
+  EmptyState,
+  ErrorPanel,
+  InvoiceStatusBadge,
+  PageHeader,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  TextLink,
+  ui,
+} from '../../../components/ui';
+import { formatAmount, formatRelativeTime } from '../../../lib/amount';
+import type { Books, OperatorStatus, Overview } from '../../../lib/api-client';
+import { paymentAttribution, pluralize, summarizeIngestion } from '../../../lib/console';
+import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import styles from '../pages.module.css';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata = { title: 'Overview' };
+
+const FIRST_STEPS = [
+  { href: '/customers/new', title: 'Add a customer', copy: 'Who you are collecting from.' },
+  { href: '/invoices/new', title: 'Create an invoice', copy: 'The exact amount you expect.' },
+  {
+    href: '/destinations/new',
+    title: 'Issue its address',
+    copy: 'Then send your customer the checkout link.',
+  },
+] as const;
+
+export default async function OverviewPage() {
+  const { api, asset, readOnly } = await loadConsoleContext();
+
+  let overview: Overview;
+  let status: OperatorStatus;
+  let books: Books;
+  try {
+    [overview, status, books] = await Promise.all([
+      api.getOverview(),
+      api.getStatus(),
+      api.getBooks(),
+    ]);
+  } catch (caught) {
+    return (
+      <>
+        <PageHeader title="Overview" />
+        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
+      </>
+    );
+  }
+
+  const nowMs = Date.now();
+  const { counts, totals, recentPayments, attentionInvoices } = overview;
+  const ingestion = summarizeIngestion(status, nowMs);
+  const isNew = counts.invoices === 0 && counts.payments === 0;
+
+  return (
+    <>
+      <PageHeader
+        title="Overview"
+        actions={
+          <>
+            <RefreshButton />
+            {readOnly ? null : (
+              <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary}`}>
+                <PlusIcon size={16} />
+                New invoice
+              </Link>
+            )}
+          </>
+        }
+      />
+
+      {isNew && !readOnly ? (
+        <ol className={styles.firstSteps}>
+          {FIRST_STEPS.map(({ href, title, copy }) => (
+            <li key={href}>
+              <Link href={href} className={styles.firstStep}>
+                <strong>{title}</strong>
+                <span>{copy}</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <Panel className={styles.booksPanel}>
+          <BooksVerdict books={books} />
+          <BooksBars books={books} asset={asset} />
+          <div>
+            <TextLink href="/books">Open the books</TextLink>
+          </div>
+        </Panel>
+      )}
+
+      <dl className={styles.facts}>
+        <Link href="/invoices" className={styles.fact}>
+          <dt>Still to collect</dt>
+          <dd className="tnum">{formatAmount(totals.outstandingAmountMinor, asset)}</dd>
+          <dd className={styles.factNote}>{pluralize(counts.openInvoices, 'open invoice')}</dd>
+        </Link>
+        <Link href="/payments?attribution=unmatched" className={styles.fact}>
+          <dt>Payments with no owner</dt>
+          <dd className="tnum">{counts.unmatchedPayments}</dd>
+          <dd className={styles.factNote}>
+            {counts.unmatchedPayments === 0
+              ? `All ${counts.payments} matched`
+              : `Out of ${pluralize(counts.payments, 'payment')}`}
+          </dd>
+        </Link>
+        <Link href="/network" className={styles.fact}>
+          <dt>Chain reader</dt>
+          <dd className={ingestion.tone === 'danger' ? styles.factDanger : undefined}>
+            {ingestion.label}
+          </dd>
+          <dd className={styles.factNote}>
+            {status.ingestion.cursor?.lastPolledAt
+              ? `Last read ${formatRelativeTime(status.ingestion.cursor.lastPolledAt, nowMs)}`
+              : 'No read recorded'}
+          </dd>
+        </Link>
+      </dl>
+
+      <div className={styles.detailGrid}>
+        <Panel>
+          <PanelHeader
+            title="Latest payments"
+            action={<TextLink href="/payments">All payments</TextLink>}
+          />
+          {recentPayments.length === 0 ? (
+            <PanelBody>
+              <EmptyState
+                title="No payments yet"
+                description="They appear here a few seconds after they confirm on Stellar."
+              />
+            </PanelBody>
+          ) : (
+            <div className={ui.tableWrap}>
+              <table className={ui.table}>
+                <thead>
+                  <tr>
+                    <th>For</th>
+                    <th>From</th>
+                    <th>When</th>
+                    <th className={ui.num}>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentPayments.map((payment) => (
+                    <tr key={payment.eventId}>
+                      <td className={ui.cellMain} data-label="For">
+                        {paymentAttribution(payment) === 'unmatched' ? (
+                          <span className={`${ui.badge} ${ui.attributionUnmatched}`}>No owner</span>
+                        ) : (
+                          <>
+                            <Link
+                              href={
+                                payment.invoiceId === null
+                                  ? `/customers/${payment.customerId ?? ''}`
+                                  : `/invoices/${payment.invoiceId}`
+                              }
+                              className={ui.rowLink}
+                            >
+                              {payment.invoiceReference ?? payment.customerName}
+                            </Link>
+                            {payment.invoiceReference === null ? null : (
+                              <span className={ui.cellSub}>{payment.customerName}</span>
+                            )}
+                          </>
+                        )}
+                      </td>
+                      <td data-label="From">
+                        <span className={ui.cellMono} title={payment.fromAddress}>
+                          {payment.fromAddress.slice(0, 4)}…{payment.fromAddress.slice(-4)}
+                        </span>
+                      </td>
+                      <td data-label="When">
+                        {formatRelativeTime(payment.eventLedgerClosedAt, nowMs)}
+                      </td>
+                      <td data-label="Amount" className={`${ui.num} ${ui.cellStrong}`}>
+                        {formatAmount(payment.amountMinor, asset)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+
+        <Panel>
+          <PanelHeader
+            title="Open invoices"
+            action={<TextLink href="/invoices">All invoices</TextLink>}
+          />
+          {attentionInvoices.length === 0 ? (
+            <PanelBody>
+              <EmptyState
+                title="Nothing outstanding"
+                description="Invoices stay here until they are paid in full."
+              />
+            </PanelBody>
+          ) : (
+            <ul className={styles.invoiceList}>
+              {attentionInvoices.map((invoice) => (
+                <li key={invoice.id}>
+                  <Link href={`/invoices/${invoice.id}`} className={styles.invoiceListItem}>
+                    <span className={styles.invoiceListMain}>
+                      <span className={styles.invoiceListRef}>{invoice.reference}</span>
+                      <span className={styles.invoiceListMeta}>{invoice.customerName}</span>
+                    </span>
+                    <span className={styles.invoiceListRight}>
+                      <InvoiceStatusBadge status={invoice.status} />
+                      <span className={`${styles.invoiceListAmount} tnum`}>
+                        {formatAmount(invoice.outstandingAmountMinor, asset)} due
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </>
+  );
+}

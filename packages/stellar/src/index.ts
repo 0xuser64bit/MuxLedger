@@ -16,6 +16,7 @@ export {
   type RpcOperation,
   type SorobanRpcClient,
   type SorobanRpcClientOptions,
+  type StellarContractBalance,
   type StellarEventsCursorRequest,
   type StellarEventsPage,
   type StellarEventsRangeRequest,
@@ -29,6 +30,8 @@ export {
   type SacEventClassification,
   type SacEventExpectations,
   type SacIgnoredReason,
+  type SacMovement,
   type SacTransferPayment,
   type StellarContractEvent,
 } from './sac-events.js';
+export { parseTreasuryRefundEvent, paymentRef, type TreasuryRefund } from './treasury-events.js';

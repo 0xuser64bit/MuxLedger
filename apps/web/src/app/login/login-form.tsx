@@ -3,16 +3,21 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 
-import { AlertIcon, EyeIcon, EyeOffIcon, LockIcon } from '../../components/icons';
+import { AlertIcon, EyeIcon, EyeOffIcon } from '../../components/icons';
+import { ui } from '../../components/ui';
 import { loginAction } from './actions';
 import styles from './login.module.css';
 
 function LoginSubmitButton() {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={styles.submit} disabled={pending} aria-disabled={pending}>
-      <LockIcon size={16} />
-      {pending ? 'Signing in…' : 'Sign in to console'}
+    <button
+      type="submit"
+      className={`${ui.btn} ${ui.btnPrimary} ${styles.submit}`}
+      disabled={pending}
+      aria-disabled={pending}
+    >
+      {pending ? 'Signing in…' : 'Sign in'}
     </button>
   );
 }
@@ -30,11 +35,7 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
 
   return (
     <>
-      <h2 className={styles.formHeading}>Operator sign in</h2>
-      <p className={styles.formIntro}>
-        This console is restricted to the operator. Pages load server-side and your browser never
-        receives the API token.
-      </p>
+      <h1 className={styles.heading}>Sign in</h1>
 
       <form action={formAction} className={styles.form}>
         <input type="hidden" name="next" value={nextPath} />
@@ -60,7 +61,6 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
               autoComplete="current-password"
               autoFocus
               required
-              placeholder="Enter your operator password"
               aria-invalid={state.error ? true : undefined}
               aria-describedby={state.error ? 'login-error' : undefined}
             />
@@ -85,12 +85,6 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
 
         <LoginSubmitButton />
       </form>
-
-      <p className={styles.formMeta}>
-        <span>HttpOnly session cookie</span>
-        <span>12-hour expiry</span>
-        <span>Server-side API token</span>
-      </p>
     </>
   );
 }

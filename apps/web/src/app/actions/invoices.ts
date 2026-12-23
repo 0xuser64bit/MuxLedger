@@ -35,7 +35,7 @@ export async function createInvoiceAction(
     return { status: 'error', message: safeActionError(error) };
   }
 
-  revalidatePath('/');
+  revalidatePath('/overview');
   revalidatePath('/invoices');
   revalidatePath('/customers');
   revalidatePath(`/customers/${invoice.customerId}`);
@@ -64,13 +64,13 @@ export async function issueInvoiceDestinationAction(
     return { status: 'error', message: safeActionError(error) };
   }
 
-  revalidatePath('/');
+  revalidatePath('/overview');
   revalidatePath('/invoices');
   revalidatePath(`/invoices/${invoiceId}`);
   revalidatePath('/destinations');
   revalidatePath('/customers');
   return {
     status: 'success',
-    message: 'Payment destination issued.',
+    message: 'Address issued.',
   };
 }

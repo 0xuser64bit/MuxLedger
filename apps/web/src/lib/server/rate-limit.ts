@@ -5,24 +5,23 @@ export interface RateLimitDecision {
   readonly retryAfterSeconds: number;
 }
 
-interface FailureEntry {
+interface Entry {
   count: number;
   resetAt: number;
 }
 
-export interface LoginRateLimiterOptions {
+export interface RateLimiterOptions {
   readonly maxAttempts?: number;
   readonly windowMs?: number;
   readonly maxKeys?: number;
 }
 
 /**
- * Small in-memory brute-force throttle for the single-operator login form.
- * State is per server instance; it complements, but does not replace, a strong
- * unique password and platform-level protections.
+ * Small in-memory throttle. State is per server instance, so it slows abuse
+ * down but is never the only protection.
  */
-export class LoginRateLimiter {
-  private readonly failures = new Map<string, FailureEntry>();
+export class RateLimiter {
+  private readonly entries = new Map<string, Entry>();
   private readonly maxAttempts: number;
   private readonly windowMs: number;
   private readonly maxKeys: number;
@@ -31,27 +30,27 @@ export class LoginRateLimiter {
     maxAttempts = 8,
     windowMs = 10 * 60 * 1000,
     maxKeys = 2000,
-  }: LoginRateLimiterOptions = {}) {
+  }: RateLimiterOptions = {}) {
     this.maxAttempts = maxAttempts;
     this.windowMs = windowMs;
     this.maxKeys = maxKeys;
   }
 
   private pruneExpired(nowMs: number): void {
-    for (const [key, entry] of this.failures) {
+    for (const [key, entry] of this.entries) {
       if (entry.resetAt <= nowMs) {
-        this.failures.delete(key);
+        this.entries.delete(key);
       }
     }
   }
 
   check(key: string, nowMs: number = Date.now()): RateLimitDecision {
-    const entry = this.failures.get(key);
+    const entry = this.entries.get(key);
     if (!entry) {
       return { allowed: true, retryAfterSeconds: 0 };
     }
     if (entry.resetAt <= nowMs) {
-      this.failures.delete(key);
+      this.entries.delete(key);
       return { allowed: true, retryAfterSeconds: 0 };
     }
     if (entry.count < this.maxAttempts) {
@@ -63,26 +62,26 @@ export class LoginRateLimiter {
     };
   }
 
-  recordFailure(key: string, nowMs: number = Date.now()): void {
-    const existing = this.failures.get(key);
+  record(key: string, nowMs: number = Date.now()): void {
+    const existing = this.entries.get(key);
     if (existing && existing.resetAt > nowMs) {
       existing.count += 1;
       return;
     }
-    if (this.failures.size >= this.maxKeys) {
+    if (this.entries.size >= this.maxKeys) {
       this.pruneExpired(nowMs);
-      if (this.failures.size >= this.maxKeys) {
-        const oldestKey = this.failures.keys().next().value;
+      if (this.entries.size >= this.maxKeys) {
+        const oldestKey = this.entries.keys().next().value;
         if (oldestKey !== undefined) {
-          this.failures.delete(oldestKey);
+          this.entries.delete(oldestKey);
         }
       }
     }
-    this.failures.set(key, { count: 1, resetAt: nowMs + this.windowMs });
+    this.entries.set(key, { count: 1, resetAt: nowMs + this.windowMs });
   }
 
   clear(key: string): void {
-    this.failures.delete(key);
+    this.entries.delete(key);
   }
 }
 

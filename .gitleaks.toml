@@ -14,3 +14,7 @@ paths = [
   '''(^|/)coverage/''',
   '''(^|/)target/''',
 ]
+
+[[allowlists]]
+description = "The example secret published with the Standard Webhooks specification, used to test our signatures against theirs."
+regexes = ['''whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw''']

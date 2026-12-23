@@ -21,6 +21,7 @@ import {
   makeTestRuntime,
   migratedTestDatabase,
   testLogger,
+  emptyContractBalance,
 } from './helpers.js';
 
 const apps: ReturnType<typeof buildApp>[] = [];
@@ -142,6 +143,7 @@ async function ingest(database: DatabaseClient, options: IngestOptions) {
     options.transactions.map((transaction) => [transaction.txHash.toLowerCase(), transaction]),
   );
   const rpc: SorobanRpcClient = {
+    getContractBalance: emptyContractBalance,
     async getHealth() {
       return health;
     },
@@ -359,6 +361,7 @@ describe('operator status endpoint', () => {
     const { app, database } = makeApp({ ingestionEnabled: true });
     const env = makeTestEnv({ LOG_LEVEL: 'silent' });
     const failingHealthRpc: SorobanRpcClient = {
+      getContractBalance: emptyContractBalance,
       async getHealth() {
         throw new StellarRpcError('getHealth');
       },
@@ -435,6 +438,7 @@ describe('operator status endpoint', () => {
 
     const env = makeTestEnv({ LOG_LEVEL: 'silent' });
     const failingRpc: SorobanRpcClient = {
+      getContractBalance: emptyContractBalance,
       async getHealth() {
         return {
           status: 'healthy',
@@ -488,6 +492,7 @@ describe('operator status endpoint', () => {
 
     const env = makeTestEnv({ LOG_LEVEL: 'silent' });
     const rpcFailure: SorobanRpcClient = {
+      getContractBalance: emptyContractBalance,
       async getHealth() {
         throw new StellarRpcError('getHealth');
       },
@@ -526,6 +531,7 @@ describe('operator status endpoint', () => {
     });
 
     const gapRpc: SorobanRpcClient = {
+      getContractBalance: emptyContractBalance,
       async getHealth() {
         return {
           status: 'healthy',
@@ -576,6 +582,7 @@ describe('operator status endpoint', () => {
     const { app, database } = makeApp({ ingestionEnabled: true });
     const env = makeTestEnv({ LOG_LEVEL: 'silent' });
     const rpc: SorobanRpcClient = {
+      getContractBalance: emptyContractBalance,
       async getHealth() {
         return {
           status: 'healthy',

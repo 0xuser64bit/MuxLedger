@@ -143,6 +143,8 @@ export function verifyOperatorPassword(provided: unknown, expected: string): boo
   return timingSafeEqual(digest(provided), digest(expected));
 }
 
+export const CONSOLE_HOME = '/overview';
+
 /**
  * Only same-origin absolute paths are valid post-login destinations. Protocol
  * relative URLs, backslashes, control characters, and the login route itself
@@ -150,19 +152,19 @@ export function verifyOperatorPassword(provided: unknown, expected: string): boo
  */
 export function safeNextPath(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 512) {
-    return '/';
+    return CONSOLE_HOME;
   }
   if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
-    return '/';
+    return CONSOLE_HOME;
   }
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code < 0x20 || code === 0x7f) {
-      return '/';
+      return CONSOLE_HOME;
     }
   }
   if (value === '/login' || value.startsWith('/login?') || value.startsWith('/login/')) {
-    return '/';
+    return CONSOLE_HOME;
   }
   return value;
 }

@@ -128,16 +128,16 @@ describe('operator session tokens', () => {
   it('only accepts same-origin absolute paths as post-login destinations', () => {
     expect(safeNextPath('/invoices')).toBe('/invoices');
     expect(safeNextPath('/invoices?status=partial')).toBe('/invoices?status=partial');
-    expect(safeNextPath('https://evil.example')).toBe('/');
-    expect(safeNextPath('//evil.example')).toBe('/');
-    expect(safeNextPath('/\\evil.example')).toBe('/');
-    expect(safeNextPath('/\nset-cookie')).toBe('/');
-    expect(safeNextPath('')).toBe('/');
-    expect(safeNextPath(undefined)).toBe('/');
-    expect(safeNextPath(`/${'a'.repeat(600)}`)).toBe('/');
-    expect(safeNextPath('/login')).toBe('/');
-    expect(safeNextPath('/login?next=/invoices')).toBe('/');
-    expect(safeNextPath('/login/extra')).toBe('/');
+    expect(safeNextPath('https://evil.example')).toBe('/overview');
+    expect(safeNextPath('//evil.example')).toBe('/overview');
+    expect(safeNextPath('/\\evil.example')).toBe('/overview');
+    expect(safeNextPath('/\nset-cookie')).toBe('/overview');
+    expect(safeNextPath('')).toBe('/overview');
+    expect(safeNextPath(undefined)).toBe('/overview');
+    expect(safeNextPath(`/${'a'.repeat(600)}`)).toBe('/overview');
+    expect(safeNextPath('/login')).toBe('/overview');
+    expect(safeNextPath('/login?next=/invoices')).toBe('/overview');
+    expect(safeNextPath('/login/extra')).toBe('/overview');
   });
 
   it('produces hardened cookie options', () => {
