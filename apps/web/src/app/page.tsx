@@ -3,8 +3,9 @@ import type { Metadata } from 'next';
 import { MuxedAddress } from '../components/address';
 import { Link } from '../components/app-link';
 import { BooksBars, BooksVerdict } from '../components/books-bars';
-import { BrandGlyph, ExternalLinkIcon } from '../components/icons';
-import { ui } from '../components/ui';
+import { ExplorerLink } from '../components/explorer-link';
+import { BrandGlyph } from '../components/icons';
+import ui from '../components/ui.module.css';
 import { assetDisplayConfig, loadOperatorEnv, type OperatorEnv } from '../config/env';
 import type { Books, DestinationWithDisplay } from '../lib/api-client';
 import { stellarExpertContractUrl } from '../lib/console';
@@ -92,157 +93,164 @@ export default async function LandingPage() {
 
   return (
     <>
-      <div className={styles.hero}>
-        <header className={styles.header}>
-          <span className={styles.brand}>
-            <BrandGlyph size={28} />
-            MuxLedger
-          </span>
-          <nav aria-label="Site" className={styles.nav}>
-            <a href={SOURCE_URL}>Source</a>
-            {/* A full page load: /demo is a route handler that sets a cookie. */}
-            <a href={consoleHref}>Console</a>
-          </nav>
-        </header>
+      <header className={styles.header}>
+        <span className={styles.brand}>
+          <BrandGlyph size={28} />
+          MuxLedger
+        </span>
+        <nav aria-label="Site" className={styles.nav}>
+          <a href={SOURCE_URL}>Source</a>
+          {/* A full page load: /demo is a route handler that sets a cookie. */}
+          <a href={consoleHref}>Console</a>
+        </nav>
+      </header>
 
-        <div className={styles.pitch}>
-          <h1 className={styles.title}>Give every invoice its own Stellar address</h1>
-          <div className={styles.pitchSide}>
-            <p className={styles.lede}>
-              All of them pay into one contract you control. MuxLedger sees each payment land, marks
-              the right invoice paid, and checks its books against the chain.
-            </p>
-            {env?.SANDBOX_ENABLED ? (
-              <SandboxForm assetCode={asset?.code ?? ''} />
-            ) : (
-              <a href={consoleHref} className={`${ui.btn} ${ui.btnPrimary} ${styles.cta}`}>
-                Open the console
-              </a>
-            )}
+      <main>
+        <div className={styles.hero}>
+          <div className={styles.pitch}>
+            <h1 className={styles.title}>Give every invoice its own Stellar address</h1>
+            <div className={styles.pitchSide}>
+              <p className={styles.lede}>
+                All of them pay into one contract you control. MuxLedger sees each payment land,
+                marks the right invoice paid, and checks its books against the chain.
+              </p>
+              {env?.SANDBOX_ENABLED ? (
+                <SandboxForm assetCode={asset?.code ?? ''} />
+              ) : (
+                <a href={consoleHref} className={`${ui.btn} ${ui.btnPrimary} ${styles.cta}`}>
+                  Open the console
+                </a>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      <main className={styles.main}>
-        {live && BigInt(live.books.ledger.paymentsMinor) > 0n ? (
-          <section className={styles.section} aria-labelledby="books-title">
+        <div className={styles.main}>
+          {live && BigInt(live.books.ledger.paymentsMinor) > 0n ? (
+            <section className={styles.section} aria-labelledby="books-title">
+              <div className={styles.sectionText}>
+                <h2 id="books-title">Two counts that have to agree</h2>
+                <p>
+                  The top bar is every payment MuxLedger recorded. The bottom bar is where the chain
+                  says that money is now. If a payment were missed or counted twice, the bars would
+                  differ.
+                </p>
+                <p>
+                  These are this site&apos;s real testnet books.{' '}
+                  <ExplorerLink href={stellarExpertContractUrl(live.books.contractId)}>
+                    Look up the contract
+                  </ExplorerLink>
+                </p>
+              </div>
+              <div className={styles.panel}>
+                <BooksVerdict books={live.books} />
+                <BooksBars books={live.books} asset={asset} />
+              </div>
+            </section>
+          ) : null}
+
+          <section className={styles.section} aria-labelledby="address-title">
             <div className={styles.sectionText}>
-              <h2 id="books-title">Two counts that have to agree</h2>
+              <h2 id="address-title">One contract, as many addresses as you need</h2>
               <p>
-                The top bar is every payment MuxLedger recorded. The bottom bar is where the chain
-                says that money is now. If a payment were missed or counted twice, the bars would
-                differ.
-              </p>
-              <p>
-                These are this site&apos;s real testnet books.{' '}
-                <a
-                  href={stellarExpertContractUrl(live.books.contractId)}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className={styles.inlineLink}
-                >
-                  Look up the contract
-                  <ExternalLinkIcon size={13} />
-                  <span className="srOnly"> (opens in a new tab)</span>
-                </a>
+                Stellar&apos;s CAP-84 lets a contract address carry an extra number. The network
+                moves the money to the contract and reports the number, so the address alone says
+                who paid for what. Creating one takes no transaction and no fee.
               </p>
             </div>
-            <div className={styles.panel}>
-              <BooksVerdict books={live.books} />
-              <BooksBars books={live.books} asset={asset} />
+            {live && live.addresses.length > 0 ? (
+              <ul className={`${styles.panel} ${styles.addresses}`}>
+                {live.addresses.map((destination) => (
+                  <li key={destination.id}>
+                    <span className={styles.addressOwner}>
+                      {destination.invoiceReference ?? destination.customerName}
+                    </span>
+                    <MuxedAddress value={destination.address} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
+          <section className={styles.wide} aria-labelledby="compare-title">
+            <h2 id="compare-title">What it replaces</h2>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <td />
+                  <th scope="col">Shared address and memo</th>
+                  <th scope="col">An account per customer</th>
+                  <th scope="col">MuxLedger</th>
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARISON.map((row) => (
+                  <tr key={row.question}>
+                    <th scope="row">{row.question}</th>
+                    <td data-label="Address and memo">{row.memo}</td>
+                    <td data-label="Account each">{row.accounts}</td>
+                    <td data-label="MuxLedger">{row.muxledger}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section className={styles.wide} aria-labelledby="exits-title">
+            <h2 id="exits-title">Money can leave in two ways</h2>
+            <div className={styles.exits}>
+              <div>
+                <h3>Settle</h3>
+                <p>
+                  Sends the balance to your payout address, which is stored in the contract. Anyone
+                  may trigger it, because nobody can change where it goes. You can run it from a
+                  scheduler that holds no valuable key.
+                </p>
+              </div>
+              <div>
+                <h3>Refund</h3>
+                <p>
+                  Sends a payment back. Only the admin can sign it, and the contract accepts one
+                  refund per payment, so a retried request cannot pay twice.
+                </p>
+              </div>
             </div>
           </section>
-        ) : null}
 
-        <section className={styles.section} aria-labelledby="address-title">
-          <div className={styles.sectionText}>
-            <h2 id="address-title">One contract, as many addresses as you need</h2>
-            <p>
-              Stellar&apos;s CAP-84 lets a contract address carry an extra number. The network moves
-              the money to the contract and reports the number, so the address alone says who paid
-              for what. Creating one takes no transaction and no fee.
+          <section className={styles.wide} aria-labelledby="api-title">
+            <h2 id="api-title">Two integration points</h2>
+            <div className={styles.exits}>
+              <div>
+                <h3>Ask for an address</h3>
+                {/* Focusable, because it scrolls sideways on small screens. */}
+                <pre
+                  className={styles.code}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Request example"
+                >
+                  <code>{API_EXAMPLE}</code>
+                </pre>
+              </div>
+              <div>
+                <h3>Hear when it is paid</h3>
+                {/* Focusable, because it scrolls sideways on small screens. */}
+                <pre
+                  className={styles.code}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Webhook example"
+                >
+                  <code>{WEBHOOK_EXAMPLE}</code>
+                </pre>
+              </div>
+            </div>
+            <p className={styles.after}>
+              Webhooks are signed to the Standard Webhooks spec and retried for a day. Prefer no
+              code? Send your customer the checkout link.
             </p>
-          </div>
-          {live && live.addresses.length > 0 ? (
-            <ul className={`${styles.panel} ${styles.addresses}`}>
-              {live.addresses.map((destination) => (
-                <li key={destination.id}>
-                  <span className={styles.addressOwner}>
-                    {destination.invoiceReference ?? destination.customerName}
-                  </span>
-                  <MuxedAddress value={destination.address} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-
-        <section className={styles.wide} aria-labelledby="compare-title">
-          <h2 id="compare-title">What it replaces</h2>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <td />
-                <th scope="col">Shared address and memo</th>
-                <th scope="col">An account per customer</th>
-                <th scope="col">MuxLedger</th>
-              </tr>
-            </thead>
-            <tbody>
-              {COMPARISON.map((row) => (
-                <tr key={row.question}>
-                  <th scope="row">{row.question}</th>
-                  <td data-label="Address and memo">{row.memo}</td>
-                  <td data-label="Account each">{row.accounts}</td>
-                  <td data-label="MuxLedger">{row.muxledger}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section className={styles.wide} aria-labelledby="exits-title">
-          <h2 id="exits-title">Money can leave in two ways</h2>
-          <div className={styles.exits}>
-            <div>
-              <h3>Settle</h3>
-              <p>
-                Sends the balance to your payout address, which is stored in the contract. Anyone
-                may trigger it, because nobody can change where it goes. You can run it from a
-                scheduler that holds no valuable key.
-              </p>
-            </div>
-            <div>
-              <h3>Refund</h3>
-              <p>
-                Sends a payment back. Only the admin can sign it, and the contract accepts one
-                refund per payment, so a retried request cannot pay twice.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className={styles.wide} aria-labelledby="api-title">
-          <h2 id="api-title">Two integration points</h2>
-          <div className={styles.exits}>
-            <div>
-              <h3>Ask for an address</h3>
-              <pre className={styles.code}>
-                <code>{API_EXAMPLE}</code>
-              </pre>
-            </div>
-            <div>
-              <h3>Hear when it is paid</h3>
-              <pre className={styles.code}>
-                <code>{WEBHOOK_EXAMPLE}</code>
-              </pre>
-            </div>
-          </div>
-          <p className={styles.after}>
-            Webhooks are signed to the Standard Webhooks spec and retried for a day. Prefer no code?
-            Send your customer the checkout link.
-          </p>
-        </section>
+          </section>
+        </div>
       </main>
 
       <footer className={styles.footer}>

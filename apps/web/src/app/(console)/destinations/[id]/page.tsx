@@ -1,22 +1,23 @@
-import { Link } from '../../../../components/app-link';
 import { notFound } from 'next/navigation';
-import { renderSVG } from 'uqr';
 
 import { MuxedAddress } from '../../../../components/address';
+import { Link } from '../../../../components/app-link';
 import { CopyButton } from '../../../../components/copy-button';
-import { ChevronLeftIcon, ExternalLinkIcon } from '../../../../components/icons';
+import { ExplorerLink, TransactionLink } from '../../../../components/explorer-link';
+import { LoadError } from '../../../../components/load-error';
+import { QrCode } from '../../../../components/qr-code';
 import { RefreshButton } from '../../../../components/refresh-button';
 import {
+  BackLink,
   EmptyState,
-  ErrorPanel,
   InvoiceStatusBadge,
   PageHeader,
   Panel,
   PanelBody,
   PanelHeader,
   TextLink,
-  ui,
 } from '../../../../components/ui';
+import ui from '../../../../components/ui.module.css';
 import {
   formatAmount,
   formatDate,
@@ -32,16 +33,14 @@ import {
   type Invoice,
   type Payment,
 } from '../../../../lib/api-client';
-import {
-  sortPaymentsNewest,
-  stellarExpertContractUrl,
-  stellarExpertTxUrl,
-} from '../../../../lib/console';
+import { pluralize, sortPaymentsNewest, stellarExpertContractUrl } from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
-import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
+import { loadConsoleContext } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata = { title: 'Payment address' };
 
 export default async function DestinationDetailPage({
   params,
@@ -55,45 +54,28 @@ export default async function DestinationDetailPage({
   const { api, asset } = await loadConsoleContext();
 
   let destination: Destination;
+  let customer: Customer;
+  let invoice: Invoice | null;
+  let payments: Payment[];
   try {
-    destination = await api.getDestination(id);
+    // Only the owner has to wait for the address.
+    const loading = api.getDestination(id);
+    [destination, customer, invoice, payments] = await Promise.all([
+      loading,
+      loading.then(({ customerId }) => api.getCustomer(customerId)),
+      loading.then(({ invoiceId }) => (invoiceId === null ? null : api.getInvoice(invoiceId))),
+      api.getPayments({ destinationId: id }),
+    ]);
   } catch (caught) {
     if (isApiClientError(caught) && caught.status === 404) {
       notFound();
     }
     return (
-      <>
-        <Link href="/destinations" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Addresses
-        </Link>
-        <PageHeader title="Payment address" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
-  }
-
-  let customer: Customer;
-  let invoice: Invoice | null;
-  let payments: Payment[];
-  try {
-    [customer, invoice, payments] = await Promise.all([
-      api.getCustomer(destination.customerId),
-      destination.invoiceId !== null
-        ? api.getInvoice(destination.invoiceId)
-        : Promise.resolve(null),
-      api.getPayments({ destinationId: destination.id }),
-    ]);
-  } catch (caught) {
-    return (
-      <>
-        <Link href="/destinations" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Addresses
-        </Link>
-        <PageHeader title="Payment address" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
+      <LoadError
+        title="Payment address"
+        error={caught}
+        back={{ href: '/destinations', label: 'Addresses' }}
+      />
     );
   }
 
@@ -102,24 +84,19 @@ export default async function DestinationDetailPage({
 
   return (
     <>
-      <div className={styles.backLinkWrap}>
-        <Link href="/destinations" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Addresses
-        </Link>
-      </div>
+      <BackLink href="/destinations">Addresses</BackLink>
 
       <PageHeader
         title="Payment address"
         description={`Issued ${formatDate(destination.createdAt)} for ${
           invoice ? `invoice ${invoice.reference}` : `customer ${customer.name}`
-        }. Share the W… address with the payer.`}
+        }. Give the W… address to the payer.`}
         actions={
           <>
             <RefreshButton />
             <Link
               href={invoice ? `/invoices/${invoice.id}` : `/customers/${customer.id}`}
-              className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+              className={`${ui.btn} ${ui.btnPrimary}`}
             >
               {invoice ? 'Open invoice' : 'Open customer'}
             </Link>
@@ -134,19 +111,10 @@ export default async function DestinationDetailPage({
             <MuxedAddress value={destination.address} />
           </p>
           <div className={styles.addressPlaqueActions}>
-            <span className={styles.plaqueCopy}>
-              <CopyButton value={destination.address} label="Copy W… address" />
-            </span>
-            <a
-              href={stellarExpertContractUrl(destination.contractId)}
-              target="_blank"
-              rel="noreferrer noopener"
-              className={styles.plaqueLink}
-            >
-              View pooled contract
-              <ExternalLinkIcon size={13} />
-              <span className="srOnly"> (opens on Stellar Expert in a new tab)</span>
-            </a>
+            <CopyButton value={destination.address} label="Copy W… address" />
+            <ExplorerLink href={stellarExpertContractUrl(destination.contractId)}>
+              View treasury contract
+            </ExplorerLink>
           </div>
           <div className={styles.plaqueMeta}>
             <div>
@@ -154,7 +122,7 @@ export default async function DestinationDetailPage({
               <p className={styles.plaqueMetaValue}>{destination.muxedId}</p>
             </div>
             <div>
-              <p className={styles.plaqueMetaLabel}>Pooled contract</p>
+              <p className={styles.plaqueMetaLabel}>Treasury contract</p>
               <p className={styles.plaqueMetaValue}>
                 {truncateMiddle(destination.contractId, 8, 6)}
               </p>
@@ -165,19 +133,9 @@ export default async function DestinationDetailPage({
             </div>
           </div>
         </div>
-        <div
-          className={styles.plaqueQr}
-          role="img"
-          aria-label={`QR code for destination ${destination.muxedId}`}
-          dangerouslySetInnerHTML={{
-            __html: renderSVG(destination.address, {
-              ecc: 'M',
-              border: 2,
-              blackColor: '#14161f',
-              whiteColor: '#ffffff',
-            }),
-          }}
-        />
+        <div className={styles.plaqueQr}>
+          <QrCode value={destination.address} label="QR code of the payment address" />
+        </div>
       </section>
 
       <div className={styles.detailGrid} style={{ marginTop: '1.1rem' }}>
@@ -214,7 +172,7 @@ export default async function DestinationDetailPage({
                   </div>
                 </dl>
                 <div style={{ marginTop: '1rem' }}>
-                  <TextLink href={`/invoices/${invoice.id}`}>Open invoice reconciliation</TextLink>
+                  <TextLink href={`/invoices/${invoice.id}`}>Open invoice</TextLink>
                 </div>
               </PanelBody>
             </Panel>
@@ -225,12 +183,11 @@ export default async function DestinationDetailPage({
                 subtitle={`For ${customer.name}, with no invoice.`}
               />
               <PanelBody>
-                <p className={ui.mutedText} style={{ fontSize: '0.85rem', lineHeight: 1.6 }}>
-                  Payments to this destination count toward this customer&apos;s received total but
-                  do not settle any invoice. Create an invoice-linked destination when a payment
-                  should reconcile an expected amount.
+                <p className={styles.panelCopy}>
+                  Payments to this address count toward what the customer has paid, but not toward
+                  an invoice. To collect an exact amount, issue the address for an invoice instead.
                 </p>
-                <div style={{ marginTop: '0.9rem' }}>
+                <div>
                   <TextLink href={`/customers/${customer.id}`}>Open customer</TextLink>
                 </div>
               </PanelBody>
@@ -243,7 +200,7 @@ export default async function DestinationDetailPage({
               subtitle={
                 sortedPayments.length === 0
                   ? 'No verified transfers have arrived yet.'
-                  : `${sortedPayments.length} payment${sortedPayments.length === 1 ? '' : 's'}, ${formatAmount(receivedTotal, asset)}`
+                  : `${pluralize(sortedPayments.length, 'payment')}, ${formatAmount(receivedTotal, asset)}`
               }
             />
             {sortedPayments.length === 0 ? (
@@ -272,13 +229,13 @@ export default async function DestinationDetailPage({
                         </td>
                         <td data-label="From">
                           <span className={ui.cellMono} title={payment.fromAddress}>
-                            {payment.fromAddress.slice(0, 8)}…{payment.fromAddress.slice(-6)}
+                            {truncateMiddle(payment.fromAddress, 4, 4)}
                           </span>
                         </td>
                         <td data-label="Ledger">
                           <div className={ui.cellStack}>
                             <span className={ui.cellStrong}>
-                              #{groupDecimalString(String(payment.ledger))}
+                              {groupDecimalString(String(payment.ledger))}
                             </span>
                             <span className={ui.cellSub}>
                               {formatDateTime(payment.eventLedgerClosedAt)}
@@ -286,18 +243,7 @@ export default async function DestinationDetailPage({
                           </div>
                         </td>
                         <td data-label="Transaction">
-                          <a
-                            href={stellarExpertTxUrl(payment.txHash)}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className={styles.expertLink}
-                          >
-                            <span className="mono">
-                              {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
-                            </span>
-                            <ExternalLinkIcon size={13} />
-                            <span className="srOnly"> (opens on Stellar Expert in a new tab)</span>
-                          </a>
+                          <TransactionLink hash={payment.txHash} />
                         </td>
                       </tr>
                     ))}
@@ -342,7 +288,7 @@ export default async function DestinationDetailPage({
                   <dd>{formatDateTime(destination.createdAt)}</dd>
                 </div>
                 <div className={ui.kvRow}>
-                  <dt>Pooled contract</dt>
+                  <dt>Treasury contract</dt>
                   <dd className={styles.kvStack}>
                     <span className={`${styles.kvMono} mono`}>
                       {truncateMiddle(destination.contractId, 10, 6)}
@@ -351,17 +297,17 @@ export default async function DestinationDetailPage({
                       <CopyButton
                         value={destination.contractId}
                         compact
-                        label="Copy pooled contract ID"
+                        label="Copy treasury contract ID"
                       />
                     </span>
                   </dd>
                 </div>
                 <div className={ui.kvRow}>
-                  <dt>Destination ID</dt>
+                  <dt>Address ID</dt>
                   <dd className={styles.kvStack}>
                     <span className={`${styles.kvMono} mono`}>{destination.id}</span>
                     <span className={styles.kvActions}>
-                      <CopyButton value={destination.id} compact label="Copy destination ID" />
+                      <CopyButton value={destination.id} compact label="Copy address ID" />
                     </span>
                   </dd>
                 </div>

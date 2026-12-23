@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
-  padding: 0.78rem 1.35rem;
+  padding: 0.78rem var(--panel-pad);
   border-top: 1px solid var(--line-soft);
   transition: background-color 120ms var(--ease-out);
 }
@@ -92,59 +92,24 @@
     color 140ms var(--ease-out);
 }
 
-.tab:hover {
+.tab:not(.tabActive):hover {
   color: var(--text);
   background: var(--track);
 }
 
 .tabActive {
-  background: var(--ink) !important;
-  color: var(--surface) !important;
+  background: var(--ink);
+  color: var(--surface);
 }
 
 .tabCount {
-  color: inherit;
+  color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 0.7rem;
-  opacity: 0.68;
 }
 
-.searchForm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.searchWrap {
-  position: relative;
-  flex: 1 1 14rem;
-  min-width: 17rem;
-}
-
-.searchIcon {
-  position: absolute;
-  top: 50%;
-  left: 0.7rem;
-  color: var(--text-muted);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
-.searchInput {
-  width: 100%;
-  min-height: 2.3rem;
-  padding: 0.45rem 0.75rem 0.45rem 2.2rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  font-size: 0.84rem;
-}
-
-.searchInput:focus {
-  outline: none;
-  border-color: var(--ink);
-  box-shadow: 0 0 0 3px var(--focus-halo);
+.tabActive .tabCount {
+  color: inherit;
 }
 
 .summaryBar {
@@ -157,7 +122,12 @@
   font-size: 0.88rem;
 }
 
+.summaryBar > span {
+  min-width: 0;
+}
+
 .summaryBar strong {
+  overflow-wrap: anywhere;
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.76rem;
@@ -177,6 +147,7 @@
 }
 
 .miniFill {
+  min-width: 3px;
   height: 100%;
   background: var(--money);
 }
@@ -199,12 +170,8 @@
   gap: 1.1rem;
 }
 
-.backLinkWrap {
-  margin-bottom: 0.15rem;
-}
-
 .balancePanel {
-  padding: 1.35rem 1.4rem;
+  padding: var(--panel-pad);
 }
 
 .balanceHead {
@@ -243,6 +210,7 @@
 }
 
 .balanceFill {
+  min-width: 3px;
   height: 100%;
   background: var(--money);
 }
@@ -276,6 +244,15 @@
   min-width: 0;
 }
 
+.destinationCard + .destinationCard {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.destinationCard .destinationFacts {
+  margin-top: 0.8rem;
+}
+
 .destinationAddressRow {
   display: flex;
   align-items: flex-start;
@@ -300,6 +277,7 @@
 }
 
 .destinationMetaItems {
+  font-size: 0.86rem;
   display: grid;
   gap: 0.55rem;
   align-content: start;
@@ -320,11 +298,6 @@
 
 .qrBox {
   width: 6.2rem;
-}
-
-.qrBox svg {
-  width: 100%;
-  height: auto;
 }
 
 .kvMono {
@@ -364,28 +337,18 @@
 
 .statValue {
   margin-top: 0.25rem;
-  font-size: 1.55rem;
+  font-size: 1.3rem;
+  font-weight: 650;
   letter-spacing: -0.02em;
-  line-height: 1.05;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-}
-
-.statValueMono {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  line-height: 1.4;
 }
 
 .statSub {
   margin-top: 0.28rem;
   color: var(--text-muted);
   font-size: 0.72rem;
-}
-
-.cellRight {
-  justify-items: end;
-  text-align: right;
 }
 
 .destinationRows {
@@ -397,7 +360,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
   align-items: center;
-  padding: 1rem 1.35rem;
+  padding: 1rem var(--panel-pad);
   border-bottom: 1px solid var(--line-soft);
 }
 
@@ -411,12 +374,13 @@
 
 .destinationRowAddress {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.45rem;
 }
 
 .addressLink {
+  display: inline-block;
+  padding-block: 0.2rem;
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.8rem;
@@ -434,7 +398,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.65rem;
+  gap: 0.35rem 1.1rem;
   margin-top: 0.35rem;
   color: var(--text-muted);
   font-size: 0.76rem;
@@ -456,6 +420,7 @@
 .destinationRowLink {
   display: inline-flex;
   align-items: center;
+  min-height: 1.6rem;
   gap: 0.2rem;
   color: var(--ink);
   font-size: 0.78rem;
@@ -472,7 +437,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1.4rem;
   align-items: center;
-  padding: clamp(1.3rem, 2.4vw, 1.75rem);
+  padding: var(--panel-pad);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
@@ -495,17 +460,6 @@
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.95rem;
-}
-
-.plaqueLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 3px;
 }
 
 .bannerOk {
@@ -532,11 +486,6 @@
 
 .plaqueQr {
   width: 8.4rem;
-}
-
-.plaqueQr svg {
-  width: 100%;
-  height: auto;
 }
 
 .plaqueMeta {
@@ -641,24 +590,10 @@
   line-height: 1.5;
 }
 
-.expertLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.28rem;
-  color: var(--ink);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.expertLink:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .booksPanel {
   display: grid;
   gap: 1.5rem;
-  padding: clamp(1.25rem, 2.4vw, 1.9rem);
+  padding: var(--panel-pad);
 }
 
 .booksNote,
@@ -681,9 +616,27 @@
 
 .fact {
   min-width: 0;
-  padding: 1.1rem 1.35rem;
+  position: relative;
+  padding: 1.1rem var(--panel-pad);
   border-radius: var(--radius-md);
   background: var(--surface);
+}
+
+/* The whole card opens the page its title names. */
+.fact a::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+  content: '';
+}
+
+.fact a:focus-visible {
+  outline: 0;
+}
+
+.fact a:focus-visible::after {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .fact dt,
@@ -718,7 +671,7 @@
   display: grid;
   gap: 0.25rem;
   height: 100%;
-  padding: 1.35rem;
+  padding: var(--panel-pad);
   border-radius: var(--radius-md);
   background: var(--ink);
   color: #fff;
@@ -738,12 +691,13 @@
 }
 
 .deliveries li {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 1rem;
 }
 
 .deliveryState {
+  overflow-wrap: anywhere;
   text-align: right;
 }
 
@@ -759,9 +713,16 @@
   }
 }
 
-@media (max-width: 960px) {
+/* Beside the sidebar, two columns leave too little room for the tables. */
+@media (max-width: 1180px) {
   .detailGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .attributionCell {
+    justify-items: end;
   }
 }
 
@@ -778,7 +739,7 @@
 
   .destinationRow {
     grid-template-columns: 1fr;
-    padding: 0.95rem 1rem;
+    gap: 0.5rem;
   }
 
   .destinationRowSide {
@@ -809,6 +770,10 @@
 }
 
 @media (max-width: 520px) {
+  .tab {
+    padding-inline: 0.5rem;
+  }
+
   .statStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -820,15 +785,6 @@
   .toolbar {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .searchForm {
-    width: 100%;
-  }
-
-  .searchWrap {
-    flex-basis: 100%;
-    min-width: 0;
   }
 
   .destinationMetaGrid {

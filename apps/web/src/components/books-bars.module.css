@@ -73,3 +73,21 @@
 .verdictDanger strong {
   color: var(--danger);
 }
+
+@media (max-width: 520px) {
+  .legend {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+
+  .legend > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .legend dd {
+    text-align: right;
+  }
+}

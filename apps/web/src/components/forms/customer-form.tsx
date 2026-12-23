@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { createCustomerAction } from '../../app/actions/customers';
 import type { ActionState } from '../../lib/action-state';
+import { keepFormValues } from '../../lib/client/keep-form-values';
 import {
   shouldShowFormError,
   useEditedFields,
@@ -12,7 +13,8 @@ import {
 } from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
-import { FormError, ui } from '../ui';
+import { FormError } from '../form-message';
+import ui from '../ui.module.css';
 
 const INITIAL_STATE: ActionState = { status: 'idle', message: null };
 
@@ -26,7 +28,7 @@ export function CustomerForm() {
   const showError = shouldShowFormError(state, editedFields, errors);
 
   return (
-    <form action={formAction} className={ui.formGrid} noValidate>
+    <form action={formAction} onReset={keepFormValues} className={ui.formGrid} noValidate>
       {showError && state.message ? <FormError message={state.message} /> : null}
 
       <div className={ui.field}>
@@ -80,7 +82,9 @@ export function CustomerForm() {
           autoComplete="off"
           aria-invalid={errors.externalRef ? true : undefined}
           aria-describedby={
-            errors.externalRef ? 'customer-external-error' : 'customer-external-hint'
+            errors.externalRef
+              ? 'customer-external-error customer-external-hint'
+              : 'customer-external-hint'
           }
         />
         <p id="customer-external-hint" className={ui.fieldHint}>

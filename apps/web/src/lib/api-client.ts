@@ -269,15 +269,11 @@ export type InvoiceStatus = Readonly<z.infer<typeof invoiceStatusSchema>>;
 export type Destination = Readonly<z.infer<typeof destinationSchema>>;
 export type Payment = Readonly<z.infer<typeof paymentSchema>>;
 export type PaymentWithRefund = Readonly<z.infer<typeof paymentWithRefundSchema>>;
-export type IngestionCursorStatus = Readonly<z.infer<typeof ingestionCursorSchema>>;
 export type OperatorStatus = Readonly<z.infer<typeof operatorStatusSchema>>;
-export type CustomerListItem = Readonly<z.infer<typeof customerListItemSchema>>;
 export type CustomersPage = Readonly<z.infer<typeof customersPageSchema>>;
-export type InvoiceWithCustomer = Readonly<z.infer<typeof invoiceWithCustomerSchema>>;
 export type InvoicesPage = Readonly<z.infer<typeof invoicesPageSchema>>;
 export type DestinationWithDisplay = Readonly<z.infer<typeof destinationWithDisplaySchema>>;
 export type DestinationsPage = Readonly<z.infer<typeof destinationsPageSchema>>;
-export type PaymentWithDisplay = Readonly<z.infer<typeof paymentWithDisplaySchema>>;
 export type PaymentsPage = Readonly<z.infer<typeof paymentsPageSchema>>;
 export type Overview = Readonly<z.infer<typeof overviewSchema>>;
 
@@ -318,9 +314,9 @@ const SAFE_CODE_MESSAGES: Readonly<Record<string, string>> = {
   invoice_exists: 'An invoice with that reference already exists.',
   customer_not_found: 'That customer could not be found.',
   invoice_not_found: 'That invoice could not be found.',
-  destination_not_found: 'That destination could not be found.',
+  destination_not_found: 'That address could not be found.',
   customer_invoice_mismatch: 'The selected customer does not own the selected invoice.',
-  destination_allocation_failed: 'A unique destination could not be allocated. Try again.',
+  destination_allocation_failed: 'A new address could not be issued. Try again.',
   checkout_unavailable: 'This invoice has no payment address yet.',
   not_found: 'That record could not be found.',
   rate_limited: 'Too many requests. Wait a moment and try again.',

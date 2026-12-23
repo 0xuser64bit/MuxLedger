@@ -71,6 +71,7 @@
 
 .amount {
   margin-top: auto;
+  padding-top: 1.5rem;
   font-size: clamp(2.6rem, 6vw, 4.6rem);
   font-weight: 700;
   letter-spacing: -0.045em;
@@ -95,6 +96,7 @@
   max-width: 30rem;
   margin-top: 0.75rem;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .side {
@@ -116,7 +118,7 @@
 
 .choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
   min-width: 0;
   margin: 0;
@@ -167,7 +169,8 @@
   margin-top: 1rem;
 }
 
-.payButton {
+/* Doubled to outrank the shared button, which loads in either order. */
+.payButton.payButton {
   width: 100%;
   min-height: 3rem;
   font-size: 0.98rem;
@@ -205,6 +208,12 @@
   margin-top: 0.2rem;
 }
 
+.failedLink {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .spinner {
   flex-shrink: 0;
   width: 1rem;
@@ -236,6 +245,7 @@
   gap: 0.6rem;
   align-items: center;
   font-size: 0.92rem;
+  overflow-wrap: anywhere;
   transition:
     opacity 260ms var(--ease-out),
     transform 260ms var(--ease-out);
@@ -254,25 +264,11 @@
   background: var(--money);
 }
 
-.txLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  text-decoration: underline;
-  text-decoration-color: var(--line);
-  text-underline-offset: 3px;
-}
-
 .addressRow {
   display: grid;
   grid-template-columns: 8.5rem minmax(0, 1fr);
   gap: 1rem;
   align-items: center;
-}
-
-.qr svg {
-  width: 100%;
-  height: auto;
 }
 
 .addressText {
@@ -291,10 +287,6 @@
   .choice:hover {
     border-color: var(--text-muted);
   }
-
-  .txLink:hover {
-    text-decoration-color: var(--ink);
-  }
 }
 
 @media (max-width: 820px) {
@@ -306,6 +298,18 @@
     position: relative;
     top: 0;
     min-height: 17rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choice {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1rem;
+    text-align: right;
   }
 }
 

@@ -1,19 +1,17 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import { stellarClient, testAccountSigner } from '../lib/client/testnet';
+import { describeFailure, withTestAccount } from '../lib/client/testnet';
+import { useRefreshWhile } from '../lib/client/use-refresh-while';
 import { stellarExpertTxUrl } from '../lib/console';
-import { AlertIcon, ExternalLinkIcon } from './icons';
-import { ui } from './ui';
+import { AlertIcon } from './icons';
+import ui from './ui.module.css';
 
 type State =
   | { readonly step: 'idle' | 'working' }
   | { readonly step: 'sent'; readonly hash: string }
-  | { readonly step: 'failed'; readonly message: string };
-
-const REFRESH_MS = 2000;
+  | { readonly step: 'failed'; readonly message: string; readonly hash: string | null };
 
 /**
  * Signs `settle` with a throwaway account, which works because the contract
@@ -28,30 +26,28 @@ export function SettleButton({
   readonly assetContractId: string;
   readonly recordedTxHashes: readonly string[];
 }) {
-  const router = useRouter();
   const [state, setState] = useState<State>({ step: 'idle' });
-  const recording = state.step === 'sent' && !recordedTxHashes.includes(state.hash);
+  const hash = state.step === 'sent' || state.step === 'failed' ? state.hash : null;
+  const unrecorded = hash !== null && !recordedTxHashes.includes(hash);
+  const recording = state.step === 'sent' && unrecorded;
   const busy = state.step === 'working' || recording;
-
-  useEffect(() => {
-    if (!recording) {
-      return;
-    }
-    const timer = setInterval(() => router.refresh(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [recording, router]);
+  const slow = useRefreshWhile(unrecorded);
+  // An unconfirmed transaction that shows up in the ledger went through after all.
+  const settled = state.step === 'sent' || (hash !== null && !unrecorded);
 
   async function settle() {
+    if (busy) {
+      return;
+    }
     setState({ step: 'working' });
     try {
-      const [client, signer] = await Promise.all([stellarClient(), testAccountSigner()]);
-      const { hash } = await client.settle(signer, { treasuryId, assetContractId });
+      const { hash } = await withTestAccount((signer, client) =>
+        client.settle(signer, { treasuryId, assetContractId }),
+      );
       setState({ step: 'sent', hash });
     } catch (error) {
-      setState({
-        step: 'failed',
-        message: error instanceof Error ? error.message : 'Settling did not go through.',
-      });
+      const { message, unconfirmedHash } = describeFailure(error);
+      setState({ step: 'failed', message, hash: unconfirmedHash });
     }
   }
 
@@ -61,36 +57,47 @@ export function SettleButton({
         <button
           type="button"
           className={`${ui.btn} ${ui.btnPrimary}`}
-          disabled={busy}
+          aria-disabled={busy}
           onClick={() => void settle()}
         >
           {state.step === 'working' ? 'Settling on Stellar…' : 'Settle now'}
         </button>
       </div>
-      <div aria-live="polite">
-        {state.step === 'sent' ? (
+      <div aria-live="polite" className={ui.liveRegion}>
+        {settled ? (
           <p className={ui.formSuccess}>
             <span>
-              {recording ? 'Confirmed. Waiting for the ledger to record it. ' : 'Settled. '}
-              <a
-                href={stellarExpertTxUrl(state.hash)}
-                target="_blank"
-                rel="noreferrer noopener"
-                className={ui.rowLink}
-              >
-                View transaction
-                <span className="srOnly"> (opens in a new tab)</span>
-              </a>{' '}
-              <ExternalLinkIcon size={13} style={{ display: 'inline' }} />
+              {!recording
+                ? 'Settled. '
+                : slow
+                  ? 'Confirmed on Stellar, but the ledger has not recorded it yet. It will show here by itself. '
+                  : 'Confirmed. Waiting for the ledger to record it. '}
+              {hash ? <TransactionLink hash={hash} /> : null}
             </span>
           </p>
         ) : state.step === 'failed' ? (
           <p className={ui.formError}>
             <AlertIcon size={16} />
-            <span>{state.message}</span>
+            <span>
+              {state.message} {hash ? <TransactionLink hash={hash} /> : null}
+            </span>
           </p>
         ) : null}
       </div>
     </div>
+  );
+}
+
+function TransactionLink({ hash }: { readonly hash: string }) {
+  return (
+    <a
+      href={stellarExpertTxUrl(hash)}
+      target="_blank"
+      rel="noreferrer noopener"
+      className={ui.rowLink}
+    >
+      View transaction
+      <span className="srOnly"> (opens in a new tab)</span>
+    </a>
   );
 }

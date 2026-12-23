@@ -1,22 +1,22 @@
 import { Link } from '../../../components/app-link';
 import { BooksBars, BooksVerdict } from '../../../components/books-bars';
 import { PlusIcon } from '../../../components/icons';
+import { LoadError } from '../../../components/load-error';
 import { RefreshButton } from '../../../components/refresh-button';
 import {
   EmptyState,
-  ErrorPanel,
   InvoiceStatusBadge,
   PageHeader,
   Panel,
   PanelBody,
   PanelHeader,
   TextLink,
-  ui,
 } from '../../../components/ui';
-import { formatAmount, formatRelativeTime } from '../../../lib/amount';
+import ui from '../../../components/ui.module.css';
+import { formatAmount, formatRelativeTime, truncateMiddle } from '../../../lib/amount';
 import type { Books, OperatorStatus, Overview } from '../../../lib/api-client';
 import { paymentAttribution, pluralize, summarizeIngestion } from '../../../lib/console';
-import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -46,12 +46,7 @@ export default async function OverviewPage() {
       api.getBooks(),
     ]);
   } catch (caught) {
-    return (
-      <>
-        <PageHeader title="Overview" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
+    return <LoadError title="Overview" error={caught} />;
   }
 
   const nowMs = Date.now();
@@ -98,22 +93,28 @@ export default async function OverviewPage() {
       )}
 
       <dl className={styles.facts}>
-        <Link href="/invoices" className={styles.fact}>
-          <dt>Still to collect</dt>
+        <div className={styles.fact}>
+          <dt>
+            <Link href="/invoices">Still to collect</Link>
+          </dt>
           <dd className="tnum">{formatAmount(totals.outstandingAmountMinor, asset)}</dd>
           <dd className={styles.factNote}>{pluralize(counts.openInvoices, 'open invoice')}</dd>
-        </Link>
-        <Link href="/payments?attribution=unmatched" className={styles.fact}>
-          <dt>Payments with no owner</dt>
+        </div>
+        <div className={styles.fact}>
+          <dt>
+            <Link href="/payments?attribution=unmatched">Payments with no owner</Link>
+          </dt>
           <dd className="tnum">{counts.unmatchedPayments}</dd>
           <dd className={styles.factNote}>
             {counts.unmatchedPayments === 0
               ? `All ${counts.payments} matched`
               : `Out of ${pluralize(counts.payments, 'payment')}`}
           </dd>
-        </Link>
-        <Link href="/network" className={styles.fact}>
-          <dt>Chain reader</dt>
+        </div>
+        <div className={styles.fact}>
+          <dt>
+            <Link href="/network">Chain reader</Link>
+          </dt>
           <dd className={ingestion.tone === 'danger' ? styles.factDanger : undefined}>
             {ingestion.label}
           </dd>
@@ -122,7 +123,7 @@ export default async function OverviewPage() {
               ? `Last read ${formatRelativeTime(status.ingestion.cursor.lastPolledAt, nowMs)}`
               : 'No read recorded'}
           </dd>
-        </Link>
+        </div>
       </dl>
 
       <div className={styles.detailGrid}>
@@ -175,7 +176,7 @@ export default async function OverviewPage() {
                       </td>
                       <td data-label="From">
                         <span className={ui.cellMono} title={payment.fromAddress}>
-                          {payment.fromAddress.slice(0, 4)}…{payment.fromAddress.slice(-4)}
+                          {truncateMiddle(payment.fromAddress, 4, 4)}
                         </span>
                       </td>
                       <td data-label="When">

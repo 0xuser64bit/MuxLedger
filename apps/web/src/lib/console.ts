@@ -22,12 +22,18 @@ export function stellarExpertContractUrl(contractId: string): string {
   return `${STELLAR_EXPERT_TESTNET}/contract/${encodeURIComponent(contractId)}`;
 }
 
+export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export const CONSOLE_PAGE_SIZE = 25;
 const MAX_PAGE_NUMBER = 40_000;
 
 /** Parses a 1-based page query parameter; invalid or out-of-range values reset to page 1. */
 export function parsePageParam(value: string | string[] | undefined): number {
-  const raw = Array.isArray(value) ? value[0] : value;
+  const raw = firstParam(value);
   if (raw === undefined || !/^[1-9][0-9]*$/.test(raw)) {
     return 1;
   }

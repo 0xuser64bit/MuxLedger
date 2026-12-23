@@ -1,0 +1,50 @@
+.form {
+  display: flex;
+  flex: 0 1 27rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.icon {
+  position: absolute;
+  top: 50%;
+  left: 0.7rem;
+  color: var(--text-muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.input {
+  width: 100%;
+  height: 2.35rem;
+  padding: 0 0.75rem 0 2.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+}
+
+.input:hover {
+  border-color: var(--text-muted);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--focus-halo);
+}
+
+@media (max-width: 520px) {
+  .form {
+    flex: none;
+    width: 100%;
+  }
+}

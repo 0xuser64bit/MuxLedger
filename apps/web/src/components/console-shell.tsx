@@ -1,7 +1,6 @@
 'use client';
 
 import { Link } from './app-link';
-import { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 
@@ -42,14 +41,6 @@ function isActive(pathname: string, item: NavItemDefinition): boolean {
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-function NavPendingIndicator() {
-  const { pending } = useLinkStatus();
-  if (!pending) {
-    return null;
-  }
-  return <span className={styles.navPending} aria-hidden="true" />;
-}
-
 function NavLink({
   item,
   pathname,
@@ -70,7 +61,6 @@ function NavLink({
     >
       <Icon size={18} />
       <span>{item.label}</span>
-      <NavPendingIndicator />
     </Link>
   );
 }
@@ -152,10 +142,15 @@ export function ConsoleShell({
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // Wider than this the sidebar is always visible, so it must stop being modal.
+    const wide = window.matchMedia('(min-width: 961px)');
+    const handleWiden = () => setMenuOpen(false);
+    wide.addEventListener('change', handleWiden);
     window.addEventListener('keydown', handleKeyDown);
     sidebarRef.current?.addEventListener('focusout', handleFocusOut);
     return () => {
       document.body.style.overflow = previousOverflow;
+      wide.removeEventListener('change', handleWiden);
       window.removeEventListener('keydown', handleKeyDown);
       sidebarRef.current?.removeEventListener('focusout', handleFocusOut);
     };

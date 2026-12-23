@@ -4,10 +4,6 @@
   overflow-wrap: anywhere;
 }
 
-.short {
-  white-space: nowrap;
-}
-
 .shared {
   color: var(--text-muted);
 }

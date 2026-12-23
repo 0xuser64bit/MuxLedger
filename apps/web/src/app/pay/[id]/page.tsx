@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { renderSVG } from 'uqr';
 
 import { Link } from '../../../components/app-link';
 import { BrandGlyph } from '../../../components/icons';
+import { QrCode } from '../../../components/qr-code';
 import { assetDisplayConfig, loadOperatorEnv } from '../../../config/env';
 import { isApiClientError, type Checkout } from '../../../lib/api-client';
 import { isUuid } from '../../../lib/ids';
@@ -51,12 +51,7 @@ export default async function CheckoutPage({
       <CheckoutView
         initial={checkout}
         asset={assetDisplayConfig(env)}
-        qrSvg={renderSVG(checkout.address, {
-          ecc: 'M',
-          border: 2,
-          blackColor: '#14161f',
-          whiteColor: '#ffffff',
-        })}
+        qrCode={<QrCode value={checkout.address} label="QR code of the payment address" />}
         consoleHref={env.DEMO_READ_ONLY_ENABLED ? `/demo?next=/invoices/${checkout.id}` : null}
       />
     </div>

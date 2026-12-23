@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 
 import { Link } from '../../components/app-link';
 import { BrandGlyph } from '../../components/icons';
-import { ui } from '../../components/ui';
+import ui from '../../components/ui.module.css';
 import { loadOperatorEnv, type OperatorEnv } from '../../config/env';
 import { SESSION_COOKIE_NAME, safeNextPath, verifySessionToken } from '../../lib/server/session';
 import { LoginForm } from './login-form';

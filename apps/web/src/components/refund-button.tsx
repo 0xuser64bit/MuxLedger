@@ -1,16 +1,14 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 
 import type { AssetDisplayConfig } from '../config/env';
 import { compareDecimalStrings, formatAmount, parseAmountToMinor } from '../lib/amount';
-import { varialSigner, stellarClient } from '../lib/client/testnet';
+import { describeFailure, varialSigner, stellarClient } from '../lib/client/testnet';
+import { useRefreshWhile } from '../lib/client/use-refresh-while';
 import { AlertIcon } from './icons';
 import styles from './refund-button.module.css';
-import { ui } from './ui';
-
-const REFRESH_MS = 2000;
+import ui from './ui.module.css';
 
 /** Refunds one payment. The contract requires the admin's own signature. */
 export function RefundButton({
@@ -29,7 +27,6 @@ export function RefundButton({
   readonly treasuryId: string;
   readonly asset: AssetDisplayConfig | null;
 }) {
-  const router = useRouter();
   const id = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<'idle' | 'working' | 'sent'>('idle');
@@ -37,16 +34,21 @@ export function RefundButton({
   const decimals = asset?.decimals ?? 0;
 
   // The refund shows up once ingestion reads it, and then replaces this button.
-  useEffect(() => {
-    if (state !== 'sent') {
-      return;
+  const slow = useRefreshWhile(state === 'sent');
+
+  function open() {
+    // A failure from last time says nothing about this attempt.
+    if (state === 'idle') {
+      setError(null);
     }
-    const timer = setInterval(() => router.refresh(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [state, router]);
+    dialogRef.current?.showModal();
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (state !== 'idle') {
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const amount = parseAmountToMinor(String(form.get('amount')), decimals);
     const to = String(form.get('to')).trim();
@@ -69,7 +71,13 @@ export function RefundButton({
       dialogRef.current?.close();
     } catch (caught) {
       setState('idle');
-      setError(caught instanceof Error ? caught.message : 'The refund did not go through.');
+      const { message, unconfirmedHash } = describeFailure(caught);
+      // Refunding twice is impossible: the contract remembers each payment.
+      setError(unconfirmedHash ? `${message} Check this payment again in a minute.` : message);
+      // It may have been closed while the wallet was asking.
+      if (dialogRef.current?.open === false) {
+        dialogRef.current.showModal();
+      }
     }
   }
 
@@ -78,10 +86,16 @@ export function RefundButton({
       <button
         type="button"
         className={`${ui.btn} ${ui.btnSecondary} ${ui.btnSmall}`}
-        disabled={state !== 'idle'}
-        onClick={() => dialogRef.current?.showModal()}
+        disabled={state === 'sent'}
+        onClick={open}
       >
-        {state === 'sent' ? 'Recording refund…' : 'Refund'}
+        {state === 'sent'
+          ? slow
+            ? 'Refunded, not recorded yet'
+            : 'Recording refund…'
+          : state === 'working'
+            ? 'Refund in progress…'
+            : 'Refund'}
       </button>
       <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={`${id}-title`}>
         <form onSubmit={(event) => void submit(event)} className={ui.formGrid}>
@@ -138,7 +152,7 @@ export function RefundButton({
             <button
               type="submit"
               className={`${ui.btn} ${ui.btnPrimary}`}
-              disabled={state === 'working'}
+              aria-disabled={state === 'working'}
             >
               {state === 'working' ? 'Waiting for Varial…' : 'Sign the refund'}
             </button>
@@ -147,7 +161,7 @@ export function RefundButton({
               className={`${ui.btn} ${ui.btnGhost}`}
               onClick={() => dialogRef.current?.close()}
             >
-              Cancel
+              {state === 'working' ? 'Close' : 'Cancel'}
             </button>
           </div>
         </form>

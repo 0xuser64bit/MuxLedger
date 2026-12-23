@@ -1,3 +1,4 @@
+.header,
 .hero,
 .main,
 .footer {
@@ -11,12 +12,16 @@
   background: var(--money);
 }
 
+/* Sits on the hero's yellow, but outside <main>, where a site header belongs. */
 .header {
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.25rem 0;
+  gap: 0.25rem 1rem;
+  padding-block: 1.25rem;
 }
 
 .brand {
@@ -26,6 +31,11 @@
   font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.025em;
+}
+
+/* Without its tile the glyph is inset, so pull its bars onto the text edge. */
+.brand svg {
+  margin-left: -6px;
 }
 
 .brand rect:first-child {
@@ -39,22 +49,17 @@
 }
 
 .nav a,
-.inlineLink,
+.footerLinks a {
+  padding-block: 0.2rem;
+}
+
+.nav a,
 .footerLinks a {
   text-decoration: underline;
   text-decoration-color: transparent;
   text-underline-offset: 4px;
 }
 
-.inlineLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.inlineLink,
 .footerLinks a {
   text-decoration-color: var(--line);
 }
@@ -65,7 +70,7 @@
   gap: 2rem clamp(2rem, 6vw, 6rem);
   align-items: end;
   margin-top: auto;
-  padding: 3rem 0 clamp(2.5rem, 6vw, 4.5rem);
+  padding-block: 7.25rem clamp(2.5rem, 6vw, 4.5rem);
 }
 
 .title {
@@ -108,7 +113,7 @@
 }
 
 .sandboxRow > button {
-  flex: 1 0 auto;
+  flex: 1 1 auto;
   min-height: 3.25rem;
   padding-inline: 1.25rem;
   font-size: 1rem;
@@ -272,8 +277,12 @@
   min-width: 0;
 }
 
+.exits > div:has(.code) {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+}
+
 .code {
-  min-height: 11.5rem;
   margin: 0;
   padding: 1.25rem;
   overflow-x: auto;
@@ -314,7 +323,6 @@
 
 @media (hover: hover) and (pointer: fine) {
   .nav a:hover,
-  .inlineLink:hover,
   .footerLinks a:hover {
     text-decoration-color: currentColor;
   }

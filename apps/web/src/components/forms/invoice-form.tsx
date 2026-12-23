@@ -6,6 +6,7 @@ import { useActionState, useState } from 'react';
 import { createInvoiceAction } from '../../app/actions/invoices';
 import type { AssetDisplayConfig } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
+import { keepFormValues } from '../../lib/client/keep-form-values';
 import {
   shouldShowFormError,
   useEditedFields,
@@ -14,7 +15,8 @@ import {
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { formatAmount, groupDecimalString, parseAmountToMinor } from '../../lib/amount';
 import { SubmitButton } from '../submit-button';
-import { FormError, ui } from '../ui';
+import { FormError } from '../form-message';
+import ui from '../ui.module.css';
 import styles from '../forms.module.css';
 
 const INITIAL_STATE: ActionState = { status: 'idle', message: null };
@@ -53,7 +55,7 @@ export function InvoiceForm({
   const previewAmountMinor = parsedAmount?.ok ? parsedAmount.amountMinor : null;
 
   return (
-    <form action={formAction} className={ui.formGrid} noValidate>
+    <form action={formAction} onReset={keepFormValues} className={ui.formGrid} noValidate>
       {showError && state.message ? <FormError message={state.message} /> : null}
 
       <div className={ui.field}>
@@ -147,7 +149,9 @@ export function InvoiceForm({
           required
           autoComplete="off"
           aria-invalid={errors.amount ? true : undefined}
-          aria-describedby={errors.amount ? 'invoice-amount-error' : 'invoice-amount-preview'}
+          aria-describedby={
+            errors.amount ? 'invoice-amount-error invoice-amount-preview' : 'invoice-amount-preview'
+          }
         />
         <p id="invoice-amount-preview" className={styles.amountPreview}>
           {previewAmountMinor !== null ? (

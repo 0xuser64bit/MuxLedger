@@ -5,6 +5,7 @@ import { useActionState, useState } from 'react';
 
 import { createDestinationAction } from '../../app/actions/destinations';
 import type { ActionState } from '../../lib/action-state';
+import { keepFormValues } from '../../lib/client/keep-form-values';
 import {
   shouldShowFormError,
   useEditedFields,
@@ -12,7 +13,8 @@ import {
 } from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
-import { FormError, ui } from '../ui';
+import { FormError } from '../form-message';
+import ui from '../ui.module.css';
 import styles from '../forms.module.css';
 
 const INITIAL_STATE: ActionState = { status: 'idle', message: null };
@@ -88,7 +90,7 @@ export function DestinationForm({
       : customers.map((customer) => ({ id: customer.id, label: customer.name }));
 
   return (
-    <form action={formAction} className={ui.formGrid} noValidate>
+    <form action={formAction} onReset={keepFormValues} className={ui.formGrid} noValidate>
       {showError && state.message ? <FormError message={state.message} /> : null}
       <input type="hidden" name="targetType" value={targetType} />
 
@@ -162,7 +164,7 @@ export function DestinationForm({
       </div>
 
       <div className={ui.formActions}>
-        <SubmitButton pendingText="Issuing destination…">Issue address</SubmitButton>
+        <SubmitButton pendingText="Issuing address…">Issue address</SubmitButton>
         <Link href="/destinations" className={`${ui.btn} ${ui.btnGhost ?? ''}`}>
           Cancel
         </Link>

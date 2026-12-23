@@ -138,7 +138,7 @@ export function parseDestinationForm(formData: FormData): ParsedInput<Destinatio
     return { ok: true, data: { customerId: parsed.data.customerId } };
   }
 
-  return { ok: false, fieldErrors: { targetId: 'Choose what the destination belongs to.' } };
+  return { ok: false, fieldErrors: { targetId: 'Choose who the address belongs to.' } };
 }
 
 export function parseInvoiceIdField(formData: FormData): string | null {

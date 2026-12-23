@@ -1,0 +1,119 @@
+import { Keypair } from '@stellar/stellar-sdk';
+import { type Api, Server } from '@stellar/stellar-sdk/rpc';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { StellarClient, keypairSigner } from './client.js';
+
+const ASSET = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+const signer = keypairSigner(Keypair.random());
+
+const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+const seconds = () => Math.floor(Date.now() / 1000);
+const accepted = { status: 'PENDING' } as Api.SendTransactionResponse;
+const answer = (status: string) =>
+  Promise.resolve({
+    status,
+    latestLedgerCloseTime: seconds(),
+  } as unknown as Api.GetTransactionResponse);
+
+function pay() {
+  const settled = new StellarClient()
+    .transfer(signer, { assetContractId: ASSET, to: signer.address, amountMinor: '1' })
+    .then(
+      (value) => ({ value, error: null }),
+      (error: unknown) => ({ value: null, error }),
+    );
+  return vi.advanceTimersByTimeAsync(120_000).then(() => settled);
+}
+
+describe('StellarClient.transfer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-23T00:00:00Z') });
+    vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue({
+      latestLedger: 1,
+      entries: [{ val: { type: 'account', value: { seqNum: 1n } } }],
+    } as unknown as Api.GetLedgerEntriesResponse);
+    // Simulation builds real XDR, which these tests are not about.
+    vi.spyOn(Server.prototype, 'simulateTransaction').mockResolvedValue({
+      _parsed: true,
+      minResourceFee: '1',
+      transactionData: { build: () => undefined },
+      result: { auth: [] },
+    } as unknown as Api.SimulateTransactionResponse);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('survives lost answers after the payment was sent', async () => {
+    vi.spyOn(Server.prototype, 'sendTransaction').mockResolvedValue(accepted);
+    const poll = vi
+      .spyOn(Server.prototype, 'getTransaction')
+      .mockImplementationOnce(offline)
+      .mockImplementationOnce(() => answer('NOT_FOUND'))
+      .mockImplementationOnce(offline)
+      .mockImplementation(() => answer('SUCCESS'));
+
+    const { value, error } = await pay();
+    expect(error).toBeNull();
+    expect(value?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(poll).toHaveBeenCalledTimes(4);
+  });
+
+  it('sends the same transaction again when the network is busy or silent', async () => {
+    const send = vi
+      .spyOn(Server.prototype, 'sendTransaction')
+      .mockResolvedValueOnce({ status: 'TRY_AGAIN_LATER' } as Api.SendTransactionResponse)
+      .mockImplementationOnce(offline)
+      // The silent attempt had arrived, so its sequence number is now used up.
+      .mockResolvedValueOnce({ status: 'ERROR' } as Api.SendTransactionResponse);
+    vi.spyOn(Server.prototype, 'getTransaction')
+      .mockImplementationOnce(() => answer('NOT_FOUND'))
+      .mockImplementationOnce(() => answer('NOT_FOUND'))
+      .mockImplementation(() => answer('SUCCESS'));
+
+    const { error } = await pay();
+    expect(error).toBeNull();
+    const hashes = send.mock.calls.map(([sent]) => Buffer.from(sent.hash()).toString('hex'));
+    expect(hashes).toHaveLength(3);
+    expect(new Set(hashes).size).toBe(1);
+  });
+
+  it('reports an unknown outcome, with the hash, only when the network goes silent', async () => {
+    vi.spyOn(Server.prototype, 'sendTransaction').mockResolvedValue(accepted);
+    vi.spyOn(Server.prototype, 'getTransaction').mockImplementation(offline);
+
+    const { error } = await pay();
+    expect(error).toMatchObject({ code: 'UNCONFIRMED', hash: expect.stringMatching(/^\w{64}$/) });
+  });
+
+  it('says a payment is safe to repeat once its time limit has passed on the ledger', async () => {
+    vi.spyOn(Server.prototype, 'sendTransaction').mockResolvedValue(accepted);
+    vi.spyOn(Server.prototype, 'getTransaction').mockImplementation(() => answer('NOT_FOUND'));
+
+    expect((await pay()).error).toMatchObject({ code: 'EXPIRED' });
+  });
+
+  it('separates an unreachable network from an account that does not exist', async () => {
+    const send = vi.spyOn(Server.prototype, 'sendTransaction');
+    const load = vi.spyOn(Server.prototype, 'getLedgerEntries').mockImplementation(offline);
+    expect((await pay()).error).toMatchObject({ code: 'UNREACHABLE' });
+
+    load.mockResolvedValue({ latestLedger: 1, entries: [] });
+    expect((await pay()).error).toMatchObject({ code: 'NOT_FUNDED' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('explains a contract error in words', async () => {
+    vi.spyOn(Server.prototype, 'simulateTransaction').mockResolvedValue({
+      error: 'HostError: Error(Contract, #10)',
+    } as unknown as Api.SimulateTransactionResponse);
+
+    expect((await pay()).error).toMatchObject({
+      code: 'NOT_FUNDED',
+      message: 'This account does not hold enough to pay that amount.',
+    });
+  });
+});

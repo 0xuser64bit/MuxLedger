@@ -74,24 +74,6 @@
   font-weight: 650;
 }
 
-.navPending {
-  position: absolute;
-  top: calc(50% - 0.36rem);
-  right: 0.7rem;
-  width: 0.72rem;
-  height: 0.72rem;
-  border: 1.5px solid var(--track);
-  border-top-color: var(--ink);
-  border-radius: 50%;
-  animation: navSpin 700ms linear infinite;
-}
-
-@keyframes navSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .sidebarFooter {
   display: grid;
   gap: 0.5rem;
