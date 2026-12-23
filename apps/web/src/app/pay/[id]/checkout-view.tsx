@@ -1,11 +1,12 @@
 'use client';
 
 import type { Signer, StellarClient } from '@muxledger/stellar/client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { MuxedAddress } from '../../../components/address';
 import { CopyButton } from '../../../components/copy-button';
-import { AlertIcon, CheckIcon, ExternalLinkIcon } from '../../../components/icons';
+import { ExplorerLink } from '../../../components/explorer-link';
+import { AlertIcon, CheckIcon } from '../../../components/icons';
 import { ui } from '../../../components/ui';
 import type { AssetDisplayConfig } from '../../../config/env';
 import { formatAmount, groupDecimalString, subtractDecimalStrings } from '../../../lib/amount';
@@ -59,12 +60,12 @@ function amountChoices(outstanding: string, decimals: number) {
 export function CheckoutView({
   initial,
   asset,
-  qrSvg,
+  qrCode,
   consoleHref,
 }: {
   readonly initial: Checkout;
   readonly asset: AssetDisplayConfig | null;
-  readonly qrSvg: string;
+  readonly qrCode: ReactNode;
   readonly consoleHref: string | null;
 }) {
   const [progress, setProgress] = useState<Progress>({ step: 'idle' });
@@ -263,16 +264,7 @@ export function CheckoutView({
                     <strong className="tnum">{formatAmount(payment.amountMinor, asset)}</strong> in
                     ledger {groupDecimalString(String(payment.ledger))}
                   </span>
-                  <a
-                    href={stellarExpertTxUrl(payment.txHash)}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className={styles.txLink}
-                  >
-                    Transaction
-                    <ExternalLinkIcon size={13} />
-                    <span className="srOnly"> (opens in a new tab)</span>
-                  </a>
+                  <ExplorerLink href={stellarExpertTxUrl(payment.txHash)}>Transaction</ExplorerLink>
                 </li>
               ))}
             </ul>
@@ -294,12 +286,7 @@ export function CheckoutView({
               Or send to this address
             </h2>
             <div className={styles.addressRow}>
-              <div
-                className={styles.qr}
-                role="img"
-                aria-label="QR code of the payment address"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
+              <div className={styles.qr}>{qrCode}</div>
               <div className={styles.addressText}>
                 <p className={styles.address}>
                   <MuxedAddress value={checkout.address} />

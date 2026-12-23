@@ -1,29 +1,31 @@
 import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
-import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
+import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
+import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
+import { SearchForm } from '../../../components/search-form';
+import { EmptyState, InvoiceStatusBadge, PageHeader, Panel, ui } from '../../../components/ui';
 import {
-  EmptyState,
-  ErrorPanel,
-  InvoiceStatusBadge,
-  PageHeader,
-  Panel,
-  ui,
-} from '../../../components/ui';
-import { formatAmount, formatDate, paymentProgressPercent } from '../../../lib/amount';
+  formatAmount,
+  formatDate,
+  paymentProgressLabel,
+  paymentProgressPercent,
+} from '../../../lib/amount';
 import type { InvoiceStatus } from '../../../lib/api-client';
 import {
-  CONSOLE_PAGE_SIZE,
   buildPageHref,
   buildQueryString,
+  CONSOLE_PAGE_SIZE,
+  firstParam,
   pageRangeLabel,
   parsePageParam,
   pluralize,
   totalPagesFor,
+  type SearchParams,
 } from '../../../lib/console';
-import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -45,14 +47,10 @@ function isInvoiceStatus(value: string | undefined): value is InvoiceStatus {
   return value === 'unpaid' || value === 'partial' || value === 'paid' || value === 'overpaid';
 }
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default async function InvoicesPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: SearchParams;
 }) {
   const { api, asset, readOnly } = await loadConsoleContext();
   const params = await searchParams;
@@ -71,12 +69,7 @@ export default async function InvoicesPage({
       offset,
     });
   } catch (caught) {
-    return (
-      <>
-        <PageHeader title="Invoices" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
+    return <LoadError title="Invoices" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
@@ -102,7 +95,7 @@ export default async function InvoicesPage({
           <>
             <RefreshButton />
             {readOnly ? null : (
-              <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+              <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                 <PlusIcon size={16} />
                 New invoice
               </Link>
@@ -122,7 +115,7 @@ export default async function InvoicesPage({
                   status: tab.value === 'all' ? undefined : tab.value,
                   q: query.length > 0 ? query : undefined,
                 })}`}
-                className={`${styles.tab ?? ''} ${active ? (styles.tabActive ?? '') : ''}`}
+                className={`${styles.tab} ${active ? styles.tabActive : ''}`}
                 aria-current={active ? 'page' : undefined}
               >
                 {tab.label}
@@ -132,38 +125,13 @@ export default async function InvoicesPage({
           })}
         </nav>
 
-        <form method="get" action="/invoices" className={styles.searchForm} role="search">
-          {statusFilter !== 'all' ? (
-            <input type="hidden" name="status" value={statusFilter} />
-          ) : null}
-          <div className={styles.searchWrap}>
-            <SearchIcon size={16} className={styles.searchIcon} />
-            <input
-              key={query}
-              type="search"
-              name="q"
-              defaultValue={query}
-              className={styles.searchInput}
-              placeholder="Search reference or customer"
-              aria-label="Search invoices"
-              maxLength={100}
-            />
-          </div>
-          <button
-            type="submit"
-            className={`${ui.btn} ${ui.btnSecondary ?? ''} ${ui.btnSmall ?? ''}`}
-          >
-            Search
-          </button>
-          {hasFilters ? (
-            <Link
-              href="/invoices"
-              className={`${ui.btn} ${ui.btnGhost ?? ''} ${ui.btnSmall ?? ''}`}
-            >
-              Clear
-            </Link>
-          ) : null}
-        </form>
+        <SearchForm
+          action="/invoices"
+          label="Search invoices"
+          placeholder="Search reference or customer"
+          query={query}
+          filter={statusFilter === 'all' ? undefined : { name: 'status', value: statusFilter }}
+        />
       </div>
 
       {data.total > 0 ? (
@@ -193,7 +161,7 @@ export default async function InvoicesPage({
                 description="Create one with the exact amount you expect, then send its checkout link."
                 action={
                   readOnly ? undefined : (
-                    <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                    <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                       <PlusIcon size={16} />
                       New invoice
                     </Link>
@@ -205,7 +173,7 @@ export default async function InvoicesPage({
                 title="No invoices match these filters"
                 description="Try a different status, or clear the search to see every invoice."
                 action={
-                  <Link href="/invoices" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                  <Link href="/invoices" className={`${ui.btn} ${ui.btnSecondary}`}>
                     Clear filters
                   </Link>
                 }
@@ -261,9 +229,13 @@ export default async function InvoicesPage({
                       <td data-label="Progress">
                         <div className={styles.progressCell}>
                           <div className={styles.miniTrack}>
-                            <div className={styles.miniFill} style={{ width: `${percent}%` }} />
+                            {invoice.status === 'unpaid' ? null : (
+                              <div className={styles.miniFill} style={{ width: `${percent}%` }} />
+                            )}
                           </div>
-                          <span className={styles.progressLabel}>{percent}%</span>
+                          <span className={styles.progressLabel}>
+                            {paymentProgressLabel(invoice.paidAmountMinor, invoice.amountMinor)}
+                          </span>
                         </div>
                       </td>
                       <td className={ui.cellActions} data-label="">

@@ -1,15 +1,16 @@
 import { CopyButton } from '../../../components/copy-button';
+import { ExplorerIconLink } from '../../../components/explorer-link';
 import {
   AlertIcon,
   CheckIcon,
   ClockIcon,
-  ExternalLinkIcon,
   LockIcon,
   NetworkIcon,
   ShieldIcon,
 } from '../../../components/icons';
+import { LoadError } from '../../../components/load-error';
 import { RefreshButton } from '../../../components/refresh-button';
-import { ErrorPanel, PageHeader, Panel, PanelBody, PanelHeader, ui } from '../../../components/ui';
+import { PageHeader, Panel, PanelBody, PanelHeader, ui } from '../../../components/ui';
 import {
   formatDateTime,
   formatRelativeTime,
@@ -21,14 +22,14 @@ import {
   summarizeIngestion,
   type IngestionTone,
 } from '../../../lib/console';
-import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'System' };
 
-const BANNER_CLASS: Record<IngestionTone, string> = {
+const BANNER_CLASS: Readonly<Record<IngestionTone, string>> = {
   ok: styles.bannerOk ?? '',
   warn: styles.bannerWarn ?? '',
   danger: styles.bannerDanger ?? '',
@@ -65,12 +66,7 @@ export default async function NetworkPage() {
   try {
     status = await api.getStatus();
   } catch (caught) {
-    return (
-      <>
-        <PageHeader title="System" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
+    return <LoadError title="System" error={caught} />;
   }
 
   const nowMs = Date.now();
@@ -94,10 +90,7 @@ export default async function NetworkPage() {
           <Panel>
             <PanelHeader title="Chain reader" />
             <PanelBody>
-              <div
-                className={`${styles.statusBanner ?? ''} ${BANNER_CLASS[summary.tone] ?? ''}`}
-                role="status"
-              >
+              <div className={`${styles.statusBanner} ${BANNER_CLASS[summary.tone]}`}>
                 <span className={styles.statusBannerIcon}>
                   <SummaryIcon size={17} />
                 </span>
@@ -206,15 +199,10 @@ export default async function NetworkPage() {
                         compact
                         label="Copy treasury contract ID"
                       />
-                      <a
+                      <ExplorerIconLink
                         href={stellarExpertContractUrl(status.contractId)}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className={styles.expertLink}
-                        aria-label="View treasury contract on Stellar Expert"
-                      >
-                        <ExternalLinkIcon size={13} />
-                      </a>
+                        label="View treasury contract on Stellar Expert"
+                      />
                     </span>
                   </dd>
                 </div>
@@ -230,15 +218,10 @@ export default async function NetworkPage() {
                         compact
                         label="Copy asset contract ID"
                       />
-                      <a
+                      <ExplorerIconLink
                         href={stellarExpertContractUrl(status.assetContractId)}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className={styles.expertLink}
-                        aria-label="View asset contract on Stellar Expert"
-                      >
-                        <ExternalLinkIcon size={13} />
-                      </a>
+                        label="View asset contract on Stellar Expert"
+                      />
                     </span>
                   </dd>
                 </div>

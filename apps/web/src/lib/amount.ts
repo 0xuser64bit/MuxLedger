@@ -66,6 +66,12 @@ export function paymentProgressPercent(paid: string, expected: string): number {
   return Number(percent);
 }
 
+/** The same for people: a first cent on a large invoice is not "0%". */
+export function paymentProgressLabel(paid: string, expected: string): string {
+  const percent = paymentProgressPercent(paid, expected);
+  return percent === 0 && compareDecimalStrings(paid, '0') > 0 ? '<1%' : `${percent}%`;
+}
+
 /**
  * Formats a canonical base-unit amount with the configured asset's decimals.
  * Zeros after the second decimal place are dropped; other digits never are.

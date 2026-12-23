@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import type { InvoiceStatus } from '../lib/api-client';
 import type { AttributionKind } from '../lib/console';
-import { AlertIcon, ArrowRightIcon, InboxIcon } from './icons';
+import { AlertIcon, ArrowRightIcon, ChevronLeftIcon, InboxIcon } from './icons';
 import styles from './ui.module.css';
 
 const INVOICE_STATUS_LABELS: Readonly<Record<InvoiceStatus, string>> = {
@@ -48,6 +48,21 @@ export function AttributionBadge({ kind }: { readonly kind: AttributionKind }) {
   );
 }
 
+export function BackLink({
+  href,
+  children,
+}: {
+  readonly href: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Link href={href} className={styles.backLink}>
+      <ChevronLeftIcon size={14} />
+      {children}
+    </Link>
+  );
+}
+
 export function PageHeader({
   title,
   description,
@@ -71,13 +86,11 @@ export function PageHeader({
 export function Panel({
   children,
   className,
-  as: Tag = 'section',
 }: {
   readonly children: ReactNode;
   readonly className?: string | undefined;
-  readonly as?: 'section' | 'article' | 'div' | 'aside' | undefined;
 }) {
-  return <Tag className={`${styles.panel} ${className ?? ''}`}>{children}</Tag>;
+  return <section className={`${styles.panel} ${className ?? ''}`}>{children}</section>;
 }
 
 export function PanelHeader({
@@ -100,29 +113,19 @@ export function PanelHeader({
   );
 }
 
-export function PanelBody({
-  children,
-  flush = false,
-}: {
-  readonly children: ReactNode;
-  readonly flush?: boolean;
-}) {
-  return (
-    <div className={`${styles.panelBody} ${flush ? styles.panelBodyFlush : ''}`}>{children}</div>
-  );
+export function PanelBody({ children }: { readonly children: ReactNode }) {
+  return <div className={styles.panelBody}>{children}</div>;
 }
 
 export function TextLink({
   href,
   children,
-  className,
 }: {
   readonly href: string;
   readonly children: ReactNode;
-  readonly className?: string | undefined;
 }) {
   return (
-    <Link href={href} className={`${styles.sectionLink} ${className ?? ''}`}>
+    <Link href={href} className={styles.sectionLink}>
       {children}
       <ArrowRightIcon size={14} />
     </Link>

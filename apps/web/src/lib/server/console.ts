@@ -1,3 +1,5 @@
+import { cache } from 'react';
+
 import { assetDisplayConfig, type OperatorEnv } from '../../config/env';
 import { isApiClientError } from '../api-client';
 import { requireOperatorSession } from './auth';
@@ -10,8 +12,11 @@ export interface ConsoleContext {
   readonly readOnly: boolean;
 }
 
-/** Loads the authenticated session (operator or read-only demo) and API client. */
-export async function loadConsoleContext(): Promise<ConsoleContext> {
+/**
+ * Loads the authenticated session (operator or read-only demo) and API client,
+ * once per request however many components ask.
+ */
+export const loadConsoleContext = cache(async (): Promise<ConsoleContext> => {
   const { env, readOnly } = await requireOperatorSession();
   return {
     env,
@@ -19,7 +24,7 @@ export async function loadConsoleContext(): Promise<ConsoleContext> {
     asset: assetDisplayConfig(env),
     readOnly,
   };
-}
+});
 
 export function safePageError(error: unknown): string {
   if (isApiClientError(error)) {

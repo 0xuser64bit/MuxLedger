@@ -1,36 +1,36 @@
 import { redirect } from 'next/navigation';
 
-import { Link } from '../../../components/app-link';
 import { MuxedAddress } from '../../../components/address';
+import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
-import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
+import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
+import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
-import { EmptyState, ErrorPanel, PageHeader, Panel, ui } from '../../../components/ui';
+import { SearchForm } from '../../../components/search-form';
+import { EmptyState, PageHeader, Panel, ui } from '../../../components/ui';
 import { formatDate } from '../../../lib/amount';
 import {
-  CONSOLE_PAGE_SIZE,
   buildPageHref,
+  CONSOLE_PAGE_SIZE,
+  firstParam,
   pageRangeLabel,
   parsePageParam,
   pluralize,
   totalPagesFor,
+  type SearchParams,
 } from '../../../lib/console';
-import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Addresses' };
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default async function DestinationsPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: SearchParams;
 }) {
   const { api, readOnly } = await loadConsoleContext();
   const params = await searchParams;
@@ -46,12 +46,7 @@ export default async function DestinationsPage({
       offset,
     });
   } catch (caught) {
-    return (
-      <>
-        <PageHeader title="Addresses" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
+    return <LoadError title="Addresses" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
@@ -69,7 +64,7 @@ export default async function DestinationsPage({
           <>
             <RefreshButton />
             {readOnly ? null : (
-              <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+              <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                 <PlusIcon size={16} />
                 Issue address
               </Link>
@@ -79,35 +74,12 @@ export default async function DestinationsPage({
       />
 
       <div className={styles.toolbar}>
-        <form method="get" action="/destinations" className={styles.searchForm} role="search">
-          <div className={styles.searchWrap}>
-            <SearchIcon size={16} className={styles.searchIcon} />
-            <input
-              key={query}
-              type="search"
-              name="q"
-              defaultValue={query}
-              className={styles.searchInput}
-              placeholder="Search address, owner, or invoice"
-              aria-label="Search destinations"
-              maxLength={100}
-            />
-          </div>
-          <button
-            type="submit"
-            className={`${ui.btn} ${ui.btnSecondary ?? ''} ${ui.btnSmall ?? ''}`}
-          >
-            Search
-          </button>
-          {query.length > 0 ? (
-            <Link
-              href="/destinations"
-              className={`${ui.btn} ${ui.btnGhost ?? ''} ${ui.btnSmall ?? ''}`}
-            >
-              Clear
-            </Link>
-          ) : null}
-        </form>
+        <SearchForm
+          action="/destinations"
+          label="Search addresses"
+          placeholder="Search address, owner or invoice"
+          query={query}
+        />
       </div>
 
       {data.total > 0 ? (
@@ -132,7 +104,7 @@ export default async function DestinationsPage({
               title="No addresses match this search"
               description="Try part of a W… address, a muxed ID, a customer name, or an invoice reference."
               action={
-                <Link href="/destinations" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                <Link href="/destinations" className={`${ui.btn} ${ui.btnSecondary}`}>
                   Clear search
                 </Link>
               }
@@ -142,12 +114,12 @@ export default async function DestinationsPage({
               title="No addresses yet"
               description={
                 readOnly
-                  ? 'No destinations are present in the demo workspace.'
-                  : 'Issue a W… address for an invoice or customer account. Payers send the asset to it; MuxLedger verifies and attributes the payment.'
+                  ? 'There are no addresses in the demo workspace.'
+                  : 'Issue one for an invoice or a customer. Whatever is paid to it is matched to them.'
               }
               action={
                 readOnly ? undefined : (
-                  <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                  <Link href="/destinations/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                     <PlusIcon size={16} />
                     Issue address
                   </Link>
@@ -166,11 +138,7 @@ export default async function DestinationsPage({
                       <Link href={`/destinations/${destination.id}`} className={styles.addressLink}>
                         <MuxedAddress value={destination.address} />
                       </Link>
-                      <CopyButton
-                        value={destination.address}
-                        compact
-                        label="Copy destination address"
-                      />
+                      <CopyButton value={destination.address} compact label="Copy address" />
                     </div>
                     <div className={styles.destinationRowMeta}>
                       <Link href={`/customers/${destination.customerId}`} className={ui.rowLink}>
@@ -188,17 +156,10 @@ export default async function DestinationsPage({
                         <span>Customer account</span>
                       )}
                       <span aria-hidden="true">·</span>
-                      <span className="mono">number {destination.muxedId}</span>
+                      <span>Muxed ID {destination.muxedId}</span>
                     </div>
                   </div>
                   <div className={styles.destinationRowSide}>
-                    <span
-                      className={`${ui.badge} ${
-                        hasInvoice ? (ui.attributionInvoice ?? '') : (ui.attributionCustomer ?? '')
-                      }`}
-                    >
-                      {hasInvoice ? 'Invoice' : 'Customer account'}
-                    </span>
                     <span className={styles.destinationRowDate}>
                       Issued {formatDate(destination.createdAt)}
                     </span>

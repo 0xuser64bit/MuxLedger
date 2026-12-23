@@ -2,17 +2,12 @@ import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
-import { ExternalLinkIcon, SearchIcon } from '../../../components/icons';
+import { TransactionLink } from '../../../components/explorer-link';
+import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
-import {
-  AttributionBadge,
-  EmptyState,
-  ErrorPanel,
-  PageHeader,
-  Panel,
-  ui,
-} from '../../../components/ui';
+import { SearchForm } from '../../../components/search-form';
+import { AttributionBadge, EmptyState, PageHeader, Panel, ui } from '../../../components/ui';
 import {
   formatAmount,
   formatDateTime,
@@ -20,18 +15,19 @@ import {
   truncateMiddle,
 } from '../../../lib/amount';
 import {
-  CONSOLE_PAGE_SIZE,
   buildPageHref,
   buildQueryString,
+  CONSOLE_PAGE_SIZE,
+  firstParam,
   pageRangeLabel,
   parsePageParam,
   paymentAttribution,
   pluralize,
-  stellarExpertTxUrl,
   totalPagesFor,
   type AttributionKind,
+  type SearchParams,
 } from '../../../lib/console';
-import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -51,14 +47,10 @@ function isAttributionFilter(value: string | undefined): value is AttributionKin
   return value === 'invoice' || value === 'customer' || value === 'unmatched';
 }
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default async function PaymentsPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: SearchParams;
 }) {
   const { api, asset } = await loadConsoleContext();
   const params = await searchParams;
@@ -77,12 +69,7 @@ export default async function PaymentsPage({
       offset,
     });
   } catch (caught) {
-    return (
-      <>
-        <PageHeader title="Payments" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
+    return <LoadError title="Payments" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
@@ -108,7 +95,7 @@ export default async function PaymentsPage({
       />
 
       <div className={styles.toolbar}>
-        <nav className={styles.tabs} aria-label="Filter payments by attribution">
+        <nav className={styles.tabs} aria-label="Filter payments by owner">
           {TABS.map((tab) => {
             const active = filter === tab.value;
             return (
@@ -118,7 +105,7 @@ export default async function PaymentsPage({
                   attribution: tab.value === 'all' ? undefined : tab.value,
                   q: query.length > 0 ? query : undefined,
                 })}`}
-                className={`${styles.tab ?? ''} ${active ? (styles.tabActive ?? '') : ''}`}
+                className={`${styles.tab} ${active ? styles.tabActive : ''}`}
                 aria-current={active ? 'page' : undefined}
               >
                 {tab.label}
@@ -128,36 +115,13 @@ export default async function PaymentsPage({
           })}
         </nav>
 
-        <form method="get" action="/payments" className={styles.searchForm} role="search">
-          {filter !== 'all' ? <input type="hidden" name="attribution" value={filter} /> : null}
-          <div className={styles.searchWrap}>
-            <SearchIcon size={16} className={styles.searchIcon} />
-            <input
-              key={query}
-              type="search"
-              name="q"
-              defaultValue={query}
-              className={styles.searchInput}
-              placeholder="Transaction, sender, invoice or customer"
-              aria-label="Search payments"
-              maxLength={100}
-            />
-          </div>
-          <button
-            type="submit"
-            className={`${ui.btn} ${ui.btnSecondary ?? ''} ${ui.btnSmall ?? ''}`}
-          >
-            Search
-          </button>
-          {hasFilters ? (
-            <Link
-              href="/payments"
-              className={`${ui.btn} ${ui.btnGhost ?? ''} ${ui.btnSmall ?? ''}`}
-            >
-              Clear
-            </Link>
-          ) : null}
-        </form>
+        <SearchForm
+          action="/payments"
+          label="Search payments"
+          placeholder="Hash, sender, invoice or customer"
+          query={query}
+          filter={filter === 'all' ? undefined : { name: 'attribution', value: filter }}
+        />
       </div>
 
       {data.total > 0 ? (
@@ -183,9 +147,9 @@ export default async function PaymentsPage({
             ) : (
               <EmptyState
                 title="No payments match these filters"
-                description="Try a different attribution filter, or clear the search to see every payment."
+                description="Try another filter, or clear the search to see every payment."
                 action={
-                  <Link href="/payments" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                  <Link href="/payments" className={`${ui.btn} ${ui.btnSecondary}`}>
                     Clear filters
                   </Link>
                 }
@@ -196,7 +160,7 @@ export default async function PaymentsPage({
               <thead>
                 <tr>
                   <th className={ui.num}>Amount</th>
-                  <th>Attribution</th>
+                  <th>For</th>
                   <th>From</th>
                   <th>Ledger</th>
                   <th>Transaction</th>
@@ -208,12 +172,12 @@ export default async function PaymentsPage({
                   return (
                     <tr key={payment.eventId}>
                       <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                        <div className={`${ui.cellStack} ${styles.cellRight ?? ''}`}>
+                        <div className={ui.cellStack}>
                           {formatAmount(payment.amountMinor, asset)}
-                          <span className={ui.cellSub}>number {payment.muxedId}</span>
+                          <span className={ui.cellSub}>Muxed ID {payment.muxedId}</span>
                         </div>
                       </td>
-                      <td data-label="Attribution">
+                      <td data-label="For">
                         <div className={styles.attributionCell}>
                           <AttributionBadge kind={kind} />
                           {kind === 'invoice' &&
@@ -229,9 +193,7 @@ export default async function PaymentsPage({
                               {payment.customerName}
                             </Link>
                           ) : (
-                            <span className={ui.fieldHint}>
-                              Nobody was given number {payment.muxedId}
-                            </span>
+                            <span className={ui.fieldHint}>No address was issued with this ID</span>
                           )}
                         </div>
                       </td>
@@ -250,7 +212,7 @@ export default async function PaymentsPage({
                       <td data-label="Ledger">
                         <div className={ui.cellStack}>
                           <span className={ui.cellStrong}>
-                            #{groupDecimalString(String(payment.ledger))}
+                            {groupDecimalString(String(payment.ledger))}
                           </span>
                           <span className={ui.cellSub}>
                             {formatDateTime(payment.eventLedgerClosedAt)}
@@ -259,18 +221,7 @@ export default async function PaymentsPage({
                       </td>
                       <td data-label="Transaction">
                         <div className={ui.cellStack}>
-                          <a
-                            href={stellarExpertTxUrl(payment.txHash)}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className={styles.expertLink}
-                          >
-                            <span className="mono">
-                              {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
-                            </span>
-                            <ExternalLinkIcon size={13} />
-                            <span className="srOnly"> (opens on Stellar Expert in a new tab)</span>
-                          </a>
+                          <TransactionLink hash={payment.txHash} />
                           <span className={`${ui.cellSub} mono`} title={payment.eventId}>
                             Event {truncateMiddle(payment.eventId, 8, 6)}
                           </span>

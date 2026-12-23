@@ -1,16 +1,18 @@
-import { Link } from '../../../../components/app-link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { renderSVG } from 'uqr';
+import { cache } from 'react';
 
 import { MuxedAddress } from '../../../../components/address';
+import { Link } from '../../../../components/app-link';
 import { CopyButton } from '../../../../components/copy-button';
+import { TransactionLink } from '../../../../components/explorer-link';
 import { IssueDestinationButton } from '../../../../components/forms/issue-destination-button';
-import { ChevronLeftIcon, ExternalLinkIcon } from '../../../../components/icons';
+import { LoadError } from '../../../../components/load-error';
+import { QrCode } from '../../../../components/qr-code';
 import { RefundButton } from '../../../../components/refund-button';
-import { RefreshButton } from '../../../../components/refresh-button';
 import {
+  BackLink,
   EmptyState,
-  ErrorPanel,
   InvoiceStatusBadge,
   PageHeader,
   Panel,
@@ -24,8 +26,10 @@ import {
   formatDate,
   formatDateTime,
   groupDecimalString,
+  paymentProgressLabel,
   paymentProgressPercent,
   subtractDecimalStrings,
+  truncateMiddle,
 } from '../../../../lib/amount';
 import {
   isApiClientError,
@@ -34,18 +38,27 @@ import {
   type Invoice,
   type PaymentWithRefund,
 } from '../../../../lib/api-client';
-import { sortPaymentsNewest, stellarExpertTxUrl } from '../../../../lib/console';
+import { sortPaymentsNewest } from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
-import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
+import { loadConsoleContext } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
-export default async function InvoiceDetailPage({
-  params,
-}: {
+interface PageProps {
   readonly params: Promise<{ readonly id: string }>;
-}) {
+}
+
+/** Shared by the title and the page, so the invoice is requested once. */
+const loadInvoice = cache(async (id: string) => (await loadConsoleContext()).api.getInvoice(id));
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id } = await params;
+  const invoice = isUuid(id) ? await loadInvoice(id).catch(() => null) : null;
+  return { title: invoice === null ? 'Invoice' : `Invoice ${invoice.reference}` };
+}
+
+export default async function InvoiceDetailPage({ params }: PageProps) {
   const { id } = await params;
   if (!isUuid(id)) {
     notFound();
@@ -53,59 +66,35 @@ export default async function InvoiceDetailPage({
   const { api, asset, readOnly } = await loadConsoleContext();
 
   let invoice: Invoice;
+  let customer: Customer;
+  let destinations: Destination[];
+  let payments: PaymentWithRefund[];
   try {
-    invoice = await api.getInvoice(id);
+    // Only the customer has to wait for the invoice.
+    [invoice, customer, destinations, payments] = await Promise.all([
+      loadInvoice(id),
+      loadInvoice(id).then(({ customerId }) => api.getCustomer(customerId)),
+      api.getDestinations({ invoiceId: id }),
+      api.getPayments({ invoiceId: id }),
+    ]);
   } catch (caught) {
     if (isApiClientError(caught) && caught.status === 404) {
       notFound();
     }
     return (
-      <>
-        <Link href="/invoices" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Invoices
-        </Link>
-        <PageHeader title="Invoice" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
-  }
-
-  let customer: Customer;
-  let destinations: Destination[];
-  let payments: PaymentWithRefund[];
-  try {
-    [customer, destinations, payments] = await Promise.all([
-      api.getCustomer(invoice.customerId),
-      api.getDestinations({ invoiceId: invoice.id }),
-      api.getPayments({ invoiceId: invoice.id }),
-    ]);
-  } catch (caught) {
-    return (
-      <>
-        <Link href="/invoices" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Invoices
-        </Link>
-        <PageHeader title={`Invoice ${invoice.reference}`} />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
+      <LoadError title="Invoice" error={caught} back={{ href: '/invoices', label: 'Invoices' }} />
     );
   }
 
   const percent = paymentProgressPercent(invoice.paidAmountMinor, invoice.amountMinor);
-  const overpaidExcess =
-    invoice.status === 'overpaid'
-      ? subtractDecimalStrings(invoice.paidAmountMinor, invoice.amountMinor)
-      : '0';
+  const percentLabel = paymentProgressLabel(invoice.paidAmountMinor, invoice.amountMinor);
   const isOverpaid = invoice.status === 'overpaid';
+  const overpaidExcess = subtractDecimalStrings(invoice.paidAmountMinor, invoice.amountMinor);
   const headline =
     invoice.status === 'unpaid'
       ? 'Nothing has arrived yet.'
       : invoice.status === 'partial'
-        ? percent > 0
-          ? `${percent}% of the expected amount has been received.`
-          : 'A partial payment has been received.'
+        ? `${percentLabel} of the expected amount has been received.`
         : invoice.status === 'paid'
           ? 'The expected amount has been received in full.'
           : `Received ${formatAmount(overpaidExcess, asset)} more than expected.`;
@@ -113,27 +102,20 @@ export default async function InvoiceDetailPage({
 
   return (
     <>
-      <div className={styles.backLinkWrap}>
-        <Link href="/invoices" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Invoices
-        </Link>
-      </div>
+      <BackLink href="/invoices">Invoices</BackLink>
 
       <PageHeader
         title={`Invoice ${invoice.reference}`}
         description={`Issued ${formatDate(invoice.createdAt)} to ${customer.name}.`}
         actions={
-          <>
-            {destinations.length === 0 ? null : (
-              <>
-                <CopyButton value={`/pay/${invoice.id}`} asUrl label="Copy checkout link" />
-                <Link href={`/pay/${invoice.id}`} className={`${ui.btn} ${ui.btnSecondary}`}>
-                  Open checkout
-                </Link>
-              </>
-            )}
-          </>
+          destinations.length === 0 ? undefined : (
+            <>
+              <CopyButton value={`/pay/${invoice.id}`} asUrl label="Copy checkout link" />
+              <Link href={`/pay/${invoice.id}`} className={`${ui.btn} ${ui.btnSecondary}`}>
+                Open checkout
+              </Link>
+            </>
+          )
         }
       />
 
@@ -155,9 +137,11 @@ export default async function InvoiceDetailPage({
               <div
                 className={styles.balanceTrack}
                 role="img"
-                aria-label={`${percent}% of expected amount received`}
+                aria-label={`${percentLabel} of expected amount received`}
               >
-                <div className={styles.balanceFill} style={{ width: `${percent}%` }} />
+                {invoice.status === 'unpaid' ? null : (
+                  <div className={styles.balanceFill} style={{ width: `${percent}%` }} />
+                )}
               </div>
 
               <dl className={styles.balanceStats}>
@@ -211,16 +195,18 @@ export default async function InvoiceDetailPage({
                     {sortedPayments.map((payment) => (
                       <tr key={payment.eventId}>
                         <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                          {formatAmount(payment.amountMinor, asset)}
-                          {payment.refundedAmountMinor === null ? null : (
-                            <span className={ui.cellSub}>
-                              {formatAmount(payment.refundedAmountMinor, asset)} refunded
-                            </span>
-                          )}
+                          <div className={ui.cellStack}>
+                            {formatAmount(payment.amountMinor, asset)}
+                            {payment.refundedAmountMinor === null ? null : (
+                              <span className={ui.cellSub}>
+                                {formatAmount(payment.refundedAmountMinor, asset)} refunded
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td data-label="From">
                           <span className={ui.cellMono} title={payment.fromAddress}>
-                            {payment.fromAddress.slice(0, 4)}…{payment.fromAddress.slice(-4)}
+                            {truncateMiddle(payment.fromAddress, 4, 4)}
                           </span>
                         </td>
                         <td data-label="Ledger">
@@ -234,23 +220,7 @@ export default async function InvoiceDetailPage({
                           </div>
                         </td>
                         <td data-label="Transaction">
-                          <div className={ui.cellStack}>
-                            <a
-                              href={stellarExpertTxUrl(payment.txHash)}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              className={styles.expertLink}
-                            >
-                              <span className="mono">
-                                {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
-                              </span>
-                              <ExternalLinkIcon size={13} />
-                              <span className="srOnly">
-                                {' '}
-                                (opens on Stellar Expert in a new tab)
-                              </span>
-                            </a>
-                          </div>
+                          <TransactionLink hash={payment.txHash} />
                         </td>
                         {readOnly ? null : (
                           <td className={ui.cellActions}>
@@ -303,19 +273,12 @@ export default async function InvoiceDetailPage({
                         <CopyButton value={destination.address} compact label="Copy address" />
                       </div>
                       <div className={styles.destinationMetaGrid}>
-                        <div
-                          className={styles.qrBox}
-                          role="img"
-                          aria-label={`QR code for address ${destination.muxedId}`}
-                          dangerouslySetInnerHTML={{
-                            __html: renderSVG(destination.address, {
-                              ecc: 'M',
-                              border: 2,
-                              blackColor: '#14161f',
-                              whiteColor: '#ffffff',
-                            }),
-                          }}
-                        />
+                        <div className={styles.qrBox}>
+                          <QrCode
+                            value={destination.address}
+                            label={`QR code for address ${destination.muxedId}`}
+                          />
+                        </div>
                         <div className={styles.destinationMetaItems}>
                           <div>
                             <p className={styles.metaLabel}>Muxed ID</p>

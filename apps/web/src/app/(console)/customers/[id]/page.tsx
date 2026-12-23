@@ -1,12 +1,16 @@
-import { Link } from '../../../../components/app-link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 
+import { MuxedAddress } from '../../../../components/address';
+import { Link } from '../../../../components/app-link';
 import { CopyButton } from '../../../../components/copy-button';
-import { ChevronLeftIcon, ExternalLinkIcon, PlusIcon } from '../../../../components/icons';
-import { RefreshButton } from '../../../../components/refresh-button';
+import { TransactionLink } from '../../../../components/explorer-link';
+import { PlusIcon } from '../../../../components/icons';
+import { LoadError } from '../../../../components/load-error';
 import {
+  BackLink,
   EmptyState,
-  ErrorPanel,
   InvoiceStatusBadge,
   PageHeader,
   Panel,
@@ -32,19 +36,27 @@ import {
   pluralize,
   sortByCreatedAtDesc,
   sortPaymentsNewest,
-  stellarExpertTxUrl,
 } from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
-import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
+import { loadConsoleContext } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CustomerDetailPage({
-  params,
-}: {
+interface PageProps {
   readonly params: Promise<{ readonly id: string }>;
-}) {
+}
+
+/** Shared by the title and the page, so the customer is requested once. */
+const loadCustomer = cache(async (id: string) => (await loadConsoleContext()).api.getCustomer(id));
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id } = await params;
+  const customer = isUuid(id) ? await loadCustomer(id).catch(() => null) : null;
+  return { title: customer?.name ?? 'Customer' };
+}
+
+export default async function CustomerDetailPage({ params }: PageProps) {
   const { id } = await params;
   if (!isUuid(id)) {
     notFound();
@@ -52,46 +64,26 @@ export default async function CustomerDetailPage({
   const { api, asset, readOnly } = await loadConsoleContext();
 
   let customer: Customer;
+  let invoices: Invoice[];
+  let destinations: Destination[];
+  let payments: Payment[];
   try {
-    customer = await api.getCustomer(id);
+    [customer, invoices, destinations, payments] = await Promise.all([
+      loadCustomer(id),
+      api.getInvoices({ customerId: id }).then(sortByCreatedAtDesc),
+      api.getDestinations({ customerId: id }).then(sortByCreatedAtDesc),
+      api.getPayments({ customerId: id }).then(sortPaymentsNewest),
+    ]);
   } catch (caught) {
     if (isApiClientError(caught) && caught.status === 404) {
       notFound();
     }
     return (
-      <>
-        <Link href="/customers" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Customers
-        </Link>
-        <PageHeader title="Customer" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
-  }
-
-  let invoices: Invoice[];
-  let destinations: Destination[];
-  let payments: Payment[];
-  try {
-    const [customerInvoices, customerDestinations, customerPayments] = await Promise.all([
-      api.getInvoices({ customerId: customer.id }),
-      api.getDestinations({ customerId: customer.id }),
-      api.getPayments({ customerId: customer.id }),
-    ]);
-    invoices = sortByCreatedAtDesc(customerInvoices);
-    destinations = sortByCreatedAtDesc(customerDestinations);
-    payments = sortPaymentsNewest(customerPayments);
-  } catch (caught) {
-    return (
-      <>
-        <Link href="/customers" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Customers
-        </Link>
-        <PageHeader title={customer.name} />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
+      <LoadError
+        title="Customer"
+        error={caught}
+        back={{ href: '/customers', label: 'Customers' }}
+      />
     );
   }
 
@@ -107,12 +99,7 @@ export default async function CustomerDetailPage({
 
   return (
     <>
-      <div className={styles.backLinkWrap}>
-        <Link href="/customers" className={ui.backLink}>
-          <ChevronLeftIcon size={14} />
-          Customers
-        </Link>
-      </div>
+      <BackLink href="/customers">Customers</BackLink>
 
       <PageHeader
         title={customer.name}
@@ -126,13 +113,13 @@ export default async function CustomerDetailPage({
             <>
               <Link
                 href={`/destinations/new?customerId=${customer.id}`}
-                className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
+                className={`${ui.btn} ${ui.btnSecondary}`}
               >
                 Issue address
               </Link>
               <Link
                 href={`/invoices/new?customerId=${customer.id}`}
-                className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+                className={`${ui.btn} ${ui.btnPrimary}`}
               >
                 <PlusIcon size={16} />
                 New invoice
@@ -146,30 +133,24 @@ export default async function CustomerDetailPage({
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Invoices</p>
           <p className={styles.statValue}>{invoices.length}</p>
-          <p className={styles.statSub}>{pluralize(destinations.length, 'destination')}</p>
+          <p className={styles.statSub}>{pluralize(destinations.length, 'address', 'addresses')}</p>
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Total expected</p>
-          <p className={`${styles.statValue} ${styles.statValueMono ?? ''} tnum`}>
-            {formatAmount(totalExpected, asset)}
-          </p>
+          <p className={`${styles.statValue} tnum`}>{formatAmount(totalExpected, asset)}</p>
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Received</p>
-          <p className={`${styles.statValue} ${styles.statValueMono ?? ''} tnum`}>
-            {formatAmount(totalReceived, asset)}
-          </p>
+          <p className={`${styles.statValue} tnum`}>{formatAmount(totalReceived, asset)}</p>
           {customerAccountPayments > 0 ? (
             <p className={styles.statSub}>
-              Includes {pluralize(customerAccountPayments, 'customer-account payment')}
+              {pluralize(customerAccountPayments, 'payment')} without an invoice
             </p>
           ) : null}
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Outstanding</p>
-          <p className={`${styles.statValue} ${styles.statValueMono ?? ''} tnum`}>
-            {formatAmount(totalOutstanding, asset)}
-          </p>
+          <p className={`${styles.statValue} tnum`}>{formatAmount(totalOutstanding, asset)}</p>
         </div>
       </div>
 
@@ -187,13 +168,13 @@ export default async function CustomerDetailPage({
                   description={
                     readOnly
                       ? 'This customer has no invoices in the demo workspace.'
-                      : 'Create an invoice to set an exact expected amount for a payment destination.'
+                      : 'Create one with the exact amount you expect, then send its checkout link.'
                   }
                   action={
                     readOnly ? undefined : (
                       <Link
                         href={`/invoices/new?customerId=${customer.id}`}
-                        className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+                        className={`${ui.btn} ${ui.btnPrimary}`}
                       >
                         <PlusIcon size={16} />
                         New invoice
@@ -283,7 +264,7 @@ export default async function CustomerDetailPage({
                                 {invoice.reference}
                               </Link>
                             ) : (
-                              <span className={`${ui.badge} ${ui.attributionCustomer ?? ''}`}>
+                              <span className={`${ui.badge} ${ui.attributionCustomer}`}>
                                 Customer account
                               </span>
                             )}
@@ -291,7 +272,7 @@ export default async function CustomerDetailPage({
                           <td data-label="Ledger">
                             <div className={ui.cellStack}>
                               <span className={ui.cellStrong}>
-                                #{groupDecimalString(String(payment.ledger))}
+                                {groupDecimalString(String(payment.ledger))}
                               </span>
                               <span className={ui.cellSub}>
                                 {formatDateTime(payment.eventLedgerClosedAt)}
@@ -299,21 +280,7 @@ export default async function CustomerDetailPage({
                             </div>
                           </td>
                           <td data-label="Transaction">
-                            <a
-                              href={stellarExpertTxUrl(payment.txHash)}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              className={styles.expertLink}
-                            >
-                              <span className="mono">
-                                {payment.txHash.slice(0, 8)}…{payment.txHash.slice(-6)}
-                              </span>
-                              <ExternalLinkIcon size={13} />
-                              <span className="srOnly">
-                                {' '}
-                                (opens on Stellar Expert in a new tab)
-                              </span>
-                            </a>
+                            <TransactionLink hash={payment.txHash} />
                           </td>
                         </tr>
                       );
@@ -334,14 +301,14 @@ export default async function CustomerDetailPage({
                   title="No addresses yet"
                   description={
                     readOnly
-                      ? 'This customer has no destinations in the demo workspace.'
-                      : 'Issue a destination for an invoice, or directly for this customer account.'
+                      ? 'This customer has no addresses in the demo workspace.'
+                      : 'Issue one for an invoice, or for the customer without an invoice.'
                   }
                   action={
                     readOnly ? undefined : (
                       <Link
                         href={`/destinations/new?customerId=${customer.id}`}
-                        className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
+                        className={`${ui.btn} ${ui.btnPrimary}`}
                       >
                         Issue address
                       </Link>
@@ -358,14 +325,12 @@ export default async function CustomerDetailPage({
                     return (
                       <article key={destination.id} className={styles.destinationCard}>
                         <div className={styles.destinationAddressRow}>
-                          <p className={styles.destinationAddress}>{destination.address}</p>
-                          <CopyButton
-                            value={destination.address}
-                            compact
-                            label="Copy destination address"
-                          />
+                          <p className={styles.destinationAddress}>
+                            <MuxedAddress value={destination.address} />
+                          </p>
+                          <CopyButton value={destination.address} compact label="Copy address" />
                         </div>
-                        <dl className={ui.kvList} style={{ marginTop: '0.8rem' }}>
+                        <dl className={`${ui.kvList} ${styles.destinationFacts}`}>
                           <div className={ui.kvRow}>
                             <dt>Attached to</dt>
                             <dd>
@@ -382,7 +347,7 @@ export default async function CustomerDetailPage({
                             <dt>Detail</dt>
                             <dd>
                               <Link href={`/destinations/${destination.id}`} className={ui.rowLink}>
-                                Open destination
+                                Open address
                               </Link>
                             </dd>
                           </div>

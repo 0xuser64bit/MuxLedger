@@ -1,34 +1,34 @@
 import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
-import { ChevronRightIcon, PlusIcon, SearchIcon } from '../../../components/icons';
+import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
+import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
-import { EmptyState, ErrorPanel, PageHeader, Panel, ui } from '../../../components/ui';
+import { SearchForm } from '../../../components/search-form';
+import { EmptyState, PageHeader, Panel, ui } from '../../../components/ui';
 import { formatAmount, formatDate } from '../../../lib/amount';
 import {
-  CONSOLE_PAGE_SIZE,
   buildPageHref,
+  CONSOLE_PAGE_SIZE,
+  firstParam,
   pageRangeLabel,
   parsePageParam,
   pluralize,
   totalPagesFor,
+  type SearchParams,
 } from '../../../lib/console';
-import { loadConsoleContext, safePageError } from '../../../lib/server/console';
+import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata = { title: 'Customers' };
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default async function CustomersPage({
   searchParams,
 }: {
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly searchParams: SearchParams;
 }) {
   const { api, asset, readOnly } = await loadConsoleContext();
   const params = await searchParams;
@@ -44,12 +44,7 @@ export default async function CustomersPage({
       offset,
     });
   } catch (caught) {
-    return (
-      <>
-        <PageHeader title="Customers" />
-        <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
-      </>
-    );
+    return <LoadError title="Customers" error={caught} />;
   }
 
   const totalPages = totalPagesFor(data.total);
@@ -67,7 +62,7 @@ export default async function CustomersPage({
           <>
             <RefreshButton />
             {readOnly ? null : (
-              <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+              <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                 <PlusIcon size={16} />
                 New customer
               </Link>
@@ -77,35 +72,12 @@ export default async function CustomersPage({
       />
 
       <div className={styles.toolbar}>
-        <form method="get" action="/customers" className={styles.searchForm} role="search">
-          <div className={styles.searchWrap}>
-            <SearchIcon size={16} className={styles.searchIcon} />
-            <input
-              key={query}
-              type="search"
-              name="q"
-              defaultValue={query}
-              className={styles.searchInput}
-              placeholder="Search name or external reference"
-              aria-label="Search customers"
-              maxLength={100}
-            />
-          </div>
-          <button
-            type="submit"
-            className={`${ui.btn} ${ui.btnSecondary ?? ''} ${ui.btnSmall ?? ''}`}
-          >
-            Search
-          </button>
-          {query.length > 0 ? (
-            <Link
-              href="/customers"
-              className={`${ui.btn} ${ui.btnGhost ?? ''} ${ui.btnSmall ?? ''}`}
-            >
-              Clear
-            </Link>
-          ) : null}
-        </form>
+        <SearchForm
+          action="/customers"
+          label="Search customers"
+          placeholder="Search name or external reference"
+          query={query}
+        />
       </div>
 
       {data.total > 0 ? (
@@ -131,7 +103,7 @@ export default async function CustomersPage({
                 title="No customers match this search"
                 description="Check the spelling or clear the search to see every customer."
                 action={
-                  <Link href="/customers" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
+                  <Link href="/customers" className={`${ui.btn} ${ui.btnSecondary}`}>
                     Clear search
                   </Link>
                 }
@@ -142,7 +114,7 @@ export default async function CustomersPage({
                 description="Add who you are billing. You can keep your own reference next to the name."
                 action={
                   readOnly ? undefined : (
-                    <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
+                    <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                       <PlusIcon size={16} />
                       New customer
                     </Link>
