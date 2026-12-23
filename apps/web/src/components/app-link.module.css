@@ -1,0 +1,29 @@
+/* Fast pages arrive before the delay is over, so they never flash a bar. */
+.bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  background: var(--ink);
+  transform-origin: left;
+  animation: load 8s var(--ease-out) 150ms both;
+  pointer-events: none;
+}
+
+@keyframes load {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+/* No travel: the full bar fades in instead. */
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+    opacity: 0.6;
+  }
+}
