@@ -21,6 +21,8 @@
     "db:generate": "pnpm --filter @muxledger/api db:generate",
     "db:migrate": "pnpm --filter @muxledger/api db:migrate",
     "db:seed:demo": "pnpm --filter @muxledger/api db:seed:demo",
+    "demo": "tsx scripts/demo.ts",
+    "demo:check": "tsx scripts/demo.ts --check",
     "dev": "pnpm -r --parallel --stream run dev",
     "dev:api": "pnpm --filter @muxledger/api dev",
     "dev:web": "pnpm --filter @muxledger/web dev",
@@ -35,12 +37,13 @@
     "test": "pnpm -r --if-present test",
     "test:e2e": "tsx e2e/prepare.ts && playwright test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "typecheck:e2e": "tsc -p e2e/tsconfig.json",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json && tsc -p scripts/tsconfig.json",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm typecheck:e2e && pnpm test && pnpm build",
     "verify:all": "pnpm verify && pnpm contracts:check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@muxledger/stellar": "workspace:*",
     "@playwright/test": "1.66.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.6.12",

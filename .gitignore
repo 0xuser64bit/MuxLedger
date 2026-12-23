@@ -51,3 +51,6 @@ test-results/
 
 # Generated Soroban test snapshots
 test_snapshots/
+
+# State of the local testnet demo
+.demo/
