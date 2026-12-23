@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { parseUint64, type Uint64String } from '@muxledger/domain';
+import type { StellarContractBalance } from '@muxledger/stellar';
 
 import { loadEnv, type Env } from '../src/config/env.js';
 import { createDatabase, type DatabaseClient } from '../src/db/client.js';
@@ -52,4 +53,9 @@ export function makeTestRuntime(overrides: Partial<ProductRuntime> = {}): Produc
     generateMuxedId: () => parseUint64('7') as Uint64String,
     ...overrides,
   };
+}
+
+/** Fake RPC answer for a treasury that never held the asset. */
+export async function emptyContractBalance(): Promise<StellarContractBalance> {
+  return { amountMinor: '0', lastModifiedLedger: null, asOfLedger: 4_294_967_295 };
 }

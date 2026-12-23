@@ -1,4 +1,4 @@
-import { calculateInvoiceBalance, type InvoiceStatus } from '@muxledger/domain';
+import { calculateInvoiceBalanceFromPaidTotal, type InvoiceStatus } from '@muxledger/domain';
 import { and, asc, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -6,6 +6,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, destinations, invoices } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { parseInput } from '../../lib/validation.js';
+import { netReceivedBy } from './net-received.js';
 
 export interface ReconciledInvoice {
   readonly id: string;
@@ -56,16 +57,9 @@ export class ReconciliationService {
   }
 
   private withBalance(invoice: InvoiceRow): ReconciledInvoice {
-    const paidRows = this.db
-      .select({ amountMinor: chainPayments.amountMinor })
-      .from(chainPayments)
-      .innerJoin(destinations, eq(chainPayments.destinationId, destinations.id))
-      .where(eq(destinations.invoiceId, invoice.id))
-      .all();
-
-    const balance = calculateInvoiceBalance(
+    const balance = calculateInvoiceBalanceFromPaidTotal(
       invoice.amountMinor,
-      paidRows.map((row) => row.amountMinor),
+      netReceivedBy(this.db, 'invoiceId', invoice.id).get(invoice.id) ?? '0',
     );
 
     return {
@@ -111,34 +105,10 @@ export class ReconciliationService {
       .orderBy(asc(invoices.createdAt), asc(invoices.id))
       .all();
 
-    // Load every attributed amount once instead of querying per invoice. The
-    // exact bigint aggregation happens in the domain; SQL never sums amounts.
-    const paidRows = this.db
-      .select({
-        invoiceId: destinations.invoiceId,
-        amountMinor: chainPayments.amountMinor,
-      })
-      .from(chainPayments)
-      .innerJoin(destinations, eq(chainPayments.destinationId, destinations.id))
-      .where(isNotNull(destinations.invoiceId))
-      .all();
-
-    const paidByInvoice = new Map<string, string[]>();
-    for (const row of paidRows) {
-      if (row.invoiceId === null) {
-        continue;
-      }
-      const amounts = paidByInvoice.get(row.invoiceId);
-      if (amounts) {
-        amounts.push(row.amountMinor);
-      } else {
-        paidByInvoice.set(row.invoiceId, [row.amountMinor]);
-      }
-    }
-
+    const received = netReceivedBy(this.db, 'invoiceId');
     return rows.map((invoice) => ({
       ...invoice,
-      ...calculateInvoiceBalance(invoice.amountMinor, paidByInvoice.get(invoice.id) ?? []),
+      ...calculateInvoiceBalanceFromPaidTotal(invoice.amountMinor, received.get(invoice.id) ?? '0'),
     }));
   }
 

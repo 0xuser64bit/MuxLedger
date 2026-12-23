@@ -7,6 +7,7 @@ import { loadRuntimeConfigOrExit } from '../config/load-runtime-config.js';
 import { createDatabase, type DatabaseClient } from '../db/client.js';
 import { createLogger, type Logger } from '../lib/logger.js';
 import { IngestionService } from '../modules/ingestion/service.js';
+import { WebhookDispatcher } from '../modules/webhooks/service.js';
 import { startWorker, type WorkerRuntime } from './runtime.js';
 
 function waitForShutdownSignal(logger: Logger, runtime: WorkerRuntime): Promise<void> {
@@ -79,13 +80,25 @@ async function main(): Promise<void> {
         assetContractId: config.STELLAR_ASSET_CONTRACT_ID,
         confirmationLag: config.INGESTION_CONFIRMATION_LAG,
         startLedger: config.INGESTION_START_LEDGER,
+        webhooksEnabled: config.WEBHOOK_URL !== undefined,
       });
     }
+
+    const webhooks =
+      config.WEBHOOK_URL !== undefined && config.WEBHOOK_SECRET !== undefined
+        ? new WebhookDispatcher({
+            database,
+            logger,
+            url: config.WEBHOOK_URL,
+            secret: config.WEBHOOK_SECRET,
+          })
+        : undefined;
 
     runtime = startWorker({
       logger,
       database,
       ingestion,
+      webhooks,
       pollIntervalMs: config.INGESTION_POLL_INTERVAL_MS,
     });
   } catch (error) {

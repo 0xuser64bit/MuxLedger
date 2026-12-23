@@ -21,6 +21,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, customers, destinations, invoices } from '../../db/schema.js';
 import type { CustomerRecord } from '../customers/service.js';
 import type { DestinationRecord } from '../destinations/service.js';
+import { netReceivedBy } from '../reconciliation/net-received.js';
 import type { PaymentRecord, ReconciledInvoice } from '../reconciliation/service.js';
 
 export const DEFAULT_PAGE_LIMIT = 25;
@@ -193,47 +194,6 @@ export class OperatorViewService {
     };
   }
 
-  private paidByInvoice(): Map<string, string> {
-    const rows = this.db
-      .select({
-        invoiceId: destinations.invoiceId,
-        paidAmountMinor: sumAggregate(chainPayments.amountMinor),
-      })
-      .from(chainPayments)
-      .innerJoin(destinations, eq(chainPayments.destinationId, destinations.id))
-      .where(isNotNull(destinations.invoiceId))
-      .groupBy(destinations.invoiceId)
-      .all();
-
-    const paid = new Map<string, string>();
-    for (const row of rows) {
-      if (row.invoiceId !== null && row.paidAmountMinor !== null) {
-        paid.set(row.invoiceId, row.paidAmountMinor);
-      }
-    }
-    return paid;
-  }
-
-  private receivedByCustomer(): Map<string, string> {
-    const rows = this.db
-      .select({
-        customerId: destinations.customerId,
-        receivedAmountMinor: sumAggregate(chainPayments.amountMinor),
-      })
-      .from(chainPayments)
-      .innerJoin(destinations, eq(chainPayments.destinationId, destinations.id))
-      .groupBy(destinations.customerId)
-      .all();
-
-    const received = new Map<string, string>();
-    for (const row of rows) {
-      if (row.receivedAmountMinor !== null) {
-        received.set(row.customerId, row.receivedAmountMinor);
-      }
-    }
-    return received;
-  }
-
   private invoiceBalances(
     rows: readonly InvoiceAmountRow[],
     paidByInvoice: ReadonlyMap<string, string>,
@@ -271,7 +231,7 @@ export class OperatorViewService {
       })
       .from(invoices)
       .all();
-    const paidByInvoice = this.paidByInvoice();
+    const paidByInvoice = netReceivedBy(this.db, 'invoiceId');
     const balances = this.invoiceBalances(rows, paidByInvoice);
     const invoiceCounts = new Map<string, number>();
     const outstandingByCustomer = new Map<string, bigint>();
@@ -349,7 +309,7 @@ export class OperatorViewService {
       .orderBy(asc(invoices.createdAt), asc(invoices.id))
       .all();
 
-    const paidByInvoice = this.paidByInvoice();
+    const paidByInvoice = netReceivedBy(this.db, 'invoiceId');
     const balances = this.invoiceBalances(invoiceRows, paidByInvoice);
 
     let expectedTotal = 0n;
@@ -465,7 +425,7 @@ export class OperatorViewService {
       .offset(offset)
       .all();
 
-    const receivedByCustomer = this.receivedByCustomer();
+    const receivedByCustomer = netReceivedBy(this.db, 'customerId');
     const { invoiceCounts, outstandingByCustomer } = this.customerInvoiceStats();
 
     let totalReceived = 0n;
@@ -534,7 +494,7 @@ export class OperatorViewService {
       .orderBy(desc(invoices.createdAt), desc(invoices.id))
       .all();
 
-    const paidByInvoice = this.paidByInvoice();
+    const paidByInvoice = netReceivedBy(this.db, 'invoiceId');
     const balances = this.invoiceBalances(rows, paidByInvoice);
     const counts: Record<InvoiceStatus | 'all', number> = {
       all: rows.length,

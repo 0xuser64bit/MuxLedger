@@ -75,8 +75,11 @@ export const chainPayments = sqliteTable(
     operationIndex: integer('operation_index').notNull(),
     eventLedgerClosedAt: text('event_ledger_closed_at').notNull(),
     ingestedAt: text('ingested_at').notNull(),
+    /** SHA-256 of `event_id`: how the treasury contract names a payment. */
+    paymentRef: text('payment_ref'),
   },
   (table) => [
+    uniqueIndex('chain_payments_payment_ref_unique').on(table.paymentRef),
     index('chain_payments_contract_muxed_id_idx').on(table.contractId, table.muxedId),
     index('chain_payments_destination_id_idx').on(table.destinationId),
     index('chain_payments_ledger_idx').on(table.ledger),
@@ -89,6 +92,68 @@ export const chainPayments = sqliteTable(
   ],
 );
 
+/** Treasury balance changes that are not payments to a deposit address. */
+export const treasuryMovements = sqliteTable(
+  'treasury_movements',
+  {
+    eventId: text('event_id').primaryKey(),
+    contractId: text('contract_id').notNull(),
+    assetContractId: text('asset_contract_id').notNull(),
+    direction: text('direction', { enum: ['in', 'out'] }).notNull(),
+    counterparty: text('counterparty').notNull(),
+    amountMinor: text('amount_minor').notNull(),
+    txHash: text('tx_hash').notNull(),
+    ledger: integer('ledger').notNull(),
+    eventLedgerClosedAt: text('event_ledger_closed_at').notNull(),
+    ingestedAt: text('ingested_at').notNull(),
+  },
+  (table) => [
+    index('treasury_movements_ledger_idx').on(table.ledger, table.eventId),
+    index('treasury_movements_tx_hash_idx').on(table.txHash),
+  ],
+);
+
+/** Refunds announced by the treasury contract, linked to payments by reference. */
+export const refunds = sqliteTable(
+  'refunds',
+  {
+    eventId: text('event_id').primaryKey(),
+    contractId: text('contract_id').notNull(),
+    assetContractId: text('asset_contract_id').notNull(),
+    paymentRef: text('payment_ref').notNull(),
+    toAddress: text('to_address').notNull(),
+    amountMinor: text('amount_minor').notNull(),
+    txHash: text('tx_hash').notNull(),
+    ledger: integer('ledger').notNull(),
+    eventLedgerClosedAt: text('event_ledger_closed_at').notNull(),
+    ingestedAt: text('ingested_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('refunds_contract_payment_ref_unique').on(table.contractId, table.paymentRef),
+    index('refunds_tx_hash_idx').on(table.txHash),
+  ],
+);
+
+/** Outbox written in the same transaction as the ledger change it reports. */
+export const webhookDeliveries = sqliteTable(
+  'webhook_deliveries',
+  {
+    id: text('id').primaryKey(),
+    eventType: text('event_type').notNull(),
+    payload: text('payload').notNull(),
+    status: text('status', { enum: ['pending', 'delivered', 'failed'] }).notNull(),
+    attempts: integer('attempts').notNull(),
+    nextAttemptAt: text('next_attempt_at').notNull(),
+    lastResponse: text('last_response'),
+    createdAt: text('created_at').notNull(),
+    deliveredAt: text('delivered_at'),
+  },
+  (table) => [
+    index('webhook_deliveries_due_idx').on(table.status, table.nextAttemptAt),
+    index('webhook_deliveries_created_at_idx').on(table.createdAt),
+  ],
+);
+
 export const ingestionCursors = sqliteTable('ingestion_cursors', {
   streamKey: text('stream_key').primaryKey(),
   nextLedger: integer('next_ledger'),
@@ -98,4 +163,8 @@ export const ingestionCursors = sqliteTable('ingestion_cursors', {
   lastPollErrorCode: text('last_poll_error_code'),
   latestLedger: integer('latest_ledger'),
   oldestLedger: integer('oldest_ledger'),
+  /** On-chain treasury balance read after the last scan; null if not verified. */
+  balanceMinor: text('balance_minor'),
+  balanceModifiedLedger: integer('balance_modified_ledger'),
+  balanceCheckedAt: text('balance_checked_at'),
 });

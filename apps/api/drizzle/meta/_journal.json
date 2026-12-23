@@ -43,6 +43,13 @@
       "when": 1797961133170,
       "tag": "0005_nullable_cursor_telemetry",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798009613429,
+      "tag": "0006_treasury_books_webhooks",
+      "breakpoints": true
     }
   ]
 }

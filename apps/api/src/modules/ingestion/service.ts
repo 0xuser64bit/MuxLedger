@@ -1,18 +1,33 @@
 import {
   parseSacTransferEvent,
+  parseTreasuryRefundEvent,
+  paymentRef,
   SacEventError,
   StellarRpcError,
+  type SacMovement,
   type SacTransferPayment,
   type SorobanRpcClient,
   type StellarContractEvent,
   type StellarEventsPage,
   type StellarRpcHealth,
+  type TreasuryRefund,
 } from '@muxledger/stellar';
+import { calculateInvoiceBalanceFromPaidTotal } from '@muxledger/domain';
 import { and, eq } from 'drizzle-orm';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
-import { chainPayments, destinations, ingestionCursors } from '../../db/schema.js';
+import {
+  chainPayments,
+  customers,
+  destinations,
+  ingestionCursors,
+  invoices,
+  refunds,
+  treasuryMovements,
+} from '../../db/schema.js';
 import type { Logger } from '../../lib/logger.js';
+import { netReceivedBy } from '../reconciliation/net-received.js';
+import { enqueueWebhook } from '../webhooks/service.js';
 import { IngestionAbortedError, IngestionError } from './errors.js';
 import { ingestionStreamKey } from './stream-key.js';
 
@@ -27,6 +42,8 @@ export interface IngestionServiceDeps {
   readonly assetContractId: string;
   readonly confirmationLag: number;
   readonly startLedger?: number | undefined;
+  /** Queue webhook events along with ledger changes. */
+  readonly webhooksEnabled?: boolean;
   readonly now?: () => Date;
   readonly pageLimit?: number;
   readonly maxPages?: number;
@@ -101,6 +118,7 @@ export class IngestionService {
   private readonly assetContractId: string;
   private readonly confirmationLag: number;
   private readonly startLedger: number | undefined;
+  private readonly webhooksEnabled: boolean;
   private readonly now: () => Date;
   private readonly pageLimit: number;
   private readonly maxPages: number;
@@ -113,6 +131,7 @@ export class IngestionService {
     assetContractId,
     confirmationLag,
     startLedger,
+    webhooksEnabled = false,
     now = () => new Date(),
     pageLimit = DEFAULT_PAGE_LIMIT,
     maxPages = DEFAULT_MAX_PAGES,
@@ -124,6 +143,7 @@ export class IngestionService {
     this.assetContractId = assetContractId;
     this.confirmationLag = confirmationLag;
     this.startLedger = startLedger;
+    this.webhooksEnabled = webhooksEnabled;
     this.now = now;
     this.pageLimit = pageLimit;
     this.maxPages = maxPages;
@@ -345,14 +365,14 @@ export class IngestionService {
         let page: StellarEventsPage;
         if (cursor === undefined) {
           page = await this.rpc.getEvents({
-            contractIds: [this.assetContractId],
+            contractIds: [this.assetContractId, this.contractId],
             startLedger: fromLedger,
             endLedger: toLedger + 1,
             limit: this.pageLimit,
           });
         } else {
           page = await this.rpc.getEvents({
-            contractIds: [this.assetContractId],
+            contractIds: [this.assetContractId, this.contractId],
             cursor,
             limit: this.pageLimit,
           });
@@ -410,6 +430,8 @@ export class IngestionService {
       nextLedger: toLedger + 1,
       advanceCursor: true,
     });
+    assertNotAborted(signal);
+    await this.recordChainBalance(toLedger);
 
     this.logger.info(
       {
@@ -439,16 +461,51 @@ export class IngestionService {
     };
   }
 
+  /**
+   * Stores the on-chain balance for comparison with the ledger. A failed read,
+   * or one from a node behind the scan, clears the stored value: comparing new
+   * payments with an old balance would report a false mismatch.
+   */
+  private async recordChainBalance(scannedLedger: number): Promise<void> {
+    let balance = null;
+    try {
+      const read = await this.rpc.getContractBalance(this.assetContractId, this.contractId);
+      balance = read.asOfLedger >= scannedLedger ? read : null;
+    } catch {
+      this.logger.warn({ streamKey: this.streamKey }, 'ingestion.balance_unavailable');
+    }
+
+    this.db
+      .update(ingestionCursors)
+      .set({
+        balanceMinor: balance?.amountMinor ?? null,
+        balanceModifiedLedger: balance?.lastModifiedLedger ?? null,
+        balanceCheckedAt: balance === null ? null : this.now().toISOString(),
+      })
+      .where(eq(ingestionCursors.streamKey, this.streamKey))
+      .run();
+  }
+
   private async processEvent(
     event: StellarContractEvent,
     counts: PollCounts,
     signal?: AbortSignal,
   ): Promise<void> {
+    const refund = parseTreasuryRefundEvent(event, {
+      contractId: this.contractId,
+      assetContractId: this.assetContractId,
+    });
+    if (refund !== null) {
+      if (await this.isVerified(event, counts, signal)) {
+        this.count(counts, this.persistRefund(refund));
+      }
+      return;
+    }
+
     const classification = parseSacTransferEvent(event, {
       assetContractId: this.assetContractId,
       destinationContractId: this.contractId,
     });
-
     if (classification.kind === 'ignored') {
       counts.ignored += 1;
       this.logger.debug(
@@ -457,60 +514,28 @@ export class IngestionService {
       );
       return;
     }
-
-    const payment = classification.payment;
-    assertNotAborted(signal);
-
-    const transaction = await this.rpc.getTransaction(payment.txHash);
-    assertNotAborted(signal);
-
-    if (transaction.status === 'FAILED') {
-      counts.ignored += 1;
-      this.logger.warn(
-        {
-          streamKey: this.streamKey,
-          eventId: payment.eventId,
-          txHash: payment.txHash,
-          reason: 'failed_transaction',
-        },
-        'ingestion.event_ignored',
-      );
+    if (!(await this.isVerified(event, counts, signal))) {
       return;
     }
 
-    if (transaction.status !== 'SUCCESS') {
-      throw new IngestionError(
-        'INGESTION_TRANSACTION_UNVERIFIED',
-        'Transaction could not be verified as successful',
-      );
+    if (classification.kind === 'movement') {
+      this.count(counts, this.persistMovement(classification.movement));
+      return;
     }
 
-    if (
-      transaction.ledger !== event.ledger ||
-      transaction.txHash.toLowerCase() !== payment.txHash.toLowerCase()
-    ) {
-      throw new IngestionError(
-        'INGESTION_TRANSACTION_MISMATCH',
-        'Transaction verification did not match the event',
-      );
-    }
-
+    const { payment } = classification;
     const outcome = this.persistPayment(payment);
-
+    this.count(counts, outcome.inserted);
     if (!outcome.inserted) {
-      counts.duplicates += 1;
       this.logger.debug(
         { streamKey: this.streamKey, eventId: payment.eventId },
         'ingestion.event_duplicate',
       );
       return;
     }
-
-    counts.inserted += 1;
     if (outcome.destinationId === null) {
       counts.unmatched += 1;
     }
-
     this.logger.info(
       {
         streamKey: this.streamKey,
@@ -523,6 +548,111 @@ export class IngestionService {
     );
   }
 
+  private count(counts: PollCounts, inserted: boolean): void {
+    if (inserted) {
+      counts.inserted += 1;
+    } else {
+      counts.duplicates += 1;
+    }
+  }
+
+  /** Confirms the event's transaction. Returns `false` if the transaction failed. */
+  private async isVerified(
+    event: StellarContractEvent,
+    counts: PollCounts,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    assertNotAborted(signal);
+    const transaction = await this.rpc.getTransaction(event.txHash);
+    assertNotAborted(signal);
+
+    if (transaction.status === 'FAILED') {
+      counts.ignored += 1;
+      this.logger.warn(
+        {
+          streamKey: this.streamKey,
+          eventId: event.id,
+          txHash: event.txHash,
+          reason: 'failed_transaction',
+        },
+        'ingestion.event_ignored',
+      );
+      return false;
+    }
+
+    if (transaction.status !== 'SUCCESS') {
+      throw new IngestionError(
+        'INGESTION_TRANSACTION_UNVERIFIED',
+        'Transaction could not be verified as successful',
+      );
+    }
+
+    if (
+      transaction.ledger !== event.ledger ||
+      transaction.txHash.toLowerCase() !== event.txHash.toLowerCase()
+    ) {
+      throw new IngestionError(
+        'INGESTION_TRANSACTION_MISMATCH',
+        'Transaction verification did not match the event',
+      );
+    }
+    return true;
+  }
+
+  private persistMovement(movement: SacMovement): boolean {
+    const { ledgerClosedAt, ...row } = movement;
+    const result = this.db
+      .insert(treasuryMovements)
+      .values({
+        ...row,
+        txHash: movement.txHash.toLowerCase(),
+        eventLedgerClosedAt: ledgerClosedAt,
+        ingestedAt: this.now().toISOString(),
+      })
+      .onConflictDoNothing({ target: treasuryMovements.eventId })
+      .run();
+    return result.changes > 0;
+  }
+
+  private persistRefund(refund: TreasuryRefund): boolean {
+    const { ledgerClosedAt, ...row } = refund;
+    const ingestedAt = this.now().toISOString();
+
+    return this.db.transaction((tx) => {
+      const result = tx
+        .insert(refunds)
+        .values({
+          ...row,
+          txHash: refund.txHash.toLowerCase(),
+          eventLedgerClosedAt: ledgerClosedAt,
+          ingestedAt,
+        })
+        .onConflictDoNothing({ target: refunds.eventId })
+        .run();
+
+      if (result.changes > 0 && this.webhooksEnabled) {
+        const payment = tx
+          .select({ eventId: chainPayments.eventId })
+          .from(chainPayments)
+          .where(eq(chainPayments.paymentRef, refund.paymentRef))
+          .get();
+        enqueueWebhook(
+          tx,
+          'payment.refunded',
+          {
+            paymentEventId: payment?.eventId ?? null,
+            toAddress: refund.toAddress,
+            amountMinor: refund.amountMinor,
+            assetContractId: refund.assetContractId,
+            txHash: refund.txHash,
+          },
+          ingestedAt,
+        );
+      }
+      return result.changes > 0;
+    });
+  }
+
   private persistPayment(payment: SacTransferPayment): {
     inserted: boolean;
     destinationId: string | null;
@@ -531,8 +661,17 @@ export class IngestionService {
 
     return this.db.transaction((tx) => {
       const destination = tx
-        .select({ id: destinations.id })
+        .select({
+          id: destinations.id,
+          customerId: destinations.customerId,
+          customerExternalRef: customers.externalRef,
+          invoiceId: destinations.invoiceId,
+          invoiceReference: invoices.reference,
+          invoiceAmountMinor: invoices.amountMinor,
+        })
         .from(destinations)
+        .innerJoin(customers, eq(destinations.customerId, customers.id))
+        .leftJoin(invoices, eq(destinations.invoiceId, invoices.id))
         .where(
           and(
             eq(destinations.contractId, payment.contractId),
@@ -541,6 +680,16 @@ export class IngestionService {
         )
         .get();
       const destinationId = destination?.id ?? null;
+
+      const invoiceBalance = () =>
+        destination?.invoiceId == null || destination.invoiceAmountMinor === null
+          ? null
+          : calculateInvoiceBalanceFromPaidTotal(
+              destination.invoiceAmountMinor,
+              netReceivedBy(tx, 'invoiceId', destination.invoiceId).get(destination.invoiceId) ??
+                '0',
+            );
+      const before = this.webhooksEnabled ? invoiceBalance() : null;
 
       const result = tx
         .insert(chainPayments)
@@ -558,14 +707,53 @@ export class IngestionService {
           operationIndex: payment.operationIndex,
           eventLedgerClosedAt: payment.ledgerClosedAt,
           ingestedAt,
+          paymentRef: paymentRef(payment.eventId),
         })
         .onConflictDoNothing({ target: chainPayments.eventId })
         .run();
+      const inserted = result.changes > 0;
 
-      return {
-        inserted: result.changes > 0,
-        destinationId,
-      };
+      if (inserted && this.webhooksEnabled) {
+        enqueueWebhook(
+          tx,
+          'payment.received',
+          {
+            eventId: payment.eventId,
+            customerId: destination?.customerId ?? null,
+            customerExternalRef: destination?.customerExternalRef ?? null,
+            invoiceId: destination?.invoiceId ?? null,
+            invoiceReference: destination?.invoiceReference ?? null,
+            destinationId,
+            muxedId: payment.muxedId,
+            fromAddress: payment.fromAddress,
+            amountMinor: payment.amountMinor,
+            assetContractId: payment.assetContractId,
+            txHash: payment.txHash,
+            ledger: payment.ledger,
+          },
+          ingestedAt,
+        );
+
+        const after = invoiceBalance();
+        const isSettled = (status?: string) => status === 'paid' || status === 'overpaid';
+        if (destination && after && !isSettled(before?.status) && isSettled(after.status)) {
+          enqueueWebhook(
+            tx,
+            'invoice.paid',
+            {
+              invoiceId: destination.invoiceId,
+              reference: destination.invoiceReference,
+              customerId: destination.customerId,
+              customerExternalRef: destination.customerExternalRef,
+              amountMinor: destination.invoiceAmountMinor,
+              ...after,
+            },
+            ingestedAt,
+          );
+        }
+      }
+
+      return { inserted, destinationId };
     });
   }
 }

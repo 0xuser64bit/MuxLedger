@@ -1,6 +1,8 @@
 import { isContractAddress, isAllowedStellarRpcUrl } from '@muxledger/stellar';
 import { z } from 'zod';
 
+import { isWebhookSecret } from '../modules/webhooks/signature.js';
+
 export const EXAMPLE_API_ACCESS_TOKEN = 'local-dev-token-change-me-0123456789abcdef';
 export const EXAMPLE_STELLAR_CONTRACT_ID =
   'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
@@ -33,6 +35,10 @@ const envSchema = z.object({
   STELLAR_ASSET_CONTRACT_ID: z.string().refine(isContractAddress),
 });
 
+function emptyToUndefined(value: unknown): unknown {
+  return value === '' ? undefined : value;
+}
+
 const MAX_LEDGER = 4_294_967_295;
 const envSchemaWithIngestion = envSchema.extend({
   INGESTION_ENABLED: z
@@ -42,9 +48,15 @@ const envSchemaWithIngestion = envSchema.extend({
   INGESTION_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(5000),
   INGESTION_CONFIRMATION_LAG: z.coerce.number().int().min(0).max(100).default(1),
   INGESTION_START_LEDGER: z.preprocess(
-    (value) => (value === '' || value === undefined ? undefined : value),
+    emptyToUndefined,
     z.coerce.number().int().min(0).max(MAX_LEDGER).optional(),
   ),
+  // HTTPS, or HTTP to this machine: the same rule as the RPC URL.
+  WEBHOOK_URL: z.preprocess(
+    emptyToUndefined,
+    z.string().max(2048).refine(isAllowedStellarRpcUrl).optional(),
+  ),
+  WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().refine(isWebhookSecret).optional()),
 });
 
 export type Env = Readonly<z.infer<typeof envSchemaWithIngestion>>;
@@ -92,6 +104,10 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>>): E
   }
 
   const env = result.data;
+
+  if ((env.WEBHOOK_URL === undefined) !== (env.WEBHOOK_SECRET === undefined)) {
+    throw new EnvValidationError(['WEBHOOK_URL: must be set together with WEBHOOK_SECRET']);
+  }
 
   if (env.NODE_ENV === 'production') {
     const issues: string[] = [];
