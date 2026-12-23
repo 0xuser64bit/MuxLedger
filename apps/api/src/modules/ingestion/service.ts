@@ -1,4 +1,5 @@
 import {
+  MAX_EVENT_LIMIT,
   parseSacTransferEvent,
   parseTreasuryRefundEvent,
   paymentRef,
@@ -7,9 +8,10 @@ import {
   type SacMovement,
   type SacTransferPayment,
   type SorobanRpcClient,
+  type StellarContractBalance,
   type StellarContractEvent,
-  type StellarEventsPage,
   type StellarRpcHealth,
+  type StellarTransactionResult,
   type TreasuryRefund,
 } from '@muxledger/stellar';
 import { calculateInvoiceBalanceFromPaidTotal } from '@muxledger/domain';
@@ -32,7 +34,10 @@ import { IngestionAbortedError, IngestionError } from './errors.js';
 import { ingestionStreamKey } from './stream-key.js';
 
 const DEFAULT_PAGE_LIMIT = 100;
-const DEFAULT_MAX_PAGES = 1000;
+/** Testnet needs up to 5 ms per ledger, and a request is given up after 10 seconds. */
+const SCAN_LEDGERS = 1000;
+/** Transactions looked up at the same time while catching up. */
+const VERIFY_CONCURRENCY = 5;
 
 export interface IngestionServiceDeps {
   readonly database: DatabaseClient;
@@ -46,7 +51,6 @@ export interface IngestionServiceDeps {
   readonly webhooksEnabled?: boolean;
   readonly now?: () => Date;
   readonly pageLimit?: number;
-  readonly maxPages?: number;
 }
 
 export type IngestionPollResult =
@@ -104,10 +108,10 @@ function ingestionErrorCode(error: unknown): string {
 /**
  * Applies verified SAC payments from Stellar RPC into the off-chain ledger.
  *
- * The stream cursor advances only after a complete successful range scan.
- * Payment insertion is keyed by the RPC event id in the database, so retries
- * and overlapping scans are idempotent. All verification or RPC failures abort
- * the scan without advancing the cursor.
+ * The stream cursor only ever moves past ledgers whose events are all stored,
+ * as far as the RPC says it read them. Payment insertion is keyed by the RPC
+ * event id in the database, so retries and overlapping scans are idempotent. A
+ * verification or RPC failure ends the scan and keeps the progress before it.
  */
 export class IngestionService {
   readonly streamKey: string;
@@ -121,7 +125,6 @@ export class IngestionService {
   private readonly webhooksEnabled: boolean;
   private readonly now: () => Date;
   private readonly pageLimit: number;
-  private readonly maxPages: number;
 
   constructor({
     database,
@@ -134,7 +137,6 @@ export class IngestionService {
     webhooksEnabled = false,
     now = () => new Date(),
     pageLimit = DEFAULT_PAGE_LIMIT,
-    maxPages = DEFAULT_MAX_PAGES,
   }: IngestionServiceDeps) {
     this.db = database.db;
     this.rpc = rpc;
@@ -146,7 +148,6 @@ export class IngestionService {
     this.webhooksEnabled = webhooksEnabled;
     this.now = now;
     this.pageLimit = pageLimit;
-    this.maxPages = maxPages;
     this.streamKey = ingestionStreamKey(assetContractId, contractId);
   }
 
@@ -216,8 +217,8 @@ export class IngestionService {
     status: IngestionPollStatus;
     errorCode: string | null;
     health?: StellarRpcHealth;
-    nextLedger?: number;
-    advanceCursor: boolean;
+    /** Moves the cursor, together with the balance that belongs to it. */
+    advance?: { readonly nextLedger: number; readonly balance: StellarContractBalance | null };
   }): void {
     const updated = this.db
       .update(ingestionCursors)
@@ -228,8 +229,15 @@ export class IngestionService {
         ...(params.health
           ? { latestLedger: params.health.latestLedger, oldestLedger: params.health.oldestLedger }
           : {}),
-        ...(params.nextLedger !== undefined ? { nextLedger: params.nextLedger } : {}),
-        ...(params.advanceCursor ? { updatedAt: params.at } : {}),
+        ...(params.advance
+          ? {
+              nextLedger: params.advance.nextLedger,
+              updatedAt: params.at,
+              balanceMinor: params.advance.balance?.amountMinor ?? null,
+              balanceModifiedLedger: params.advance.balance?.lastModifiedLedger ?? null,
+              balanceCheckedAt: params.advance.balance === null ? null : params.at,
+            }
+          : {}),
       })
       .where(eq(ingestionCursors.streamKey, this.streamKey))
       .run();
@@ -242,7 +250,7 @@ export class IngestionService {
         .insert(ingestionCursors)
         .values({
           streamKey: this.streamKey,
-          nextLedger: params.nextLedger ?? null,
+          nextLedger: null,
           updatedAt: params.at,
           lastPolledAt: params.at,
           lastPollStatus: params.status,
@@ -268,7 +276,6 @@ export class IngestionService {
           at: polledAt,
           status: 'failed',
           errorCode: ingestionErrorCode(error),
-          advanceCursor: false,
         });
       }
       throw error;
@@ -320,7 +327,6 @@ export class IngestionService {
           status: 'failed',
           errorCode: ingestionErrorCode(error),
           health,
-          advanceCursor: false,
         });
       }
       throw error;
@@ -333,7 +339,6 @@ export class IngestionService {
         status: 'idle',
         errorCode: null,
         health,
-        advanceCursor: false,
       });
       return {
         status: 'idle',
@@ -343,71 +348,69 @@ export class IngestionService {
     }
 
     const fromLedger = nextLedger;
-    const toLedger = safeUpper;
     const counts: PollCounts = { inserted: 0, duplicates: 0, ignored: 0, unmatched: 0 };
     let pages = 0;
-    let cursor: string | undefined;
-    const seenCursors = new Set<string>();
-    let reachedUpperBound = false;
+    let limit = this.pageLimit;
 
-    this.logger.info({ streamKey: this.streamKey, fromLedger, toLedger }, 'ingestion.poll_started');
+    this.logger.debug(
+      { streamKey: this.streamKey, fromLedger, toLedger: safeUpper },
+      'ingestion.poll_started',
+    );
 
     try {
-      while (true) {
-        assertNotAborted(signal);
-        if (pages >= this.maxPages) {
-          throw new IngestionError(
-            'INGESTION_PAGE_LIMIT',
-            'Ingestion scan exceeded the maximum page count',
-          );
-        }
-
-        let page: StellarEventsPage;
-        if (cursor === undefined) {
-          page = await this.rpc.getEvents({
-            contractIds: [this.assetContractId, this.contractId],
-            startLedger: fromLedger,
-            endLedger: toLedger + 1,
-            limit: this.pageLimit,
-          });
-        } else {
-          page = await this.rpc.getEvents({
-            contractIds: [this.assetContractId, this.contractId],
-            cursor,
-            limit: this.pageLimit,
-          });
-        }
-
+      while (nextLedger <= safeUpper) {
+        const startLedger = nextLedger;
+        const endLedger = Math.min(startLedger + SCAN_LEDGERS, safeUpper + 1);
+        const page = await this.rpc.getEvents({
+          assetContractId: this.assetContractId,
+          treasuryContractId: this.contractId,
+          startLedger,
+          endLedger,
+          limit,
+        });
         pages += 1;
         assertNotAborted(signal);
 
-        for (const event of page.events) {
-          assertNotAborted(signal);
-          if (event.ledger > toLedger) {
-            reachedUpperBound = true;
-            break;
-          }
-          if (event.ledger < fromLedger) {
-            throw new IngestionError(
-              'INGESTION_UNEXPECTED_LEDGER',
-              'RPC returned an event outside the requested ledger range',
-            );
-          }
-          await this.processEvent(event, counts, signal);
-        }
-
-        if (reachedUpperBound || page.events.length < this.pageLimit) {
-          break;
-        }
-
-        if (!page.cursor || seenCursors.has(page.cursor)) {
+        if (page.events.some(({ ledger }) => ledger < startLedger || ledger >= endLedger)) {
           throw new IngestionError(
-            'INGESTION_INVALID_CURSOR',
-            'RPC returned a repeated or missing pagination cursor',
+            'INGESTION_UNEXPECTED_LEDGER',
+            'RPC returned an event outside the requested ledger range',
           );
         }
-        seenCursors.add(page.cursor);
-        cursor = page.cursor;
+        // A ledger the page covers only in part is read again, from its start.
+        const completeThrough = Math.min(page.completeThroughLedger, endLedger - 1);
+        if (completeThrough >= startLedger) {
+          await this.processEvents(
+            page.events.filter(({ ledger }) => ledger <= completeThrough),
+            counts,
+            signal,
+          );
+          const balance = await this.readBalance(completeThrough);
+          assertNotAborted(signal);
+          nextLedger = completeThrough + 1;
+          this.recordTelemetry({
+            at: this.now().toISOString(),
+            status: 'processed',
+            errorCode: null,
+            health,
+            advance: { nextLedger, balance },
+          });
+          continue;
+        }
+
+        // This node has not reached the ledger the health check promised, which
+        // happens behind a load balancer. The next poll asks again from here.
+        if (page.completeThroughLedger >= page.latestLedger) {
+          break;
+        }
+        // One ledger holds more events than fit on a page.
+        if (limit === MAX_EVENT_LIMIT) {
+          throw new IngestionError(
+            'INGESTION_NO_PROGRESS',
+            'RPC cannot return all events of one ledger',
+          );
+        }
+        limit = Math.min(limit * 10, MAX_EVENT_LIMIT);
       }
     } catch (error) {
       if (!(error instanceof IngestionAbortedError)) {
@@ -416,90 +419,107 @@ export class IngestionService {
           status: 'failed',
           errorCode: ingestionErrorCode(error),
           health,
-          advanceCursor: false,
         });
       }
       throw error;
     }
 
-    this.recordTelemetry({
-      at: polledAt,
-      status: 'processed',
-      errorCode: null,
-      health,
-      nextLedger: toLedger + 1,
-      advanceCursor: true,
-    });
-    assertNotAborted(signal);
-    await this.recordChainBalance(toLedger);
+    if (nextLedger === fromLedger) {
+      this.recordTelemetry({ at: polledAt, status: 'idle', errorCode: null, health });
+      return { status: 'idle', nextLedger, latestLedger: health.latestLedger };
+    }
 
-    this.logger.info(
-      {
-        streamKey: this.streamKey,
-        fromLedger,
-        toLedger,
-        pages,
-        inserted: counts.inserted,
-        duplicates: counts.duplicates,
-        ignored: counts.ignored,
-        unmatched: counts.unmatched,
-      },
-      'ingestion.poll_completed',
-    );
-
-    return {
-      status: 'processed',
+    const result = {
       fromLedger,
-      toLedger,
-      nextLedger: toLedger + 1,
+      toLedger: nextLedger - 1,
+      nextLedger,
       latestLedger: health.latestLedger,
       pages,
-      inserted: counts.inserted,
-      duplicates: counts.duplicates,
-      ignored: counts.ignored,
-      unmatched: counts.unmatched,
+      ...counts,
     };
+    // Every few seconds, forever: only worth a line when something was in it.
+    this.logger[counts.inserted > 0 || pages > 1 ? 'info' : 'debug'](
+      { streamKey: this.streamKey, ...result },
+      'ingestion.poll_completed',
+    );
+    return { status: 'processed', ...result };
   }
 
   /**
-   * Stores the on-chain balance for comparison with the ledger. A failed read,
-   * or one from a node behind the scan, clears the stored value: comparing new
-   * payments with an old balance would report a false mismatch.
+   * Reads the on-chain balance that goes with a scan through `scannedLedger`.
+   * Returns `null` if the read fails or the node is behind the scan: comparing
+   * new payments with an old balance would report a false mismatch.
    */
-  private async recordChainBalance(scannedLedger: number): Promise<void> {
-    let balance = null;
+  private async readBalance(scannedLedger: number): Promise<StellarContractBalance | null> {
     try {
       const read = await this.rpc.getContractBalance(this.assetContractId, this.contractId);
-      balance = read.asOfLedger >= scannedLedger ? read : null;
+      return read.asOfLedger >= scannedLedger ? read : null;
     } catch {
       this.logger.warn({ streamKey: this.streamKey }, 'ingestion.balance_unavailable');
+      return null;
     }
-
-    this.db
-      .update(ingestionCursors)
-      .set({
-        balanceMinor: balance?.amountMinor ?? null,
-        balanceModifiedLedger: balance?.lastModifiedLedger ?? null,
-        balanceCheckedAt: balance === null ? null : this.now().toISOString(),
-      })
-      .where(eq(ingestionCursors.streamKey, this.streamKey))
-      .run();
   }
 
-  private async processEvent(
-    event: StellarContractEvent,
+  /**
+   * Stores events in chain order. Lookups run a few at a time, but an event is
+   * stored only after every one before it, just as if they ran one by one.
+   */
+  private async processEvents(
+    events: readonly StellarContractEvent[],
     counts: PollCounts,
     signal?: AbortSignal,
   ): Promise<void> {
+    const recordings: { readonly event: StellarContractEvent; readonly record: () => void }[] = [];
+    let malformed: unknown;
+    for (const event of events) {
+      try {
+        const record = this.classify(event, counts);
+        if (record !== null) {
+          recordings.push({ event, record });
+        }
+      } catch (error) {
+        malformed = error;
+        break;
+      }
+    }
+
+    // A refund and its transfer share a transaction.
+    const lookups = new Map<string, Promise<StellarTransactionResult>>();
+    const lookUp = (txHash: string): Promise<StellarTransactionResult> => {
+      const lookup = lookups.get(txHash) ?? this.rpc.getTransaction(txHash);
+      lookups.set(txHash, lookup);
+      return lookup;
+    };
+    for (let start = 0; start < recordings.length; start += VERIFY_CONCURRENCY) {
+      const batch = recordings.slice(start, start + VERIFY_CONCURRENCY);
+      const transactions = await Promise.allSettled(batch.map(({ event }) => lookUp(event.txHash)));
+      assertNotAborted(signal);
+      for (const [index, { event, record }] of batch.entries()) {
+        const transaction = transactions[index];
+        if (transaction?.status !== 'fulfilled') {
+          throw transaction?.reason;
+        }
+        if (this.isVerified(event, transaction.value)) {
+          record();
+        } else {
+          counts.ignored += 1;
+        }
+      }
+    }
+
+    if (malformed !== undefined) {
+      throw malformed;
+    }
+  }
+
+  /** Decodes an event and returns how to store it, or `null` if it moved no money. */
+  private classify(event: StellarContractEvent, counts: PollCounts): (() => void) | null {
     const refund = parseTreasuryRefundEvent(event, {
       contractId: this.contractId,
       assetContractId: this.assetContractId,
     });
     if (refund !== null) {
-      if (await this.isVerified(event, counts, signal)) {
-        this.count(counts, this.persistRefund(refund));
-      }
-      return;
+      return () => this.count(counts, this.persistRefund(refund));
     }
 
     const classification = parseSacTransferEvent(event, {
@@ -512,18 +532,17 @@ export class IngestionService {
         { streamKey: this.streamKey, eventId: event.id, reason: classification.reason },
         'ingestion.event_ignored',
       );
-      return;
+      return null;
     }
-    if (!(await this.isVerified(event, counts, signal))) {
-      return;
-    }
-
     if (classification.kind === 'movement') {
-      this.count(counts, this.persistMovement(classification.movement));
-      return;
+      const { movement } = classification;
+      return () => this.count(counts, this.persistMovement(movement));
     }
-
     const { payment } = classification;
+    return () => this.recordPayment(payment, counts);
+  }
+
+  private recordPayment(payment: SacTransferPayment, counts: PollCounts): void {
     const outcome = this.persistPayment(payment);
     this.count(counts, outcome.inserted);
     if (!outcome.inserted) {
@@ -557,17 +576,8 @@ export class IngestionService {
   }
 
   /** Confirms the event's transaction. Returns `false` if the transaction failed. */
-  private async isVerified(
-    event: StellarContractEvent,
-    counts: PollCounts,
-    signal?: AbortSignal,
-  ): Promise<boolean> {
-    assertNotAborted(signal);
-    const transaction = await this.rpc.getTransaction(event.txHash);
-    assertNotAborted(signal);
-
+  private isVerified(event: StellarContractEvent, transaction: StellarTransactionResult): boolean {
     if (transaction.status === 'FAILED') {
-      counts.ignored += 1;
       this.logger.warn(
         {
           streamKey: this.streamKey,

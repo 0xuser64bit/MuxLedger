@@ -1,3 +1,4 @@
+import { Address } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ getEvents: vi.fn() }));
@@ -14,7 +15,15 @@ import { createSorobanRpcClient } from './rpc.js';
 
 const CONTRACT = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
 const RPC_URL = 'https://soroban-testnet.stellar.org';
-const REQUEST = { contractIds: [CONTRACT], startLedger: 1, endLedger: 2 };
+const REQUEST = {
+  assetContractId: CONTRACT,
+  treasuryContractId: CONTRACT,
+  startLedger: 1,
+  endLedger: 2,
+};
+/** Copied from testnet: the end of ledger 6292842, and an event in ledger 6403705. */
+const END_OF_LEDGER = '0027027554883862527-4294967295';
+const INSIDE_LEDGER = '0027503703548231680-0000000013';
 
 function rawEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -33,7 +42,7 @@ function rawEvent(overrides: Record<string, unknown> = {}) {
 }
 
 function page(events: unknown[]) {
-  return { latestLedger: 100, oldestLedger: 50, cursor: 'cursor-1', events };
+  return { latestLedger: 100, oldestLedger: 50, cursor: END_OF_LEDGER, events };
 }
 
 describe('Soroban RPC event validation', () => {
@@ -46,7 +55,6 @@ describe('Soroban RPC event validation', () => {
     const client = createSorobanRpcClient({ rpcUrl: RPC_URL });
 
     await expect(client.getEvents(REQUEST)).resolves.toMatchObject({
-      cursor: 'cursor-1',
       events: [{ id: 'event-1', contractId: null, txHash: 'abcdef' }],
     });
   });
@@ -81,6 +89,45 @@ describe('Soroban RPC event validation', () => {
     await expect(client.getEvents(REQUEST)).rejects.toMatchObject({
       code: 'STELLAR_RPC_ERROR',
       operation: 'getEvents',
+    });
+  });
+
+  it('says how far it read, which an empty page does not', async () => {
+    const client = createSorobanRpcClient({ rpcUrl: RPC_URL });
+
+    mocks.getEvents.mockResolvedValue(page([]));
+    await expect(client.getEvents({ ...REQUEST, endLedger: 7_000_000 })).resolves.toMatchObject({
+      events: [],
+      completeThroughLedger: 6_292_842,
+    });
+
+    // The page is full, so the rest of its last ledger may be on the next one.
+    mocks.getEvents.mockResolvedValue({ ...page([rawEvent()]), cursor: INSIDE_LEDGER });
+    await expect(client.getEvents({ ...REQUEST, limit: 1 })).resolves.toMatchObject({
+      completeThroughLedger: 6_403_704,
+    });
+
+    mocks.getEvents.mockResolvedValue({ ...page([]), cursor: 'not a position' });
+    await expect(client.getEvents(REQUEST)).rejects.toMatchObject({ operation: 'getEvents' });
+  });
+
+  it('asks only for transfers that touch the treasury', async () => {
+    mocks.getEvents.mockResolvedValue(page([]));
+    await createSorobanRpcClient({ rpcUrl: RPC_URL }).getEvents(REQUEST);
+
+    const transfer = 'AAAADwAAAAh0cmFuc2Zlcg==';
+    const treasury = new Address(CONTRACT).toScVal().toXDR('base64');
+    expect(mocks.getEvents.mock.calls[0]?.[0]).toMatchObject({
+      filters: [
+        {
+          contractIds: [CONTRACT],
+          topics: [
+            [transfer, '*', treasury, '**'],
+            [transfer, treasury, '**'],
+          ],
+        },
+        { contractIds: [CONTRACT] },
+      ],
     });
   });
 });

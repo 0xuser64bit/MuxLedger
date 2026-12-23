@@ -29,14 +29,21 @@ const CREATED_AT = '2026-12-16T12:00:00.000Z';
 let database: DatabaseClient;
 let app: ReturnType<typeof buildApp>;
 
-/** A chain that answers each scan with the events not yet scanned. */
+/** A chain read through an RPC node that scans `scanLimit` ledgers per request. */
 class FakeChain {
   latestLedger = 100;
+  /** The node that answers event requests can be behind the one asked for its health. */
+  eventsLedger: number | null = null;
+  scanLimit = 400;
+  eventRequests = 0;
+  /** Runs before each answer, while the worker is in the middle of a scan. */
+  onRequest: () => Promise<void> = async () => undefined;
   balance: StellarContractBalance | Error = {
     amountMinor: '0',
     lastModifiedLedger: null,
     asOfLedger: 100,
   };
+  readonly lookups: string[] = [];
   private readonly events: StellarContractEvent[] = [];
 
   add(...events: StellarContractEvent[]): void {
@@ -50,20 +57,30 @@ class FakeChain {
       oldestLedger: 1,
       ledgerRetentionWindow: 120_960,
     }),
-    getEvents: async (request) => ({
-      events: this.events.filter(
-        (event) => 'startLedger' in request && event.ledger >= request.startLedger,
-      ),
-      cursor: 'cursor',
-      latestLedger: this.latestLedger,
-      oldestLedger: 1,
-    }),
-    getTransaction: async (txHash) => ({
-      status: 'SUCCESS',
-      txHash,
-      ledger: this.events.find((event) => event.txHash === txHash)?.ledger ?? null,
-    }),
+    getEvents: async (request) => {
+      await this.onRequest();
+      this.eventRequests += 1;
+      const latestLedger = this.eventsLedger ?? this.latestLedger;
+      const first = request.startLedger;
+      const last = Math.min(latestLedger, request.endLedger - 1, first + this.scanLimit - 1);
+      return {
+        events: this.events.filter(({ ledger }) => ledger >= first && ledger <= last),
+        completeThroughLedger: last,
+        latestLedger,
+        oldestLedger: 1,
+      };
+    },
+    getTransaction: async (txHash) => {
+      await this.onRequest();
+      this.lookups.push(txHash);
+      return {
+        status: 'SUCCESS',
+        txHash,
+        ledger: this.events.find((event) => event.txHash === txHash)?.ledger ?? null,
+      };
+    },
     getContractBalance: async () => {
+      await this.onRequest();
       if (this.balance instanceof Error) {
         throw this.balance;
       }
@@ -88,7 +105,7 @@ function outgoing(id: string, amount: bigint, ledger: number, txHash = `tx-${id}
   });
 }
 
-function ingestion(chain: FakeChain, webhooksEnabled = false): IngestionService {
+function ingestion(chain: Pick<FakeChain, 'rpc'>, webhooksEnabled = false): IngestionService {
   return new IngestionService({
     database,
     rpc: chain.rpc,
@@ -241,6 +258,87 @@ describe('books', () => {
     chain.add(payment('zero', 0n, 20), payment('p1', 100n, 21));
     await ingestion(chain).pollOnce();
     expect(await get('/books')).toMatchObject({ ledger: { paymentsMinor: '100' } });
+  });
+});
+
+describe('reading after a long break', () => {
+  it('finds payments beyond the ledgers one request scans', async () => {
+    const chain = new FakeChain();
+    chain.latestLedger = 5000;
+    chain.add(payment('p1', 60n, 20), payment('p2', 40n, 3456));
+    chain.balance = { amountMinor: '100', lastModifiedLedger: 3456, asOfLedger: 5000 };
+
+    await expect(ingestion(chain).pollOnce()).resolves.toMatchObject({
+      inserted: 2,
+      nextLedger: 5001,
+      pages: 13,
+    });
+    expect(await get('/books')).toMatchObject({ status: 'balanced', differenceMinor: '0' });
+  });
+
+  it('keeps what it has read when the RPC fails halfway', async () => {
+    const chain = new FakeChain();
+    chain.latestLedger = 3000;
+    chain.add(payment('p1', 60n, 20), payment('p2', 40n, 2500));
+    chain.onRequest = async () => {
+      if (chain.eventRequests === 2) {
+        throw new Error('rpc down');
+      }
+    };
+    const service = ingestion(chain);
+    await expect(service.pollOnce()).rejects.toThrow('rpc down');
+    expect(await get('/status')).toMatchObject({
+      ingestion: { cursor: { lastStatus: 'failed', nextLedger: 810 } },
+    });
+
+    chain.onRequest = async () => undefined;
+    await expect(service.pollOnce()).resolves.toMatchObject({
+      fromLedger: 810,
+      inserted: 1,
+      nextLedger: 3001,
+    });
+  });
+
+  it('waits for an RPC node that is behind instead of skipping its missing ledgers', async () => {
+    const chain = new FakeChain();
+    chain.eventsLedger = 97;
+    chain.add(payment('p1', 100n, 99));
+    const service = ingestion(chain);
+    await expect(service.pollOnce()).resolves.toMatchObject({ inserted: 0, nextLedger: 98 });
+
+    chain.eventsLedger = null;
+    await expect(service.pollOnce()).resolves.toMatchObject({ inserted: 1, nextLedger: 101 });
+  });
+
+  it('looks a transaction up once, and stores nothing after one it cannot verify', async () => {
+    const chain = new FakeChain();
+    chain.add(
+      payment('p1', 60n, 20),
+      outgoing('r1', 10n, 21),
+      makeTestRefundEvent({ paymentEventId: 'p1', amount: 10n, ledger: 21, txHash: 'tx-r1' }),
+      payment('p2', 40n, 22),
+      payment('p3', 5n, 23),
+    );
+    const { getTransaction } = chain.rpc;
+    let failing = true;
+    const rpc: SorobanRpcClient = {
+      ...chain.rpc,
+      getTransaction: (txHash) =>
+        failing && txHash === 'tx-p2'
+          ? Promise.reject(new Error('rpc down'))
+          : getTransaction(txHash),
+    };
+    const service = ingestion({ rpc });
+
+    await expect(service.pollOnce()).rejects.toThrow('rpc down');
+    const stored = () =>
+      database.sqlite.prepare('SELECT event_id FROM chain_payments ORDER BY ledger').pluck().all();
+    expect(stored()).toEqual(['p1']);
+    expect(chain.lookups.filter((txHash) => txHash === 'tx-r1')).toHaveLength(1);
+
+    failing = false;
+    await service.pollOnce();
+    expect(stored()).toEqual(['p1', 'p2', 'p3']);
   });
 });
 

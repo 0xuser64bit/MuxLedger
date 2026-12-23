@@ -28,6 +28,10 @@ import { IngestionService } from '../src/modules/ingestion/service.js';
 const databases: DatabaseClient[] = [];
 const NOW = () => new Date('2026-12-16T12:00:00.000Z');
 const STREAM_KEY = `testnet:${TEST_ASSET_CONTRACT_ID}:${TEST_CONTRACT_ID}`;
+const SCOPE = {
+  assetContractId: TEST_ASSET_CONTRACT_ID,
+  treasuryContractId: TEST_CONTRACT_ID,
+};
 const MAX_UINT64 = '18446744073709551615';
 
 afterEach(() => {
@@ -58,7 +62,7 @@ function page(
 ): StellarEventsPage {
   return {
     events,
-    cursor: 'cursor-1',
+    completeThroughLedger: 100,
     latestLedger: 100,
     oldestLedger: 50,
     ...overrides,
@@ -201,7 +205,7 @@ async function expectIngestionError(
 describe('IngestionService cursor and retention policy', () => {
   it('initializes at latestLedger, waits for the confirmation lag, then scans plain ranges', async () => {
     const database = setupDatabase();
-    const { rpc, state } = makeFakeRpc(health(), [page([], { cursor: 'empty-page' })]);
+    const { rpc, state } = makeFakeRpc(health(), [page([])]);
     const service = makeService(database, rpc, { startLedger: undefined });
 
     const idle = await service.pollOnce();
@@ -227,7 +231,7 @@ describe('IngestionService cursor and retention policy', () => {
     expect(cursorValue(database)).toBe(101);
     expect(state.eventsCalls).toEqual([
       {
-        contractIds: [TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID],
+        ...SCOPE,
         startLedger: 100,
         endLedger: 101,
         limit: 100,
@@ -589,92 +593,79 @@ describe('IngestionService verification and idempotency', () => {
 });
 
 describe('IngestionService pagination and bounds', () => {
-  it('pages with the opaque cursor and stops at the safe upper ledger', async () => {
+  const transfer = (id: string, ledger: number) =>
+    makeTestSacTransferEvent({ id, ledger, txHash: `tx-${id}`, muxedId: 1n });
+  const transaction = (id: string, ledger: number): StellarTransactionResult => ({
+    status: 'SUCCESS',
+    txHash: `tx-${id}`,
+    ledger,
+  });
+
+  it('reads a ledger again when the page ended inside it, and stops at the safe ledger', async () => {
     const database = setupDatabase();
-    const events = [
-      makeTestSacTransferEvent({ id: 'event-1', ledger: 100, txHash: 'tx-1', muxedId: 1n }),
-      makeTestSacTransferEvent({ id: 'event-2', ledger: 100, txHash: 'tx-2', muxedId: 2n }),
-      makeTestSacTransferEvent({ id: 'event-3', ledger: 101, txHash: 'tx-3', muxedId: 3n }),
-      makeTestSacTransferEvent({ id: 'event-beyond', ledger: 102, txHash: 'tx-4', muxedId: 4n }),
-    ];
     const fake = makeFakeRpc(
       health({ latestLedger: 102 }),
       [
-        page([events[0] as StellarContractEvent, events[1] as StellarContractEvent], {
-          cursor: 'page-1',
+        page([transfer('1', 100), transfer('2', 101)], {
+          completeThroughLedger: 100,
+          latestLedger: 102,
         }),
-        page([events[2] as StellarContractEvent, events[3] as StellarContractEvent], {
-          cursor: 'page-2',
+        page([transfer('2', 101), transfer('3', 101)], {
+          completeThroughLedger: 100,
+          latestLedger: 102,
+        }),
+        page([transfer('2', 101), transfer('3', 101), transfer('4', 101)], {
+          completeThroughLedger: 101,
+          latestLedger: 102,
         }),
       ],
-      [
-        { status: 'SUCCESS', txHash: 'tx-1', ledger: 100 },
-        { status: 'SUCCESS', txHash: 'tx-2', ledger: 100 },
-        { status: 'SUCCESS', txHash: 'tx-3', ledger: 101 },
-      ],
+      [transaction('1', 100), transaction('2', 101), transaction('3', 101), transaction('4', 101)],
     );
-    const service = makeService(database, fake.rpc, {
-      startLedger: 100,
-      pageLimit: 2,
-    });
 
-    const result = await service.pollOnce();
-
-    expect(result).toMatchObject({
+    await expect(
+      makeService(database, fake.rpc, { startLedger: 100, pageLimit: 2 }).pollOnce(),
+    ).resolves.toMatchObject({
       status: 'processed',
       fromLedger: 100,
       toLedger: 101,
       nextLedger: 102,
-      pages: 2,
-      inserted: 3,
+      pages: 3,
+      inserted: 4,
+      duplicates: 0,
     });
-    expect(paymentRows(database).map((row) => row.event_id)).toEqual([
-      'event-1',
-      'event-2',
-      'event-3',
-    ]);
+    expect(paymentRows(database).map((row) => row.event_id)).toEqual(['1', '2', '3', '4']);
     expect(fake.state.eventsCalls).toEqual([
-      {
-        contractIds: [TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID],
-        startLedger: 100,
-        endLedger: 102,
-        limit: 2,
-      },
-      { contractIds: [TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID], cursor: 'page-1', limit: 2 },
+      { ...SCOPE, startLedger: 100, endLedger: 102, limit: 2 },
+      { ...SCOPE, startLedger: 101, endLedger: 102, limit: 2 },
+      { ...SCOPE, startLedger: 101, endLedger: 102, limit: 20 },
     ]);
     expect(cursorValue(database)).toBe(102);
   });
 
-  it('rejects repeated cursors and leaves the cursor unchanged', async () => {
+  it('stops, and skips nothing, when the RPC cannot return a whole ledger', async () => {
     const database = setupDatabase();
-    const event = makeTestSacTransferEvent({ id: 'event-1', ledger: 100, txHash: 'tx-1' });
     const fake = makeFakeRpc(
       health({ latestLedger: 102 }),
-      [page([event], { cursor: 'same' }), page([event], { cursor: 'same' })],
-      [{ status: 'SUCCESS', txHash: 'tx-1', ledger: 100 }],
+      Array.from({ length: 3 }, () =>
+        page([transfer('1', 100)], { completeThroughLedger: 99, latestLedger: 102 }),
+      ),
     );
-    const service = makeService(database, fake.rpc, { startLedger: 100, pageLimit: 1 });
 
-    await expectIngestionError(service.pollOnce(), 'INGESTION_INVALID_CURSOR');
-
+    await expectIngestionError(
+      makeService(database, fake.rpc, { startLedger: 100 }).pollOnce(),
+      'INGESTION_NO_PROGRESS',
+    );
+    expect(fake.state.eventsCalls.map(({ limit }) => limit)).toEqual([100, 1000, 10_000]);
     expect(cursorValue(database)).toBe(100);
   });
 
-  it('enforces the page-count guard fail-closed', async () => {
+  it('rejects events outside the ledgers it asked for', async () => {
     const database = setupDatabase();
-    const event = makeTestSacTransferEvent({ id: 'event-1', ledger: 100, txHash: 'tx-1' });
-    const fake = makeFakeRpc(
-      health({ latestLedger: 102 }),
-      [page([event], { cursor: 'page-1' }), page([event], { cursor: 'page-2' })],
-      [{ status: 'SUCCESS', txHash: 'tx-1', ledger: 100 }],
+    const fake = makeFakeRpc(health({ latestLedger: 102 }), [page([transfer('1', 102)])]);
+    await expectIngestionError(
+      makeService(database, fake.rpc, { startLedger: 100 }).pollOnce(),
+      'INGESTION_UNEXPECTED_LEDGER',
     );
-    const service = makeService(database, fake.rpc, {
-      startLedger: 100,
-      pageLimit: 1,
-      maxPages: 1,
-    });
-
-    await expectIngestionError(service.pollOnce(), 'INGESTION_PAGE_LIMIT');
     expect(cursorValue(database)).toBe(100);
   });
 });

@@ -135,7 +135,7 @@ async function ingest(database: DatabaseClient, options: IngestOptions) {
   };
   const page: StellarEventsPage = {
     events: options.events,
-    cursor: 'cursor-1',
+    completeThroughLedger: health.latestLedger,
     latestLedger: health.latestLedger,
     oldestLedger: health.oldestLedger,
   };

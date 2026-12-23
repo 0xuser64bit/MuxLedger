@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { StellarRpcError, createSorobanRpcClient, isAllowedStellarRpcUrl } from './index.js';
 
 const CONTRACT = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+const SCOPE = { assetContractId: CONTRACT, treasuryContractId: CONTRACT };
 const RPC_URL = 'https://soroban-testnet.stellar.org';
 
 describe('isAllowedStellarRpcUrl', () => {
@@ -53,20 +54,22 @@ describe('createSorobanRpcClient', () => {
     const client = createSorobanRpcClient({ rpcUrl: RPC_URL });
 
     await expect(
-      client.getEvents({ contractIds: [], startLedger: 1, endLedger: 2 }),
+      client.getEvents({ ...SCOPE, assetContractId: '', startLedger: 1, endLedger: 2 }),
     ).rejects.toMatchObject({ code: 'STELLAR_RPC_ERROR', operation: 'getEvents' });
     await expect(
-      client.getEvents({ contractIds: ['GNOTACONTRACT'], startLedger: 1, endLedger: 2 }),
+      client.getEvents({
+        ...SCOPE,
+        treasuryContractId: 'GNOTACONTRACT',
+        startLedger: 1,
+        endLedger: 2,
+      }),
     ).rejects.toMatchObject({ operation: 'getEvents' });
     await expect(
-      client.getEvents({ contractIds: [CONTRACT], startLedger: 2, endLedger: 2 }),
+      client.getEvents({ ...SCOPE, startLedger: 2, endLedger: 2 }),
     ).rejects.toMatchObject({ operation: 'getEvents' });
     await expect(
-      client.getEvents({ contractIds: [CONTRACT], startLedger: 1, endLedger: 2, limit: 0 }),
+      client.getEvents({ ...SCOPE, startLedger: 1, endLedger: 2, limit: 0 }),
     ).rejects.toMatchObject({ operation: 'getEvents' });
-    await expect(client.getEvents({ contractIds: [CONTRACT], cursor: '' })).rejects.toMatchObject({
-      operation: 'getEvents',
-    });
   });
 
   it('validates getTransaction input before contacting the RPC server', async () => {

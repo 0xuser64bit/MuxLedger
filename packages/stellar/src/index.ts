@@ -10,6 +10,7 @@ export {
   type StellarAddressKind,
 } from './address.js';
 export {
+  MAX_EVENT_LIMIT,
   StellarRpcError,
   createSorobanRpcClient,
   isAllowedStellarRpcUrl,
@@ -17,9 +18,7 @@ export {
   type SorobanRpcClient,
   type SorobanRpcClientOptions,
   type StellarContractBalance,
-  type StellarEventsCursorRequest,
   type StellarEventsPage,
-  type StellarEventsRangeRequest,
   type StellarEventsRequest,
   type StellarRpcHealth,
   type StellarTransactionResult,
