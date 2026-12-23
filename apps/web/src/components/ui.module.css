@@ -76,17 +76,6 @@
   border-color: var(--ink-hover);
 }
 
-.btnAccent {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
-}
-
-.btnAccent:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-}
-
 .btnSecondary {
   background: var(--surface);
   border-color: var(--line);
@@ -112,10 +101,6 @@
   min-height: 2rem;
   padding: 0.35rem 0.7rem;
   font-size: 0.8rem;
-}
-
-.btnFull {
-  width: 100%;
 }
 
 .btnDisabled {
@@ -205,7 +190,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.15rem 1.35rem 0.9rem;
+  padding: 1.15rem var(--panel-pad) 0.9rem;
 }
 
 .panelTitle {
@@ -219,28 +204,22 @@
 }
 
 .panelBody {
-  padding: 0 1.35rem 1.35rem;
-}
-
-.panelBodyFlush {
-  padding: 0;
+  padding: 0 var(--panel-pad) var(--panel-pad);
 }
 
 .sectionLink {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  min-height: 1.6rem;
   color: var(--ink);
   font-size: 0.82rem;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.sectionLink:hover {
-  color: var(--ink);
-}
-
 .badge {
+  color: var(--ink);
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -260,18 +239,6 @@
 
 .badgeUnpaid {
   color: var(--text-soft);
-}
-
-.badgePartial {
-  color: var(--ink);
-}
-
-.badgePaid {
-  color: var(--ink);
-}
-
-.badgeOverpaid {
-  color: var(--ink);
 }
 
 /* The dot fills the way the invoice does. */
@@ -296,14 +263,6 @@
 .attributionUnmatched::before {
   border-color: var(--danger);
   border-style: dashed;
-}
-
-.attributionInvoice {
-  color: var(--ink);
-}
-
-.attributionCustomer {
-  color: var(--ink);
 }
 
 .attributionUnmatched {
@@ -392,6 +351,14 @@
 .copyButton:hover {
   border-color: var(--text-muted);
   color: var(--text);
+}
+
+.pageActions .copyButton {
+  justify-content: center;
+  min-height: 2.35rem;
+  padding-inline: 0.95rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
 }
 
 .copyButtonCompact {
@@ -553,7 +520,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-bottom: 0.7rem;
+  min-height: 1.6rem;
+  margin-bottom: 0.5rem;
   color: var(--text-soft);
   font-size: 0.8rem;
   font-weight: 600;
@@ -571,7 +539,7 @@
 
 .kvRow {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0.9rem;
   padding-top: 0.7rem;
@@ -596,7 +564,9 @@
   text-align: right;
 }
 
+/* Positioned, so the hidden labels inside scroll with the table and not the page. */
 .tableWrap {
+  position: relative;
   width: 100%;
   overflow-x: auto;
 }
@@ -618,12 +588,12 @@
 
 .table th:first-child,
 .table td:first-child {
-  padding-left: 1.35rem;
+  padding-left: var(--panel-pad);
 }
 
 .table th:last-child,
 .table td:last-child {
-  padding-right: 1.35rem;
+  padding-right: var(--panel-pad);
 }
 
 .table td {
@@ -646,10 +616,15 @@
   background: var(--surface-subtle);
 }
 
-.num {
-  text-align: right !important;
+.table .num {
+  text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Leading amounts line up with the title above them. */
+.table .num:first-child {
+  text-align: left;
 }
 
 .cellStrong {
@@ -683,6 +658,8 @@
 }
 
 .rowLink {
+  /* A larger target that leaves the line height alone. */
+  padding-block: 0.25rem;
   font-weight: 600;
   text-decoration: underline;
   text-decoration-color: var(--line);
@@ -696,6 +673,18 @@
 
 .mutedText {
   color: var(--text-muted);
+}
+
+/* Too narrow for every column, too wide to stack: drop what the others imply. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .table .wideOnly {
+    display: none;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: 0.6rem;
+  }
 }
 
 @media (max-width: 760px) {
@@ -716,7 +705,7 @@
   }
 
   .table tbody tr {
-    padding: 0.9rem 1rem;
+    padding: 0.9rem var(--panel-pad);
     border-bottom: 1px solid var(--line-soft);
   }
 
@@ -759,9 +748,14 @@
     display: none;
   }
 
-  .table td.num {
+  .table td.num,
+  .table td.num:first-child {
     text-align: right;
     white-space: normal;
+  }
+
+  .panelHeader + .tableWrap tbody tr:first-child {
+    padding-top: 0.1rem;
   }
 
   .table td.cellActions {
@@ -798,13 +792,5 @@
 
   .pageActions > * {
     flex: 1;
-  }
-
-  .panelHeader {
-    padding: 1rem 1rem 0.8rem;
-  }
-
-  .panelBody {
-    padding: 0 1rem 1.1rem;
   }
 }

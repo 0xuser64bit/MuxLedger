@@ -189,7 +189,7 @@ export default async function InvoicesPage({
                   <th className={ui.num}>Expected</th>
                   <th className={ui.num}>Received</th>
                   <th className={ui.num}>Outstanding</th>
-                  <th>Progress</th>
+                  <th className={ui.wideOnly}>Progress</th>
                   <th>
                     <span className="srOnly">Open invoice</span>
                   </th>
@@ -226,7 +226,7 @@ export default async function InvoicesPage({
                       <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
                         {formatAmount(invoice.outstandingAmountMinor, asset)}
                       </td>
-                      <td data-label="Progress">
+                      <td data-label="Progress" className={ui.wideOnly}>
                         <div className={styles.progressCell}>
                           <div className={styles.miniTrack}>
                             {invoice.status === 'unpaid' ? null : (

@@ -144,7 +144,6 @@ export default async function DestinationsPage({
                       <Link href={`/customers/${destination.customerId}`} className={ui.rowLink}>
                         {destination.customerName}
                       </Link>
-                      <span aria-hidden="true">·</span>
                       {hasInvoice ? (
                         <Link
                           href={`/invoices/${destination.invoiceId ?? ''}`}
@@ -155,7 +154,6 @@ export default async function DestinationsPage({
                       ) : (
                         <span>Customer account</span>
                       )}
-                      <span aria-hidden="true">·</span>
                       <span>Muxed ID {destination.muxedId}</span>
                     </div>
                   </div>
