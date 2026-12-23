@@ -22,7 +22,7 @@ export function IssueDestinationButton({ invoiceId }: { readonly invoiceId: stri
       {state.status === 'error' && state.message ? <FormError message={state.message} /> : null}
       {state.status === 'success' && state.message ? <FormSuccess message={state.message} /> : null}
       <div className={styles.inlineActions}>
-        <SubmitButton variant="accent" pendingText="Issuing destination…">
+        <SubmitButton pendingText="Issuing address…">
           <PlusIcon size={16} />
           Issue an address
         </SubmitButton>

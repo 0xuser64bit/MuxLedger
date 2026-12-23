@@ -111,7 +111,7 @@
   margin-top: 0.12rem;
 }
 
-.submit {
+.form > button {
   width: 100%;
   min-height: 2.85rem;
 }

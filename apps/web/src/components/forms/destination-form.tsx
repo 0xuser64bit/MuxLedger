@@ -163,7 +163,7 @@ export function DestinationForm({
       </div>
 
       <div className={ui.formActions}>
-        <SubmitButton pendingText="Issuing destination…">Issue address</SubmitButton>
+        <SubmitButton pendingText="Issuing address…">Issue address</SubmitButton>
         <Link href="/destinations" className={`${ui.btn} ${ui.btnGhost ?? ''}`}>
           Cancel
         </Link>

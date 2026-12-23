@@ -1,26 +1,11 @@
 'use client';
 
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { useFormStatus } from 'react-dom';
 
 import { AlertIcon, EyeIcon, EyeOffIcon } from '../../components/icons';
-import { ui } from '../../components/ui';
+import { SubmitButton } from '../../components/submit-button';
 import { loginAction } from './actions';
 import styles from './login.module.css';
-
-function LoginSubmitButton() {
-  const { pending } = useFormStatus();
-  return (
-    <button
-      type="submit"
-      className={`${ui.btn} ${ui.btnPrimary} ${styles.submit}`}
-      disabled={pending}
-      aria-disabled={pending}
-    >
-      {pending ? 'Signing in…' : 'Sign in'}
-    </button>
-  );
-}
 
 export function LoginForm({ nextPath }: { readonly nextPath: string }) {
   const [state, formAction] = useActionState(loginAction, { error: null });
@@ -83,7 +68,7 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
           </p>
         ) : null}
 
-        <LoginSubmitButton />
+        <SubmitButton pendingText="Signing in…">Sign in</SubmitButton>
       </form>
     </>
   );
