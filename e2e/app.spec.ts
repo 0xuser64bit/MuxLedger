@@ -54,7 +54,7 @@ test.describe('public login and read-only demo', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await expect(page.getByText('Read-only demo.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'New invoice' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'INV-2026-014' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'INV-2101' }).first()).toBeVisible();
 
     const session = (await context.cookies()).find((cookie) => cookie.name === 'muxledger_session');
     expect(session?.httpOnly).toBe(true);
@@ -79,13 +79,16 @@ test.describe('public login and read-only demo', () => {
       await expect(page).toHaveURL(new RegExp(`${listPath}$`));
     }
 
-    await page.goto('/invoices/10000004-0000-4000-8000-000000000004');
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Invoice INV-2026-017' }),
-    ).toBeVisible();
-    await expect(page.getByText('2.50 XLM').first()).toBeVisible();
+    await page.goto('/invoices/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
+    await expect(page.getByRole('heading', { level: 1, name: 'Invoice INV-2102' })).toBeVisible();
+    await expect(page.getByText('48.50 XLM').first()).toBeVisible();
+    await expect(page.getByText('11.50 XLM refunded')).toBeVisible();
     await expect(page.getByRole('button', { name: /Issue an address/i })).toHaveCount(0);
     await expect(page.getByText('Read-only demo.')).toBeVisible();
+
+    await page.goto('/books');
+    await expect(page.getByText('The books match the chain')).toBeVisible();
+    await expect(page.getByText('413.25 XLM').first()).toBeVisible();
 
     await page.goto('/customers');
     await expect(page.getByRole('link', { name: 'New customer' })).toHaveCount(0);
@@ -105,14 +108,12 @@ test.describe('public login and read-only demo', () => {
 
 test.describe('operator console', () => {
   test('unauthenticated deep links return to the requested page after login', async ({ page }) => {
-    await page.goto('/invoices/10000004-0000-4000-8000-000000000004');
+    await page.goto('/invoices/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
     await expect(page).toHaveURL(/\/login\?next=/);
     await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL(/\/invoices\/10000004-0000-4000-8000-000000000004$/);
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Invoice INV-2026-017' }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/invoices\/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Invoice INV-2102' })).toBeVisible();
   });
 
   test('creates a customer, exact-amount invoice, and CAP-84 destination', async ({ page }) => {
