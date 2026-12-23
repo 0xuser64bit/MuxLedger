@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Link } from '../../../../components/app-link';
 
 import { InvoiceForm } from '../../../../components/forms/invoice-form';
-import { ChevronLeftIcon, PlusIcon, ShieldIcon } from '../../../../components/icons';
+import { ChevronLeftIcon, PlusIcon } from '../../../../components/icons';
 import { RefreshButton } from '../../../../components/refresh-button';
 import { EmptyState, ErrorPanel, PageHeader, Panel, ui } from '../../../../components/ui';
 import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
@@ -50,14 +50,11 @@ export default async function NewInvoicePage({
           <ChevronLeftIcon size={14} />
           Invoices
         </Link>
-        <PageHeader
-          title="New invoice"
-          description="Every invoice belongs to a customer. Add one first, then set the exact expected amount."
-        />
+        <PageHeader title="New invoice" description="Every invoice belongs to a customer." />
         <Panel>
           <EmptyState
             title="Add a customer first"
-            description="Invoices are attributed to a customer. Create a customer, then return here to define the expected amount."
+            description="Then come back to set the amount."
             action={
               <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
                 <PlusIcon size={16} />
@@ -82,7 +79,7 @@ export default async function NewInvoicePage({
       </Link>
       <PageHeader
         title="New invoice"
-        description="Set an exact expected amount. Invoice status will be derived from verified payments — nothing is marked paid manually."
+        description="It is marked paid when the money arrives, never by hand."
       />
 
       <div className={formStyles.layout}>
@@ -93,54 +90,6 @@ export default async function NewInvoicePage({
             {...(initialCustomerId !== undefined ? { initialCustomerId } : {})}
           />
         </Panel>
-
-        <aside className={formStyles.sideStack} aria-label="Guidance and context">
-          <div className={formStyles.infoCard}>
-            <h2 className={formStyles.infoTitle}>Exact amounts</h2>
-            <ul className={formStyles.infoList}>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  Amounts are stored as positive i128 values in the asset&apos;s integer base units.
-                  No floating point is used, ever.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  {asset
-                    ? `Entered ${asset.code} amounts are converted exactly using ${asset.decimals} decimal place${asset.decimals === 1 ? '' : 's'}.`
-                    : 'Enter whole base units directly (for example 10000000).'}
-                </span>
-              </li>
-            </ul>
-          </div>
-          <div className={formStyles.infoCard}>
-            <h2 className={formStyles.infoTitle}>Derived status</h2>
-            <ul className={formStyles.infoList}>
-              <li>
-                <span>
-                  <strong>Unpaid</strong> — no verified value attributed.
-                </span>
-              </li>
-              <li>
-                <span>
-                  <strong>Partial</strong> — some, but not all, received.
-                </span>
-              </li>
-              <li>
-                <span>
-                  <strong>Paid</strong> — expected amount received exactly.
-                </span>
-              </li>
-              <li>
-                <span>
-                  <strong>Overpaid</strong> — received more than expected.
-                </span>
-              </li>
-            </ul>
-          </div>
-        </aside>
       </div>
     </>
   );

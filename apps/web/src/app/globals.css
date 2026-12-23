@@ -1,42 +1,37 @@
+/*
+ * Ink is what MuxLedger has written down. Yellow is money confirmed on Stellar.
+ * Nothing else in the interface is yellow, so a full bar always means paid.
+ */
 :root {
-  --ink-950: #0a1615;
-  --ink-900: #0f211f;
-  --ink-800: #16312d;
-  --ink-700: #20443d;
-  --ink-600: #2d5a51;
-  --paper-0: #fffefa;
-  --paper-50: #faf8f2;
-  --paper-100: #f3f0e7;
-  --paper-200: #e9e4d6;
-  --paper-300: #dcd6c4;
-  --line: #d6cfbc;
-  --line-soft: #e7e1d2;
-  --text: #13201e;
-  --text-soft: #475652;
-  --text-muted: #626f6b;
-  --text-invert: #f6f2e6;
-  --accent: #0e7a65;
-  --accent-strong: #0a5c4d;
-  --accent-soft: #d8ebe5;
-  --accent-bright: #39b79d;
-  --amber: #965711;
-  --amber-soft: #f5e6cf;
-  --amber-line: #e7c896;
-  --rose: #a12b4c;
-  --rose-soft: #f6dee5;
-  --rose-line: #e7b6c4;
-  --blue: #235f91;
-  --blue-soft: #dde9f4;
-  --shadow-soft: 0 1px 2px rgba(19, 32, 30, 0.05), 0 14px 34px -24px rgba(19, 32, 30, 0.3);
-  --shadow-panel: 0 28px 64px -44px rgba(10, 22, 21, 0.6);
+  --ink: #14161f;
+  --ink-hover: #2c303f;
+  --money: #fdda24;
+  --money-soft: #fff5bf;
+  --money-line: #e8c400;
+  --canvas: #f1f2f4;
+  --surface: #fff;
+  --surface-subtle: #f7f8f9;
+  --track: #dfe1e7;
+  --line: #cbced7;
+  --line-soft: #e4e6eb;
+  --text: var(--ink);
+  --text-soft: #434857;
+  --text-muted: #5e6474;
+  --warn: #8a3b00;
+  --warn-soft: #fdeee2;
+  --warn-line: #f0c9a8;
+  --danger: #a81e1e;
+  --danger-soft: #fdecec;
+  --danger-line: #f1bfbf;
+  --focus-halo: rgba(20, 22, 31, 0.12);
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 18px;
-  --font-serif: 'Newsreader Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --font-sans:
-    'Instrument Sans Variable', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --radius-lg: 16px;
+  --font-sans: 'Hanken Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono:
     'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 *,
@@ -46,7 +41,8 @@
 }
 
 html {
-  background: var(--paper-100);
+  color-scheme: light;
+  background: var(--canvas);
   color: var(--text);
   -webkit-text-size-adjust: 100%;
 }
@@ -54,12 +50,10 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--paper-100);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
 
 h1,
@@ -76,8 +70,7 @@ figure {
 h1,
 h2,
 h3 {
-  font-family: var(--font-serif);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.12;
 }
@@ -109,12 +102,12 @@ svg {
 }
 
 ::selection {
-  background: var(--accent-soft);
-  color: var(--ink-950);
+  background: var(--money);
+  color: var(--ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -139,13 +132,14 @@ svg {
   border: 0;
 }
 
+/* Fades and colour changes stay. Anything that moves across the screen stops. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition-property: opacity, color, background-color, border-color !important;
     scroll-behavior: auto !important;
   }
 }

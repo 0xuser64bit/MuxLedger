@@ -68,6 +68,7 @@ export function paymentProgressPercent(paid: string, expected: string): number {
 
 /**
  * Formats a canonical base-unit amount with the configured asset's decimals.
+ * Zeros after the second decimal place are dropped; other digits never are.
  * Without asset metadata it renders exact grouped base units. No floating
  * point is involved at any point.
  */
@@ -91,7 +92,7 @@ export function formatAmount(
 
   const padded = amountMinor.padStart(asset.decimals + 1, '0');
   const whole = padded.slice(0, padded.length - asset.decimals);
-  const fraction = padded.slice(-asset.decimals);
+  const fraction = padded.slice(-asset.decimals).replace(/0+$/, '').padEnd(2, '0');
   const formatted = `${groupDecimalString(whole)}.${fraction}`;
   return includeCode ? `${formatted} ${asset.code}` : formatted;
 }

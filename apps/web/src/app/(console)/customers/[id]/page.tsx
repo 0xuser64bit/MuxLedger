@@ -118,7 +118,7 @@ export default async function CustomerDetailPage({
         title={customer.name}
         description={
           customer.externalRef
-            ? `External reference ${customer.externalRef} · added ${formatDateTime(customer.createdAt)}`
+            ? `Reference ${customer.externalRef}, added ${formatDateTime(customer.createdAt)}`
             : `Customer since ${formatDateTime(customer.createdAt)}`
         }
         actions={
@@ -128,7 +128,7 @@ export default async function CustomerDetailPage({
                 href={`/destinations/new?customerId=${customer.id}`}
                 className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
               >
-                Issue destination
+                Issue address
               </Link>
               <Link
                 href={`/invoices/new?customerId=${customer.id}`}
@@ -244,14 +244,14 @@ export default async function CustomerDetailPage({
 
           <Panel>
             <PanelHeader
-              title="Verified payments"
-              subtitle="SAC transfers attributed to this customer, including customer-account payments."
+              title="Payments"
+              subtitle="Everything this customer has paid, with or without an invoice."
             />
             {payments.length === 0 ? (
               <PanelBody>
                 <EmptyState
-                  title="No verified payments yet"
-                  description="Payments attributed to this customer's destinations appear here after the worker verifies them from Stellar RPC."
+                  title="No payments yet"
+                  description="They appear here a few seconds after they confirm on Stellar."
                 />
               </PanelBody>
             ) : (
@@ -327,14 +327,11 @@ export default async function CustomerDetailPage({
 
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader
-              title="Destinations"
-              subtitle="Immutable W… addresses issued for this customer."
-            />
+            <PanelHeader title="Addresses" subtitle="Every address issued for this customer." />
             <PanelBody>
               {destinations.length === 0 ? (
                 <EmptyState
-                  title="No destinations yet"
+                  title="No addresses yet"
                   description={
                     readOnly
                       ? 'This customer has no destinations in the demo workspace.'
@@ -346,7 +343,7 @@ export default async function CustomerDetailPage({
                         href={`/destinations/new?customerId=${customer.id}`}
                         className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
                       >
-                        Issue destination
+                        Issue address
                       </Link>
                     )
                   }

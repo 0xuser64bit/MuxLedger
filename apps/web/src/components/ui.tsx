@@ -29,9 +29,9 @@ export function InvoiceStatusBadge({ status }: { readonly status: InvoiceStatus 
 }
 
 const ATTRIBUTION_LABELS: Readonly<Record<AttributionKind, string>> = {
-  invoice: 'Attributed to invoice',
-  customer: 'Customer account',
-  unmatched: 'Unmatched',
+  invoice: 'Invoice',
+  customer: 'Customer',
+  unmatched: 'No owner',
 };
 
 const ATTRIBUTION_CLASSES: Readonly<Record<AttributionKind, string>> = {

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 
 import { logoutAction } from '../app/login/actions';
 import {
+  BooksIcon,
   BrandGlyph,
   CloseIcon,
   CustomersIcon,
@@ -25,25 +26,19 @@ interface NavItemDefinition {
   readonly href: string;
   readonly label: string;
   readonly icon: ComponentType<IconProps>;
-  readonly exact?: boolean;
 }
 
-const WORKSPACE_ITEMS: readonly NavItemDefinition[] = [
-  { href: '/', label: 'Overview', icon: OverviewIcon, exact: true },
+const NAV_ITEMS: readonly NavItemDefinition[] = [
+  { href: '/overview', label: 'Overview', icon: OverviewIcon },
   { href: '/invoices', label: 'Invoices', icon: InvoiceIcon },
   { href: '/customers', label: 'Customers', icon: CustomersIcon },
-  { href: '/destinations', label: 'Destinations', icon: DestinationIcon },
+  { href: '/destinations', label: 'Addresses', icon: DestinationIcon },
   { href: '/payments', label: 'Payments', icon: PaymentsIcon },
-];
-
-const SYSTEM_ITEMS: readonly NavItemDefinition[] = [
-  { href: '/network', label: 'Network & ingestion', icon: NetworkIcon },
+  { href: '/books', label: 'Books', icon: BooksIcon },
+  { href: '/network', label: 'System', icon: NetworkIcon },
 ];
 
 function isActive(pathname: string, item: NavItemDefinition): boolean {
-  if (item.exact) {
-    return pathname === item.href;
-  }
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
@@ -73,7 +68,7 @@ function NavLink({
       aria-current={active ? 'page' : undefined}
       onClick={onNavigate}
     >
-      <Icon size={18} className={styles.navIcon} />
+      <Icon size={18} />
       <span>{item.label}</span>
       <NavPendingIndicator />
     </Link>
@@ -178,10 +173,8 @@ export function ConsoleShell({
       </a>
 
       <header className={styles.mobileBar}>
-        <Link href="/" className={`${styles.brand} ${styles.mobileBrand ?? ''}`}>
-          <span className={styles.brandMark}>
-            <BrandGlyph size={21} />
-          </span>
+        <Link href="/overview" className={`${styles.brand} ${styles.mobileBrand ?? ''}`}>
+          <BrandGlyph size={26} />
           <span className={styles.brandName}>MuxLedger</span>
         </Link>
         <button
@@ -212,14 +205,9 @@ export function ConsoleShell({
         className={`${styles.sidebar ?? ''} ${menuOpen ? (styles.sidebarOpen ?? '') : ''}`}
       >
         <div className={styles.sidebarTop}>
-          <Link href="/" className={styles.brand} onClick={() => closeMenu(false)}>
-            <span className={styles.brandMark}>
-              <BrandGlyph size={23} />
-            </span>
-            <span>
-              <span className={styles.brandName}>MuxLedger</span>
-              <span className={styles.brandSub}>Operator console</span>
-            </span>
+          <Link href="/overview" className={styles.brand} onClick={() => closeMenu(false)}>
+            <BrandGlyph size={26} />
+            <span className={styles.brandName}>MuxLedger</span>
           </Link>
           <button
             ref={closeButtonRef}
@@ -233,17 +221,7 @@ export function ConsoleShell({
         </div>
 
         <nav className={styles.nav} aria-label="Primary">
-          <p className={styles.navLabel}>Workspace</p>
-          {WORKSPACE_ITEMS.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              pathname={pathname}
-              onNavigate={() => closeMenu(false)}
-            />
-          ))}
-          <p className={styles.navLabel}>System</p>
-          {SYSTEM_ITEMS.map((item) => (
+          {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.href}
               item={item}
@@ -254,13 +232,7 @@ export function ConsoleShell({
         </nav>
 
         <div className={styles.sidebarFooter}>
-          <div className={styles.scopeCard}>
-            <div className={styles.scopeRow}>
-              <span className={styles.scopeDot} aria-hidden="true" />
-              <span>Stellar testnet</span>
-            </div>
-            <p className={styles.scopeMeta}>{assetLabel}</p>
-          </div>
+          <div className={styles.scopeCard}>Stellar testnet, {assetLabel}</div>
           <form action={logoutAction}>
             <button type="submit" className={styles.logoutButton}>
               <LogOutIcon size={16} />
@@ -274,7 +246,8 @@ export function ConsoleShell({
         {readOnly ? (
           <div className={styles.demoBanner} role="status">
             <span>
-              <strong>Read-only demo</strong> · sample testnet workspace · changes are disabled.
+              <strong>Read-only demo.</strong> This is a live testnet treasury. You can look at
+              everything and settle it, but not change records.
             </span>
             <Link href="/login" className={styles.demoBannerLink}>
               Operator sign in
@@ -284,10 +257,6 @@ export function ConsoleShell({
         <main id="main-content" className={styles.main}>
           {children}
         </main>
-        <footer className={styles.footer}>
-          <span>MuxLedger · off-chain attribution ledger</span>
-          <span>CAP-84 · verified SAC events · exact integer accounting</span>
-        </footer>
       </div>
     </div>
   );

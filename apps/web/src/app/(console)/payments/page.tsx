@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
-import { ExternalLinkIcon, SearchIcon, ShieldIcon } from '../../../components/icons';
+import { ExternalLinkIcon, SearchIcon } from '../../../components/icons';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import {
@@ -41,8 +41,8 @@ type AttributionFilter = 'all' | AttributionKind;
 const TABS: readonly { readonly value: AttributionFilter; readonly label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'invoice', label: 'Invoices' },
-  { value: 'customer', label: 'Customer accounts' },
-  { value: 'unmatched', label: 'Unmatched' },
+  { value: 'customer', label: 'Customers' },
+  { value: 'unmatched', label: 'No owner' },
 ];
 
 function isAttributionFilter(value: string | undefined): value is AttributionKind {
@@ -101,7 +101,7 @@ export default async function PaymentsPage({
     <>
       <PageHeader
         title="Payments"
-        description="Verified SAC transfers ingested from Stellar testnet RPC. Every row is backed by a successful transaction, matching ledger, and unique event ID."
+        description="Every transfer to an address of yours, read from Stellar and checked against its transaction."
         actions={<RefreshButton />}
       />
 
@@ -136,7 +136,7 @@ export default async function PaymentsPage({
               name="q"
               defaultValue={query}
               className={styles.searchInput}
-              placeholder="Search tx, address, invoice, or customer"
+              placeholder="Transaction, sender, invoice or customer"
               aria-label="Search payments"
               maxLength={100}
             />
@@ -162,7 +162,7 @@ export default async function PaymentsPage({
         <div className={styles.summaryBar}>
           <span>
             Showing {pageRangeLabel(data.total, data.offset, filtered.length)} of{' '}
-            {pluralize(data.total, 'verified payment')}
+            {pluralize(data.total, 'payment')}
           </span>
           <span>
             Matching total <strong>{formatAmount(data.filteredAmountMinor, asset)}</strong>
@@ -175,13 +175,13 @@ export default async function PaymentsPage({
           {filtered.length === 0 ? (
             noPaymentsYet ? (
               <EmptyState
-                title="No verified payments yet"
-                description="The worker records payments here after confirming SAC transfer events from Stellar RPC. Unmatched transfers to the pooled contract are kept visible too."
+                title="No payments yet"
+                description="They appear here a few seconds after they confirm on Stellar."
               />
             ) : (
               <EmptyState
                 title="No payments match these filters"
-                description="Try a different attribution filter, or clear the search to see every verified payment."
+                description="Try a different attribution filter, or clear the search to see every payment."
                 action={
                   <Link href="/payments" className={`${ui.btn} ${ui.btnSecondary ?? ''}`}>
                     Clear filters
@@ -208,7 +208,7 @@ export default async function PaymentsPage({
                       <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
                         <div className={`${ui.cellStack} ${styles.cellRight ?? ''}`}>
                           {formatAmount(payment.amountMinor, asset)}
-                          <span className={ui.cellSub}>muxed ID {payment.muxedId}</span>
+                          <span className={ui.cellSub}>number {payment.muxedId}</span>
                         </div>
                       </td>
                       <td data-label="Attribution">
@@ -228,7 +228,7 @@ export default async function PaymentsPage({
                             </Link>
                           ) : (
                             <span className={ui.fieldHint}>
-                              No issued destination for muxed ID {payment.muxedId}
+                              Nobody was given number {payment.muxedId}
                             </span>
                           )}
                         </div>
@@ -290,18 +290,6 @@ export default async function PaymentsPage({
         basePath="/payments"
         query={queryParams}
       />
-
-      <div className={styles.infoCard} style={{ marginTop: '1rem' }}>
-        <p className={ui.mutedText} style={{ fontSize: '0.82rem', lineHeight: 1.6 }}>
-          <ShieldIcon
-            size={14}
-            style={{ display: 'inline', verticalAlign: '-2px', marginRight: '0.35rem' }}
-          />
-          Payments are recorded once per RPC event ID, so replays and worker restarts cannot
-          double-count. Unmatched payments are verified transfers whose muxed ID has no issued
-          destination; they remain visible for auditing but never count toward an invoice.
-        </p>
-      </div>
     </>
   );
 }

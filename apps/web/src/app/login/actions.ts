@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 
 import { loadOperatorEnv, type OperatorEnv } from '../../config/env';
 import type { LoginActionState } from '../../lib/action-state';
-import { loginRateLimiter } from '../../lib/server/login-limiter';
+import { loginRateLimiter } from '../../lib/server/limiters';
 import { clientRateLimitKey } from '../../lib/server/rate-limit';
 import {
   SESSION_COOKIE_NAME,
@@ -46,7 +46,7 @@ export async function loginAction(
   }
 
   if (!verifyOperatorPassword(password, env.DASHBOARD_PASSWORD)) {
-    loginRateLimiter.recordFailure(throttleKey);
+    loginRateLimiter.record(throttleKey);
     return { error: 'That password is not correct.' };
   }
 

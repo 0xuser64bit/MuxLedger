@@ -9,11 +9,14 @@ type CopyState = 'idle' | 'copied' | 'error';
 
 export function CopyButton({
   value,
+  asUrl = false,
   label = 'Copy',
   compact = false,
   className,
 }: {
   readonly value: string;
+  /** Copies `value`, a path on this site, as a full link. */
+  readonly asUrl?: boolean | undefined;
   readonly label?: string | undefined;
   readonly compact?: boolean | undefined;
   readonly className?: string | undefined;
@@ -32,7 +35,9 @@ export function CopyButton({
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(value);
+      await navigator.clipboard.writeText(
+        asUrl ? new URL(value, window.location.origin).href : value,
+      );
       setState('copied');
     } catch {
       setState('error');

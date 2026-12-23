@@ -1,26 +1,27 @@
-import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/hanken-grotesk';
 import '@fontsource-variable/jetbrains-mono';
-import '@fontsource-variable/newsreader';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
 import './globals.css';
 
+const TITLE = 'MuxLedger: a Stellar address for every invoice';
+const DESCRIPTION =
+  'Take Stellar payments into one contract, give every invoice its own address, and check your books against the chain.';
+
 export const metadata: Metadata = {
-  title: {
-    default: 'MuxLedger · Operator console',
-    template: '%s · MuxLedger',
-  },
-  description:
-    'MuxLedger issues CAP-84 muxed contract destinations on Stellar, verifies incoming SAC payments from RPC, and reconciles them to customers and invoices with exact integer accounting.',
+  title: { default: TITLE, template: '%s · MuxLedger' },
+  description: DESCRIPTION,
   applicationName: 'MuxLedger',
+  openGraph: { title: TITLE, description: DESCRIPTION, siteName: 'MuxLedger', type: 'website' },
+  // Only the landing page opts in. Checkout links and the console stay private.
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#0f211f',
+  themeColor: '#fdda24',
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

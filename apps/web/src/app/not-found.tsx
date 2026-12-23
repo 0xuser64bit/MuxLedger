@@ -8,13 +8,13 @@ export default function RootNotFound() {
         placeItems: 'center',
         minHeight: '100vh',
         padding: '2rem',
-        background: 'var(--paper-100)',
+        background: 'var(--canvas)',
       }}
     >
       <div style={{ display: 'grid', gap: '0.7rem', maxWidth: '28rem', textAlign: 'center' }}>
         <p
           style={{
-            color: 'var(--accent-strong)',
+            color: 'var(--ink)',
             fontFamily: 'var(--font-mono)',
             fontSize: '0.78rem',
           }}
@@ -23,20 +23,20 @@ export default function RootNotFound() {
         </p>
         <h1 style={{ fontSize: 'clamp(2rem, 5vw, 2.7rem)' }}>Page not found</h1>
         <p style={{ color: 'var(--text-soft)', fontSize: '0.9rem' }}>
-          This address does not point to a MuxLedger page.
+          Check the link. A checkout link stops working only if it was mistyped.
         </p>
         <p style={{ marginTop: '0.6rem' }}>
           <Link
             href="/"
             style={{
-              color: 'var(--accent-strong)',
+              color: 'var(--ink)',
               fontSize: '0.86rem',
               fontWeight: 600,
               textDecoration: 'underline',
               textUnderlineOffset: '3px',
             }}
           >
-            Go to the operator console
+            Go to the start page
           </Link>
         </p>
       </div>

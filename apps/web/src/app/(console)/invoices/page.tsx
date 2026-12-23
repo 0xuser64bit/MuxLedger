@@ -95,7 +95,7 @@ export default async function InvoicesPage({
     <>
       <PageHeader
         title="Invoices"
-        description="Exact expected amounts and derived reconciliation status from verified payments. Status is never stored or estimated."
+        description="Status comes from the payments that arrived. Nobody marks an invoice paid by hand."
         actions={
           <>
             <RefreshButton />
@@ -188,7 +188,7 @@ export default async function InvoicesPage({
             !hasFilters && !hasAnyInvoices ? (
               <EmptyState
                 title="No invoices yet"
-                description="Create an invoice with an exact expected amount, then issue a CAP-84 destination so payers can settle it."
+                description="Create one with the exact amount you expect, then send its checkout link."
                 action={
                   readOnly ? undefined : (
                     <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
@@ -231,12 +231,6 @@ export default async function InvoicesPage({
                     invoice.paidAmountMinor,
                     invoice.amountMinor,
                   );
-                  const fillClass =
-                    invoice.status === 'partial'
-                      ? styles.miniFillPartial
-                      : invoice.status === 'overpaid'
-                        ? styles.miniFillOverpaid
-                        : '';
                   return (
                     <tr key={invoice.id}>
                       <td className={ui.cellMain} data-label="Invoice">
@@ -265,10 +259,7 @@ export default async function InvoicesPage({
                       <td data-label="Progress">
                         <div className={styles.progressCell}>
                           <div className={styles.miniTrack}>
-                            <div
-                              className={`${styles.miniFill ?? ''} ${fillClass ?? ''}`}
-                              style={{ width: `${percent}%` }}
-                            />
+                            <div className={styles.miniFill} style={{ width: `${percent}%` }} />
                           </div>
                           <span className={styles.progressLabel}>{percent}%</span>
                         </div>

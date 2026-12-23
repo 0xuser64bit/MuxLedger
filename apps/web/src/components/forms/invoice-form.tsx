@@ -159,7 +159,7 @@ export function InvoiceForm({
           ) : (
             <span>
               {asset
-                ? 'Amounts are converted to exact integer base units; no floating point.'
+                ? 'Stored exactly, to the last decimal place.'
                 : 'Enter a whole number of base units (for example 10000000).'}
             </span>
           )}

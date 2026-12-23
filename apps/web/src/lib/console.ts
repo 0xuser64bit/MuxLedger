@@ -113,7 +113,7 @@ export function sortByCreatedAtDesc<T extends { readonly createdAt: string; read
   });
 }
 
-export function sortPaymentsNewest(payments: readonly Payment[]): Payment[] {
+export function sortPaymentsNewest<T extends Payment>(payments: readonly T[]): T[] {
   return [...payments].sort((left, right) => {
     if (left.ledger !== right.ledger) {
       return right.ledger - left.ledger;
@@ -213,8 +213,8 @@ export function summarizeIngestion(
     behind === null
       ? 'The worker is polling Stellar RPC.'
       : behind <= status.ingestion.confirmationLag + 1
-        ? 'Cursor is within the confirmation window.'
-        : `Cursor is ${pluralize(behind, 'ledger')} behind the RPC head and catching up.`;
+        ? 'Up to date with the latest ledger.'
+        : `${pluralize(behind, 'ledger')} behind and catching up.`;
 
   return {
     tone: 'ok',

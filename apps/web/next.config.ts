@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   devIndicators: false,
+  transpilePackages: ['@muxledger/stellar'],
   agentRules: false,
   experimental: {
     agentUpgrade: false,

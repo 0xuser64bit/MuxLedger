@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { Link } from '../../../../components/app-link';
 
 import { DestinationForm } from '../../../../components/forms/destination-form';
-import { ChevronLeftIcon, PlusIcon, ShieldIcon } from '../../../../components/icons';
+import { ChevronLeftIcon, PlusIcon } from '../../../../components/icons';
 import { RefreshButton } from '../../../../components/refresh-button';
 import { EmptyState, ErrorPanel, PageHeader, Panel, ui } from '../../../../components/ui';
 import { loadConsoleContext, safePageError } from '../../../../lib/server/console';
@@ -37,9 +37,9 @@ export default async function NewDestinationPage({
       <>
         <Link href="/destinations" className={ui.backLink}>
           <ChevronLeftIcon size={14} />
-          Destinations
+          Addresses
         </Link>
-        <PageHeader title="Issue destination" />
+        <PageHeader title="Issue an address" />
         <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
       </>
     );
@@ -50,16 +50,16 @@ export default async function NewDestinationPage({
       <>
         <Link href="/destinations" className={ui.backLink}>
           <ChevronLeftIcon size={14} />
-          Destinations
+          Addresses
         </Link>
         <PageHeader
-          title="Issue destination"
-          description="A destination belongs to an invoice or a customer. Create one first, then issue its W… address."
+          title="Issue an address"
+          description="An address belongs to an invoice or a customer, so create one of those first."
         />
         <Panel>
           <EmptyState
             title="Add a customer or invoice first"
-            description="Create a customer, optionally add an invoice, then issue a CAP-84 destination for it."
+            description="Then come back to issue an address for it."
             action={
               <Link href="/customers/new" className={`${ui.btn} ${ui.btnPrimary ?? ''}`}>
                 <PlusIcon size={16} />
@@ -88,11 +88,11 @@ export default async function NewDestinationPage({
     <>
       <Link href="/destinations" className={ui.backLink}>
         <ChevronLeftIcon size={14} />
-        Destinations
+        Addresses
       </Link>
       <PageHeader
-        title="Issue destination"
-        description="Create an immutable CAP-84 muxed contract address (W…) tied to an invoice or customer account."
+        title="Issue an address"
+        description="It costs nothing, creates nothing on-chain, and always belongs to the same invoice or customer."
       />
 
       <div className={formStyles.layout}>
@@ -104,51 +104,6 @@ export default async function NewDestinationPage({
             {...(initialCustomerId !== undefined ? { initialCustomerId } : {})}
           />
         </Panel>
-
-        <aside className={formStyles.sideStack} aria-label="Guidance and context">
-          <div className={formStyles.infoCard}>
-            <h2 className={formStyles.infoTitle}>Off-chain issuance</h2>
-            <ul className={formStyles.infoList}>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  Issuance records an immutable attribution address. It deploys no account or
-                  contract, creates no on-chain balance, and costs no fees.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  Muxed IDs come from 8 bytes of CSPRNG randomness, checked against issued
-                  destinations and already-ingested payments.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  Addresses are never edited, deleted, or reused. Each W… address has one owner.
-                </span>
-              </li>
-            </ul>
-          </div>
-          <div className={formStyles.infoCard}>
-            <h2 className={formStyles.infoTitle}>Invoice or customer?</h2>
-            <ul className={formStyles.infoList}>
-              <li>
-                <span>
-                  Choose <strong>Invoice</strong> when payments should reduce an outstanding balance
-                  and update its status.
-                </span>
-              </li>
-              <li>
-                <span>
-                  Choose <strong>Customer account</strong> for payments that belong to the customer
-                  but do not settle a specific invoice.
-                </span>
-              </li>
-            </ul>
-          </div>
-        </aside>
       </div>
     </>
   );

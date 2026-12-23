@@ -59,7 +59,7 @@ describe('exact amount helpers', () => {
     expect(formatAmount('0', null)).toBe('0 base units');
     expect(formatAmount('10000000', null)).toBe('10,000,000 base units');
     expect(formatAmount('10000000', null, { includeCode: false })).toBe('10,000,000');
-    expect(formatAmount('10000000', { code: 'XLM', decimals: 7 })).toBe('1.0000000 XLM');
+    expect(formatAmount('10000000', { code: 'XLM', decimals: 7 })).toBe('1.00 XLM');
     expect(formatAmount('123456789', { code: 'XLM', decimals: 7 })).toBe('12.3456789 XLM');
     expect(formatAmount('1234567890123456789012', { code: 'XLM', decimals: 7 })).toBe(
       '123,456,789,012,345.6789012 XLM',

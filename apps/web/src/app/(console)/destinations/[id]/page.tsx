@@ -2,8 +2,9 @@ import { Link } from '../../../../components/app-link';
 import { notFound } from 'next/navigation';
 import { renderSVG } from 'uqr';
 
+import { MuxedAddress } from '../../../../components/address';
 import { CopyButton } from '../../../../components/copy-button';
-import { ChevronLeftIcon, ExternalLinkIcon, ShieldIcon } from '../../../../components/icons';
+import { ChevronLeftIcon, ExternalLinkIcon } from '../../../../components/icons';
 import { RefreshButton } from '../../../../components/refresh-button';
 import {
   EmptyState,
@@ -51,7 +52,7 @@ export default async function DestinationDetailPage({
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, asset } = await loadConsoleContext();
 
   let destination: Destination;
   try {
@@ -64,9 +65,9 @@ export default async function DestinationDetailPage({
       <>
         <Link href="/destinations" className={ui.backLink}>
           <ChevronLeftIcon size={14} />
-          Destinations
+          Addresses
         </Link>
-        <PageHeader title="Payment destination" />
+        <PageHeader title="Payment address" />
         <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
       </>
     );
@@ -88,9 +89,9 @@ export default async function DestinationDetailPage({
       <>
         <Link href="/destinations" className={ui.backLink}>
           <ChevronLeftIcon size={14} />
-          Destinations
+          Addresses
         </Link>
-        <PageHeader title="Payment destination" />
+        <PageHeader title="Payment address" />
         <ErrorPanel message={safePageError(caught)} action={<RefreshButton />} />
       </>
     );
@@ -104,12 +105,12 @@ export default async function DestinationDetailPage({
       <div className={styles.backLinkWrap}>
         <Link href="/destinations" className={ui.backLink}>
           <ChevronLeftIcon size={14} />
-          Destinations
+          Addresses
         </Link>
       </div>
 
       <PageHeader
-        title="Payment destination"
+        title="Payment address"
         description={`Issued ${formatDate(destination.createdAt)} for ${
           invoice ? `invoice ${invoice.reference}` : `customer ${customer.name}`
         }. Share the W… address with the payer.`}
@@ -129,7 +130,9 @@ export default async function DestinationDetailPage({
       <section className={styles.addressPlaque} aria-label="CAP-84 muxed contract address">
         <div>
           <p className={styles.addressPlaqueLabel}>CAP-84 muxed contract address</p>
-          <p className={styles.addressPlaqueValue}>{destination.address}</p>
+          <p className={styles.addressPlaqueValue}>
+            <MuxedAddress value={destination.address} />
+          </p>
           <div className={styles.addressPlaqueActions}>
             <span className={styles.plaqueCopy}>
               <CopyButton value={destination.address} label="Copy W… address" />
@@ -170,8 +173,8 @@ export default async function DestinationDetailPage({
             __html: renderSVG(destination.address, {
               ecc: 'M',
               border: 2,
-              blackColor: '#0f211f',
-              whiteColor: '#fffefa',
+              blackColor: '#14161f',
+              whiteColor: '#ffffff',
             }),
           }}
         />
@@ -183,7 +186,7 @@ export default async function DestinationDetailPage({
             <Panel>
               <PanelHeader
                 title={`Invoice ${invoice.reference}`}
-                subtitle={`Attributed to ${customer.name}.`}
+                subtitle={`For ${customer.name}.`}
                 action={<InvoiceStatusBadge status={invoice.status} />}
               />
               <PanelBody>
@@ -218,8 +221,8 @@ export default async function DestinationDetailPage({
           ) : (
             <Panel>
               <PanelHeader
-                title="Customer account destination"
-                subtitle={`Attributed directly to ${customer.name}, not to an invoice.`}
+                title="Customer account"
+                subtitle={`For ${customer.name}, with no invoice.`}
               />
               <PanelBody>
                 <p className={ui.mutedText} style={{ fontSize: '0.85rem', lineHeight: 1.6 }}>
@@ -236,18 +239,18 @@ export default async function DestinationDetailPage({
 
           <Panel>
             <PanelHeader
-              title="Verified payments to this destination"
+              title="Payments"
               subtitle={
                 sortedPayments.length === 0
                   ? 'No verified transfers have arrived yet.'
-                  : `${sortedPayments.length} verified transfer${sortedPayments.length === 1 ? '' : 's'} · ${formatAmount(receivedTotal, asset)}`
+                  : `${sortedPayments.length} payment${sortedPayments.length === 1 ? '' : 's'}, ${formatAmount(receivedTotal, asset)}`
               }
             />
             {sortedPayments.length === 0 ? (
               <PanelBody>
                 <EmptyState
                   title="Waiting for the first payment"
-                  description="Send the supported testnet asset to this W… address. The worker verifies the SAC transfer event and records it here."
+                  description="Payments appear here a few seconds after they confirm on Stellar."
                 />
               </PanelBody>
             ) : (
@@ -307,7 +310,7 @@ export default async function DestinationDetailPage({
 
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader title="Destination details" />
+            <PanelHeader title="Details" />
             <PanelBody>
               <dl className={ui.kvList}>
                 <div className={ui.kvRow}>
@@ -365,46 +368,6 @@ export default async function DestinationDetailPage({
               </dl>
             </PanelBody>
           </Panel>
-
-          <div className={styles.infoCard}>
-            <h2 className={styles.infoTitle}>How this address works</h2>
-            <ul className={styles.infoList}>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  The W… address encodes the pooled contract and uint64 muxed ID{' '}
-                  {destination.muxedId}. It has no separate on-chain account or balance.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  A payer invokes the asset&apos;s SAC transfer to this address. The SAC credits the
-                  pooled contract and reports the muxed ID in event data.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  The worker verifies the event and successful transaction before recording the
-                  payment. Duplicate delivery is harmless.
-                </span>
-              </li>
-            </ul>
-            {readOnly ? null : (
-              <div style={{ marginTop: '0.9rem' }}>
-                <TextLink
-                  href={
-                    invoice
-                      ? `/destinations/new?invoiceId=${invoice.id}`
-                      : `/destinations/new?customerId=${customer.id}`
-                  }
-                >
-                  Issue another destination
-                </TextLink>
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </>
