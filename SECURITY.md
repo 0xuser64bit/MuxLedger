@@ -1,8 +1,8 @@
 # Security Policy
 
-MuxLedger is financial reconciliation infrastructure. It never takes custody,
-signs transactions, stores private keys, or submits on-chain actions. The
-security invariants below are engineering requirements, not suggestions.
+MuxLedger's servers hold no Stellar keys and submit no transactions. Payments,
+settlements and refunds are signed in the browser. The rules below are
+requirements for every change.
 
 ## Reporting a vulnerability
 
@@ -43,57 +43,51 @@ These rules apply to all code, documentation, tests, contracts, and CI:
 
 See [Architecture](docs/architecture.md) for how these invariants map to code.
 
+## Who can move money
+
+| Key or secret      | Where it lives           | What it can do                                              |
+| ------------------ | ------------------------ | ----------------------------------------------------------- |
+| Treasury admin     | The operator's wallet    | Refund, set the reserve and payout address, hand over admin |
+| Settlement account | The operator's wallet    | Spend money that was already settled                        |
+| API token          | API and web servers      | Read and create records. Cannot move money                  |
+| Operator password  | The operator             | Same as the API token, through the console                  |
+| Webhook secret     | Worker and your receiver | Sign and verify webhooks                                    |
+
+A break-in on the server cannot move money that is in the treasury. It can show
+payers a false address, so protect the web server as you would a payment page.
+
+## Known risks
+
+- The contract is not audited. It runs on testnet only.
+- The admin is one account and can refund any amount up to the balance to any
+  address. It can also change the payout address at once. A production version
+  needs a multi-signature admin and a delay.
+- `settle` can be called by anyone at any time. The money always goes to the
+  payout address, but the admin cannot choose the moment. Set a reserve to keep
+  money available for refunds.
+- The number in an address is public on chain. It is random and says nothing
+  about the customer, but anyone with the address can see its payments.
+
 ## Implemented controls
 
-- **Single-tenant bearer auth for `/v1/*`.** `API_ACCESS_TOKEN` (32–512
-  non-whitespace characters) is compared by SHA-256 digest with
-  `timingSafeEqual`; the `Bearer` scheme is case-insensitive; whitespace is
-  rejected. Missing/invalid credentials return a safe 401 envelope with
-  `WWW-Authenticate: Bearer`. Health probes stay public. There is no CORS. One
-  token grants full access to one tenant; there are no user accounts or roles.
-- **Server-side console session boundary (`apps/web`).** The API token,
-  operator password, and `SESSION_SECRET` stay in server-only environment
-  variables. Sign-in compares `DASHBOARD_PASSWORD` in constant time, throttles
-  repeated failures in memory by hashed client key, and sets an HMAC-SHA256
-  signed `muxledger_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`,
-  `Secure` in production, 12-hour expiry). Post-login redirects accept only
-  same-origin paths. Every console page/action re-verifies the session. All
-  product API calls run server-side; tokens never appear in HTML, cookies, or
-  browser bundles.
-- **Optional read-only demo mode.** With `DEMO_READ_ONLY_ENABLED=true`, `GET /demo`
-  issues an HMAC-signed session with a `readOnly: true` claim and redirects to
-  the overview. Create/update server actions reject read-only sessions, create
-  pages redirect to list views, and mutation controls are hidden. The session
-  grants read access only through the server-side BFF; it does not expose the
-  API bearer token. Enable only on demo deployments with non-sensitive data.
-- **Hardened responses.** API `/v1` responses set `cache-control: no-store`,
-  `x-content-type-options: nosniff`, `x-frame-options: DENY`, and
-  `referrer-policy: no-referrer`; request bodies are capped at 64 KiB. The web
-  app sets CSP framing/base/form/object restrictions, frame deny, nosniff,
-  referrer, permissions, HSTS, and `noindex`.
-- **Testnet-only, one-contract/one-SAC scope.** Validated with the official
-  Stellar SDK. RPC URLs must be HTTPS (or loopback HTTP for local development)
-  and reject embedded credentials. Production startup rejects the example
-  bearer token, operator password, and session secret from `.env.example`.
-- **Immutable CAP-84 destinations.** CSPRNG `uint64` identifiers, collision
-  checks against existing destinations and already-ingested payments, unique
-  database constraints, and no update/delete API. Issuance creates no on-chain
-  accounts, trustlines, contracts, or balances.
-- **Verified, idempotent ingestion.** `getEvents` is filtered to the configured
-  asset SAC; SAC `transfer` events are decoded strictly; each matching
-  transaction is confirmed `SUCCESS` with matching ledger and hash; event IDs
-  are unique in SQLite; cursor advances only after a complete successful scan.
-  Telemetry stores stable error codes only, never raw RPC payloads.
-- **Exact reconciliation.** Positive `i128` canonical strings per row;
-  `bigint` aggregates; invoice status is derived, never stored. Unmatched and
-  customer-only payments are visible but excluded from invoice totals. Web
-  display formatting uses string/`bigint` math only.
-- **Explicit persistence operations.** Additive migrations run only through
-  `pnpm db:migrate`/the migration CLI; server and worker never auto-migrate. An
-  online SQLite backup CLI writes consistent copies to an explicit new path.
-- **No custody surface.** No private keys, signing, transaction building,
-  submission, or fee sponsorship exist in product code. Testnet payments for
-  demos are sent from an external wallet/tool outside the repository.
+- **API.** One bearer token, compared in constant time. No CORS, 64 KiB body
+  limit, `no-store` responses. Production refuses to start with example secrets.
+- **Console.** `HttpOnly`, `SameSite=Lax`, `Secure` session cookie signed with
+  HMAC-SHA256, valid for 12 hours. Failed sign-ins are limited per client.
+  Redirects after sign-in stay on the site. Every page and action checks the
+  session again.
+- **Public pages.** Checkout shows no customer data. Sandbox invoices are limited
+  per visitor and in total, and belong to one separate customer. Read-only
+  sessions are rejected by every action that writes.
+- **Browser signing.** Throwaway testnet keys stay in the tab's session storage.
+  Wallet keys never leave the wallet. The content security policy lists the
+  Stellar testnet hosts the page may contact.
+- **Chain data.** Every event is decoded strictly and checked against its
+  transaction. Event IDs are unique. Gaps and malformed data stop the worker.
+- **Webhooks.** HTTPS only outside the local machine, signed, redirects not
+  followed. The URL comes from the environment, never from a request.
+- **Database.** Migrations run only by command. `pnpm db:backup` makes a
+  consistent copy while the app runs.
 
 ## Secrets and Git practices
 
@@ -122,10 +116,3 @@ See [Architecture](docs/architecture.md) for how these invariants map to code.
 - Dependabot proposes grouped weekly updates; upgrades are reviewed and
   verified like code. Protocol/SDK upgrades should be re-checked against
   official Stellar documentation and specs.
-
-## Scope limits
-
-The product intentionally contains **no** custody, private keys, signing,
-transaction submission, fee sponsorship, multi-user accounts/RBAC, webhook
-delivery, mainnet support, or custom contract methods. Adding any of these
-requires explicit scope, threat modeling, tests, and security review.

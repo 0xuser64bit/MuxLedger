@@ -1,71 +1,54 @@
-# MuxLedger contract workspace
+# Treasury contract
 
-This Rust/Soroban workspace exists to verify the Protocol 30 toolchain and to
-build the minimal pooled destination contract used by the MuxLedger testnet
-deployment. It is intentionally a **constructor-only shell**:
+The contract behind every MuxLedger address. Payers send to `W...` addresses made
+of this contract's ID and a number, and Stellar's asset contract does the rest.
+The code here only decides how money leaves.
 
-- no custom storage, events, authorization, or methods;
-- no custody and no funds logic;
-- CAP-84 muxed contract addresses (`W...`) and Stellar Asset Contract (SAC)
-  `transfer` events provide the on-chain behavior MuxLedger reconciles.
+- `settle(asset)` sends everything above the reserve to the stored payout
+  address. Anyone may call it.
+- `refund(asset, to, amount, payment_ref)` returns money to a payer. Only the
+  admin may call it, once per payment.
+- `set_reserve`, `set_settlement_address`, `propose_admin` and `accept_admin`
+  manage the treasury.
+- `admin`, `settlement_address`, `reserve` and `refunded` are read-only.
 
-## Toolchain
+| Error                          | Meaning                                            |
+| ------------------------------ | -------------------------------------------------- |
+| `1` `InvalidAmount`            | Negative reserve, or a refund that is not positive |
+| `2` `NothingToSettle`          | The balance is not above the reserve               |
+| `3` `AlreadyRefunded`          | This payment was refunded before                   |
+| `4` `InvalidSettlementAddress` | The treasury cannot settle to itself               |
+| `5` `NoPendingAdmin`           | Nobody was proposed as admin                       |
 
-- Rust `1.99.1` with `wasm32v1-none` (pinned by `rust-toolchain.toml`)
-- Stellar CLI `30.1.0`
-- `soroban-sdk` `30.0.0` (pinned in `Cargo.toml` / `Cargo.lock`)
+The contract is not audited and has no upgrade function.
 
-From the repository root:
+## Build and test
 
-```bash
-pnpm contracts:fmt     # cargo fmt --all --check
-pnpm contracts:clippy  # cargo clippy --workspace --all-targets --locked -- -D warnings
-pnpm contracts:test    # cargo test --workspace --locked
-pnpm contracts:build   # stellar contract build --locked
-pnpm contracts:check   # all of the above
-```
-
-## Build output
-
-`pnpm contracts:build` writes:
-
-```text
-target/wasm32v1-none/release/muxledger_contract.wasm
-```
-
-The optimized artifact is a small constructor-only WASM module with one
-exported function (`__constructor`).
-
-## Deploying a pooled contract
-
-You need a funded Stellar testnet identity. Never commit keys; use the Stellar
-CLI keyring or an environment-appropriate source account.
+Rust 1.99.1 is pinned in `rust-toolchain.toml`. You also need Stellar CLI 30.1.0.
 
 ```bash
-cd contracts
+pnpm contracts:check   # format, clippy, tests, WASM build
+```
+
+The build that `pnpm demo` deploys is committed at
+`artifacts/muxledger_treasury.wasm`. Its SHA-256 is
+`2be877d264a1692b1931b6460474aa90e7a0e3203b4f58a363eac570a3d603e1`.
+
+## Deploy your own
+
+```bash
 stellar contract deploy \
-  --wasm target/wasm32v1-none/release/muxledger_contract.wasm \
-  --source <funded-testnet-key-name> \
-  --rpc-url https://soroban-testnet.stellar.org \
-  --network-passphrase "Test SDF Network ; September 2015"
+  --wasm contracts/artifacts/muxledger_treasury.wasm \
+  --source <key-name> --network testnet \
+  -- --admin <G...> --settlement_address <G...>
 ```
 
-The deployed MuxLedger testnet pooled contract is:
+## Public testnet deployment
 
-```text
-CANKXLP3PULIC7SXF5QD6ANZZOVCW2LM6ADK6UQSEZFMWRRGMBY77BAW
-```
+- Contract: `CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2`
+- Code upload: `d212f0e76c52ef98f42ec79f09736333b7e4427e89241ee068b3c90c6bb508a7`
+- Deployment: `d877041cd2fb680dfbfdb5e3f727e6f13cd6549be02ba8e19c163f4d527f9e34`
+- Reserve of 5 XLM: `8917c7584b370d5c9c07e11578b92877bd806b1ba963b7008449fc8275060073`
 
-It targets the native XLM SAC
-(`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`) and receives
-CAP-84 `W...` destinations. Destination addresses are derived off-chain by the
-backend SDK boundary (`packages/stellar`), never stored as contract keys.
-
-Deployment provenance on Stellar testnet (all `SUCCESS`):
-
-- Create deployment account, ledger `6,278,757`:
-  `4c7d35da9fd377182159ce6d60f87223988a59101d988c09c2312b9c19c7506b`
-- Upload contract WASM, ledger `6,278,762`:
-  `b22220633970cd55ed761d84d00d0c2bb605e1acd59f5a3e5cabd86007c8dd5e`
-- Create contract, ledger `6,278,764`:
-  `59ee2f114bbbc134d2eb5702efde1d126adca9f4bdaa92518b7b2314d1e699b6`
+An earlier contract, `CANKXLP3PULIC7SXF5QD6ANZZOVCW2LM6ADK6UQSEZFMWRRGMBY77BAW`,
+could receive money and not pay it out. This one replaced it.
