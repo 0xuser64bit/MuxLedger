@@ -159,6 +159,8 @@ test('every page passes axe and fits its window, on a phone and a desktop', asyn
     await page.setViewportSize({ width, height: 900 });
     for (const path of paths) {
       await page.goto(path);
+      // Half faded in, text has too little contrast.
+      await page.evaluate('Promise.all(document.getAnimations().map((each) => each.finished))');
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect.soft(violations, `${path} at ${width}px`).toEqual([]);
       const overflow = await page.evaluate<number>(
