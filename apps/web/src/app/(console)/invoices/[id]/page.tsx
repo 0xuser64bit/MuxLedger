@@ -357,21 +357,6 @@ export default async function InvoiceDetailPage({
                   <dt>Created</dt>
                   <dd>{formatDateTime(invoice.createdAt)}</dd>
                 </div>
-                <div className={ui.kvRow}>
-                  <dt>Asset contract</dt>
-                  <dd className={ui.kvStack}>
-                    <span className={`${styles.kvMono} mono`} title={invoice.assetContractId}>
-                      {invoice.assetContractId.slice(0, 10)}…{invoice.assetContractId.slice(-6)}
-                    </span>
-                    <span className={styles.kvActions}>
-                      <CopyButton
-                        value={invoice.assetContractId}
-                        compact
-                        label="Copy asset contract"
-                      />
-                    </span>
-                  </dd>
-                </div>
               </dl>
             </PanelBody>
           </Panel>

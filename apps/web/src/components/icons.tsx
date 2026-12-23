@@ -281,11 +281,3 @@ export function BooksIcon(props: IconProps) {
     </Svg>
   );
 }
-
-export function WebhookIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4 12h11m-4-4 4 4-4 4M19 5v14" />
-    </Svg>
-  );
-}
