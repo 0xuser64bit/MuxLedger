@@ -15,7 +15,7 @@ export default function ConsoleNotFound() {
     >
       <p
         style={{
-          color: 'var(--accent-strong)',
+          color: 'var(--ink)',
           fontFamily: 'var(--font-mono)',
           fontSize: '0.78rem',
         }}

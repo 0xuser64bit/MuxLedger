@@ -5,10 +5,38 @@ import { E2E_OPERATOR_PASSWORD } from './env';
 async function loginAsOperator(page: Page): Promise<void> {
   await page.goto('/login');
   await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
-  await page.getByRole('button', { name: 'Sign in to console' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
 }
+
+test.describe('landing page and checkout', () => {
+  test('a visitor bills themselves and gets a payable checkout page', async ({ page }) => {
+    await page.goto('/');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Give every invoice its own Stellar address' }),
+    ).toBeVisible();
+
+    await page.getByLabel('Bill yourself something').fill('0');
+    await page.getByRole('button', { name: 'Create the invoice' }).click();
+    await expect(page.getByText('Enter an amount above 0 and up to 5000.')).toBeVisible();
+
+    await page.getByLabel('Bill yourself something').fill('7.25');
+    await page.getByRole('button', { name: 'Create the invoice' }).click();
+    await expect(page).toHaveURL(/\/pay\/[0-9a-f-]+$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/7\.25 XLM\s*to pay/);
+    await expect(page.getByText(/^W[A-Z2-7]{68}$/).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /free test account/ })).toBeEnabled();
+
+    // Being able to pay an invoice must not reveal who it was sent to.
+    await expect(page.getByText('Sandbox visitors')).toHaveCount(0);
+  });
+
+  test('an unknown checkout link is a 404', async ({ page }) => {
+    const response = await page.goto('/pay/10000000-0000-4000-8000-00000000dead');
+    expect(response?.status()).toBe(404);
+  });
+});
 
 test.describe('public login and read-only demo', () => {
   test('login page advertises the read-only demo and issues a read-only session', async ({
@@ -16,15 +44,15 @@ test.describe('public login and read-only demo', () => {
     context,
   }) => {
     await page.goto('/login');
-    await expect(page.getByRole('heading', { level: 2, name: 'Operator sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
 
-    const demoLink = page.getByRole('link', { name: /Open read-only demo/i });
+    const demoLink = page.getByRole('link', { name: /Open the read-only demo/i });
     await expect(demoLink).toBeVisible();
     await demoLink.click();
 
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/overview$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    await expect(page.getByText('Read-only demo')).toBeVisible();
+    await expect(page.getByText('Read-only demo.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'New invoice' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'INV-2026-014' }).first()).toBeVisible();
 
@@ -40,7 +68,7 @@ test.describe('public login and read-only demo', () => {
 
   test('read-only session cannot reach create pages or mutation controls', async ({ page }) => {
     await page.goto('/demo');
-    await expect(page.getByText('Read-only demo')).toBeVisible();
+    await expect(page.getByText('Read-only demo.')).toBeVisible();
 
     for (const [createPath, listPath] of [
       ['/invoices/new', '/invoices'],
@@ -55,22 +83,22 @@ test.describe('public login and read-only demo', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Invoice INV-2026-017' }),
     ).toBeVisible();
-    await expect(page.getByText('2.5000000 XLM').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /Issue destination/i })).toHaveCount(0);
-    await expect(page.getByText('Read-only demo')).toBeVisible();
+    await expect(page.getByText('2.50 XLM').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Issue an address/i })).toHaveCount(0);
+    await expect(page.getByText('Read-only demo.')).toBeVisible();
 
     await page.goto('/customers');
     await expect(page.getByRole('link', { name: 'New customer' })).toHaveCount(0);
     await page.goto('/destinations');
-    await expect(page.getByRole('link', { name: 'Issue destination' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Issue address' })).toHaveCount(0);
 
     // A demo session can still reach the operator form and be replaced by a real login.
     await page.goto('/login');
     await expect(page.getByLabel('Operator password')).toBeVisible();
     await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in to console' }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText('Read-only demo')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/overview$/);
+    await expect(page.getByText('Read-only demo.')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'New invoice' })).toBeVisible();
   });
 });
@@ -80,7 +108,7 @@ test.describe('operator console', () => {
     await page.goto('/invoices/10000004-0000-4000-8000-000000000004');
     await expect(page).toHaveURL(/\/login\?next=/);
     await page.getByLabel('Operator password').fill(E2E_OPERATOR_PASSWORD);
-    await page.getByRole('button', { name: 'Sign in to console' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/invoices\/10000004-0000-4000-8000-000000000004$/);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Invoice INV-2026-017' }),
@@ -102,7 +130,7 @@ test.describe('operator console', () => {
     await page.waitForLoadState('networkidle');
     await page.getByLabel('Invoice reference').fill('E2E-INV-001');
     await page.getByLabel('Expected amount (XLM)').fill('12.5');
-    await expect(page.locator('#invoice-amount-preview')).toContainText('12.5000000 XLM');
+    await expect(page.locator('#invoice-amount-preview')).toContainText('12.50 XLM');
     await expect(page.locator('#invoice-amount-preview')).toContainText('125,000,000 base units');
     await page.getByRole('button', { name: 'Create invoice' }).click();
 
@@ -111,16 +139,16 @@ test.describe('operator console', () => {
       page.getByRole('heading', { level: 1, name: 'Invoice E2E-INV-001' }),
     ).toBeVisible();
     await expect(page.getByText('Unpaid').first()).toBeVisible();
-    await expect(page.getByText('12.5000000 XLM').first()).toBeVisible();
+    await expect(page.getByText('12.50 XLM').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Issue destination now' }).click();
+    await page.getByRole('button', { name: 'Issue an address' }).click();
     await expect(
       page
         .locator('p')
         .filter({ hasText: /^W[A-Z2-7]{60,}$/ })
         .first(),
     ).toBeVisible();
-    await expect(page.getByText('No destination issued')).toHaveCount(0);
+    await expect(page.getByText('No address yet')).toHaveCount(0);
   });
 
   test('API health is public while /v1 is bearer-protected', async ({ request }) => {

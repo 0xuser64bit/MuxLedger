@@ -2,14 +2,11 @@ import { Link } from '../../../../components/app-link';
 import { notFound } from 'next/navigation';
 import { renderSVG } from 'uqr';
 
+import { MuxedAddress } from '../../../../components/address';
 import { CopyButton } from '../../../../components/copy-button';
 import { IssueDestinationButton } from '../../../../components/forms/issue-destination-button';
-import {
-  ChevronLeftIcon,
-  ExternalLinkIcon,
-  PlusIcon,
-  ShieldIcon,
-} from '../../../../components/icons';
+import { ChevronLeftIcon, ExternalLinkIcon } from '../../../../components/icons';
+import { RefundButton } from '../../../../components/refund-button';
 import { RefreshButton } from '../../../../components/refresh-button';
 import {
   EmptyState,
@@ -22,20 +19,20 @@ import {
   ui,
 } from '../../../../components/ui';
 import {
+  compareDecimalStrings,
   formatAmount,
   formatDate,
   formatDateTime,
   groupDecimalString,
   paymentProgressPercent,
   subtractDecimalStrings,
-  truncateMiddle,
 } from '../../../../lib/amount';
 import {
   isApiClientError,
   type Customer,
   type Destination,
   type Invoice,
-  type Payment,
+  type PaymentWithRefund,
 } from '../../../../lib/api-client';
 import { sortPaymentsNewest, stellarExpertTxUrl } from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
@@ -76,7 +73,7 @@ export default async function InvoiceDetailPage({
 
   let customer: Customer;
   let destinations: Destination[];
-  let payments: Payment[];
+  let payments: PaymentWithRefund[];
   try {
     [customer, destinations, payments] = await Promise.all([
       api.getCustomer(invoice.customerId),
@@ -104,7 +101,7 @@ export default async function InvoiceDetailPage({
   const isOverpaid = invoice.status === 'overpaid';
   const headline =
     invoice.status === 'unpaid'
-      ? 'No verified payments yet.'
+      ? 'Nothing has arrived yet.'
       : invoice.status === 'partial'
         ? percent > 0
           ? `${percent}% of the expected amount has been received.`
@@ -125,23 +122,16 @@ export default async function InvoiceDetailPage({
 
       <PageHeader
         title={`Invoice ${invoice.reference}`}
-        description={`Issued ${formatDate(invoice.createdAt)} to ${customer.name}. Status is derived from verified payments attributed through its destinations.`}
+        description={`Issued ${formatDate(invoice.createdAt)} to ${customer.name}.`}
         actions={
           <>
-            <Link
-              href={`/customers/${customer.id}`}
-              className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
-            >
-              View customer
-            </Link>
-            {readOnly ? null : (
-              <Link
-                href={`/destinations/new?invoiceId=${invoice.id}`}
-                className={`${ui.btn} ${ui.btnPrimary ?? ''}`}
-              >
-                <PlusIcon size={16} />
-                {destinations.length === 0 ? 'Issue destination' : 'Another destination'}
-              </Link>
+            {destinations.length === 0 ? null : (
+              <>
+                <CopyButton value={`/pay/${invoice.id}`} asUrl label="Copy checkout link" />
+                <Link href={`/pay/${invoice.id}`} className={`${ui.btn} ${ui.btnSecondary}`}>
+                  Open checkout
+                </Link>
+              </>
             )}
           </>
         }
@@ -153,7 +143,7 @@ export default async function InvoiceDetailPage({
             <div className={styles.balancePanel}>
               <div className={styles.balanceHead}>
                 <div>
-                  <p className={styles.balanceLabel}>Received against this invoice</p>
+                  <p className={styles.balanceLabel}>Received</p>
                   <p className={`${styles.balanceValue} tnum`}>
                     {formatAmount(invoice.paidAmountMinor, asset)}
                   </p>
@@ -167,10 +157,7 @@ export default async function InvoiceDetailPage({
                 role="img"
                 aria-label={`${percent}% of expected amount received`}
               >
-                <div
-                  className={`${styles.balanceFill ?? ''} ${isOverpaid ? (styles.balanceFillOverpaid ?? '') : ''}`}
-                  style={{ width: `${percent}%` }}
-                />
+                <div className={styles.balanceFill} style={{ width: `${percent}%` }} />
               </div>
 
               <dl className={styles.balanceStats}>
@@ -178,12 +165,6 @@ export default async function InvoiceDetailPage({
                   <dt className={styles.balanceStatLabel}>Expected</dt>
                   <dd className={`${styles.balanceStatValue} tnum`}>
                     {formatAmount(invoice.amountMinor, asset)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className={styles.balanceStatLabel}>Received</dt>
-                  <dd className={`${styles.balanceStatValue} tnum`}>
-                    {formatAmount(invoice.paidAmountMinor, asset)}
                   </dd>
                 </div>
                 <div>
@@ -202,15 +183,12 @@ export default async function InvoiceDetailPage({
           </Panel>
 
           <Panel>
-            <PanelHeader
-              title="Payments on this invoice"
-              subtitle="Verified SAC transfers attributed through this invoice's destinations, newest first."
-            />
+            <PanelHeader title="Payments" />
             {sortedPayments.length === 0 ? (
               <PanelBody>
                 <EmptyState
-                  title="No verified payments yet"
-                  description="When a payer sends the configured asset to this invoice's W… destination, the worker verifies the SAC event against the successful transaction and records it here."
+                  title="No payments yet"
+                  description="They appear here a few seconds after they confirm on Stellar."
                 />
               </PanelBody>
             ) : (
@@ -220,8 +198,13 @@ export default async function InvoiceDetailPage({
                     <tr>
                       <th className={ui.num}>Amount</th>
                       <th>From</th>
-                      <th>Verified in ledger</th>
+                      <th>Ledger</th>
                       <th>Transaction</th>
+                      {readOnly ? null : (
+                        <th>
+                          <span className="srOnly">Refund</span>
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -229,16 +212,21 @@ export default async function InvoiceDetailPage({
                       <tr key={payment.eventId}>
                         <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
                           {formatAmount(payment.amountMinor, asset)}
+                          {payment.refundedAmountMinor === null ? null : (
+                            <span className={ui.cellSub}>
+                              {formatAmount(payment.refundedAmountMinor, asset)} refunded
+                            </span>
+                          )}
                         </td>
                         <td data-label="From">
                           <span className={ui.cellMono} title={payment.fromAddress}>
-                            {payment.fromAddress.slice(0, 8)}…{payment.fromAddress.slice(-6)}
+                            {payment.fromAddress.slice(0, 4)}…{payment.fromAddress.slice(-4)}
                           </span>
                         </td>
-                        <td data-label="Verified in ledger">
+                        <td data-label="Ledger">
                           <div className={ui.cellStack}>
                             <span className={ui.cellStrong}>
-                              #{groupDecimalString(String(payment.ledger))}
+                              {groupDecimalString(String(payment.ledger))}
                             </span>
                             <span className={ui.cellSub}>
                               {formatDateTime(payment.eventLedgerClosedAt)}
@@ -262,12 +250,25 @@ export default async function InvoiceDetailPage({
                                 (opens on Stellar Expert in a new tab)
                               </span>
                             </a>
-                            <span className={`${ui.cellSub} mono`} title={payment.eventId}>
-                              Event {truncateMiddle(payment.eventId, 6, 4)} · muxed ID{' '}
-                              {payment.muxedId}
-                            </span>
                           </div>
                         </td>
+                        {readOnly ? null : (
+                          <td className={ui.cellActions}>
+                            {payment.paymentRef !== null && payment.refundedAmountMinor === null ? (
+                              <RefundButton
+                                payment={{ ...payment, paymentRef: payment.paymentRef }}
+                                suggestedMinor={
+                                  isOverpaid &&
+                                  compareDecimalStrings(overpaidExcess, payment.amountMinor) < 0
+                                    ? overpaidExcess
+                                    : payment.amountMinor
+                                }
+                                treasuryId={payment.contractId}
+                                asset={asset}
+                              />
+                            ) : null}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -279,18 +280,15 @@ export default async function InvoiceDetailPage({
 
         <div className={styles.detailStack}>
           <Panel>
-            <PanelHeader
-              title="Payment destination"
-              subtitle="Share the W… address with the payer. Funds settle to the pooled contract and are attributed by muxed ID."
-            />
+            <PanelHeader title="Payment address" />
             <PanelBody>
               {destinations.length === 0 ? (
                 <EmptyState
-                  title="No destination issued"
+                  title="No address yet"
                   description={
                     readOnly
-                      ? 'No destination is attached to this invoice in the demo workspace.'
-                      : 'Issue an immutable CAP-84 address for this invoice. It creates nothing on-chain and can be shared immediately.'
+                      ? 'This invoice has no address, so it cannot be paid yet.'
+                      : 'Issue one to get a checkout link. It costs nothing and creates nothing on-chain.'
                   }
                   action={readOnly ? undefined : <IssueDestinationButton invoiceId={invoice.id} />}
                 />
@@ -299,24 +297,22 @@ export default async function InvoiceDetailPage({
                   {destinations.map((destination) => (
                     <article key={destination.id} className={styles.destinationCard}>
                       <div className={styles.destinationAddressRow}>
-                        <p className={styles.destinationAddress}>{destination.address}</p>
-                        <CopyButton
-                          value={destination.address}
-                          compact
-                          label="Copy destination address"
-                        />
+                        <p className={styles.destinationAddress}>
+                          <MuxedAddress value={destination.address} />
+                        </p>
+                        <CopyButton value={destination.address} compact label="Copy address" />
                       </div>
                       <div className={styles.destinationMetaGrid}>
                         <div
                           className={styles.qrBox}
                           role="img"
-                          aria-label={`QR code for destination ${destination.muxedId}`}
+                          aria-label={`QR code for address ${destination.muxedId}`}
                           dangerouslySetInnerHTML={{
                             __html: renderSVG(destination.address, {
                               ecc: 'M',
                               border: 2,
-                              blackColor: '#0f211f',
-                              whiteColor: '#fffefa',
+                              blackColor: '#14161f',
+                              whiteColor: '#ffffff',
                             }),
                           }}
                         />
@@ -330,7 +326,7 @@ export default async function InvoiceDetailPage({
                             <p className={styles.metaValue}>{formatDate(destination.createdAt)}</p>
                           </div>
                           <Link href={`/destinations/${destination.id}`} className={ui.rowLink}>
-                            Open destination
+                            Open address
                           </Link>
                         </div>
                       </div>
@@ -376,33 +372,9 @@ export default async function InvoiceDetailPage({
                     </span>
                   </dd>
                 </div>
-                <div className={ui.kvRow}>
-                  <dt>Destinations</dt>
-                  <dd>{destinations.length}</dd>
-                </div>
               </dl>
             </PanelBody>
           </Panel>
-
-          <div className={styles.infoCard}>
-            <h2 className={styles.infoTitle}>How this reconciles</h2>
-            <ul className={styles.infoList}>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  Only verified payments to destinations linked to this invoice count toward its
-                  totals. Unmatched transfers are shown on the Payments page instead.
-                </span>
-              </li>
-              <li>
-                <ShieldIcon size={15} />
-                <span>
-                  Amounts are summed as exact integers; this invoice panel is an off-chain ledger
-                  view, not the pooled contract&apos;s on-chain balance.
-                </span>
-              </li>
-            </ul>
-          </div>
         </div>
       </div>
     </>

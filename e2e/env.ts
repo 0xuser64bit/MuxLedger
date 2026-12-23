@@ -30,5 +30,6 @@ export const E2E_ENV = {
   ASSET_CODE: 'XLM',
   ASSET_DECIMALS: '7',
   DEMO_READ_ONLY_ENABLED: 'true',
+  SANDBOX_ENABLED: 'true',
   API_BASE_URL: `http://127.0.0.1:${E2E_API_PORT}`,
 } as const;
