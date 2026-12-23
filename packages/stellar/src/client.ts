@@ -1,4 +1,5 @@
 import {
+  Account,
   Address,
   BASE_FEE,
   Contract,
@@ -8,10 +9,9 @@ import {
   TransactionBuilder,
   nativeToScVal,
   scValToNative,
-  type Account,
+  xdr,
 } from '@stellar/stellar-sdk';
-import { Api, Server } from '@stellar/stellar-sdk/rpc';
-import type { xdr } from '@stellar/stellar-sdk';
+import { Api, Server, assembleTransaction } from '@stellar/stellar-sdk/rpc';
 
 /**
  * Builds and submits testnet transactions. Runs in the browser (checkout) and
@@ -21,7 +21,12 @@ import type { xdr } from '@stellar/stellar-sdk';
 export const TESTNET_PASSPHRASE = Networks.TESTNET;
 export const TESTNET_RPC_URL = 'https://soroban-testnet.stellar.org';
 
+/** How long the network may still accept a transaction after it is built. */
 const TIMEOUT_SECONDS = 60;
+/** How long to keep asking an unreachable network about a sent transaction. */
+const SILENCE_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+const POLL_MS = 1000;
 const FRIENDBOT_URL = 'https://friendbot.stellar.org';
 
 export type SignTransaction = (unsignedXdr: string) => Promise<string>;
@@ -36,27 +41,61 @@ export interface SubmittedTransaction {
   readonly returnValue: unknown;
 }
 
-/** Messages for the numbered errors a contract call can fail with. */
-type ContractErrors = Readonly<Record<number, string>>;
-
-const TRANSFER_ERRORS: ContractErrors = {
-  10: 'This account does not hold enough to pay that amount.',
-};
-const SETTLE_ERRORS: ContractErrors = {
-  2: 'There is nothing above the reserve to settle right now.',
-};
-const REFUND_ERRORS: ContractErrors = {
-  3: 'This payment was already refunded.',
-  10: 'The treasury does not hold enough for this refund.',
-};
+/**
+ * `UNCONFIRMED` is the only code that leaves the outcome open: the transaction
+ * was sent and may still have been applied. Every other code means no money moved.
+ */
+export type StellarTransactionErrorCode =
+  'NOT_FUNDED' | 'REJECTED' | 'UNREACHABLE' | 'EXPIRED' | 'UNCONFIRMED';
 
 export class StellarTransactionError extends Error {
-  readonly code: 'NOT_FUNDED' | 'REJECTED' | 'TIMED_OUT';
+  readonly code: StellarTransactionErrorCode;
+  /** Set once a transaction has been sent. */
+  readonly hash: string | null;
 
-  constructor(code: StellarTransactionError['code'], message: string) {
+  constructor(code: StellarTransactionErrorCode, message: string, hash: string | null = null) {
     super(message);
     this.name = 'StellarTransactionError';
     this.code = code;
+    this.hash = hash;
+  }
+}
+
+/** What the numbered errors of a contract call mean. */
+type ContractErrors = Readonly<
+  Record<number, readonly [code: StellarTransactionErrorCode, message: string]>
+>;
+
+const TRANSFER_ERRORS: ContractErrors = {
+  10: ['NOT_FUNDED', 'This account does not hold enough to pay that amount.'],
+};
+const SETTLE_ERRORS: ContractErrors = {
+  2: ['REJECTED', 'There is nothing above the reserve to settle right now.'],
+};
+const REFUND_ERRORS: ContractErrors = {
+  3: ['REJECTED', 'This payment was already refunded.'],
+  10: ['REJECTED', 'The treasury does not hold enough for this refund.'],
+};
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Runs a request made before anything is sent, so a failure is safe to retry. */
+async function reach<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch {
+    throw new StellarTransactionError(
+      'UNREACHABLE',
+      'Stellar testnet did not answer, so nothing was sent. Check your connection and try again.',
+    );
+  }
+}
+
+function addressArgument(address: string): xdr.ScVal {
+  try {
+    return new Address(address).toScVal();
+  } catch {
+    throw new StellarTransactionError('REJECTED', 'That is not a valid Stellar address.');
   }
 }
 
@@ -76,29 +115,33 @@ export class StellarClient {
   private readonly server: Server;
 
   constructor(rpcUrl: string = TESTNET_RPC_URL) {
-    this.server = new Server(rpcUrl);
+    this.server = new Server(rpcUrl, { timeout: REQUEST_TIMEOUT_MS });
   }
 
   /** Creates an account holding free testnet XLM. */
   async createTestAccount(): Promise<Keypair> {
     const keypair = Keypair.random();
-    const response = await fetch(`${FRIENDBOT_URL}?addr=${keypair.publicKey()}`);
-    if (response.ok) {
+    const address = keypair.publicKey();
+    const response = await fetch(`${FRIENDBOT_URL}?addr=${address}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch(() => null);
+    if (response?.ok) {
       // Friendbot answers before every RPC node has the new account.
       for (let attempt = 0; attempt < 15; attempt += 1) {
-        try {
-          await this.server.getAccount(keypair.publicKey());
+        if ((await this.loadAccount(address).catch(() => null)) !== null) {
           return keypair;
-        } catch {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
         }
+        await wait(POLL_MS);
       }
     }
-    throw new StellarTransactionError('NOT_FUNDED', 'Friendbot could not fund a test account');
+    throw new StellarTransactionError(
+      'UNREACHABLE',
+      'The testnet faucet did not fund a test account. Wait a minute and try again.',
+    );
   }
 
   /** Pays any address, including a CAP-84 `W...` deposit address. */
-  transfer(
+  async transfer(
     signer: Signer,
     args: { assetContractId: string; to: string; amountMinor: string },
   ): Promise<SubmittedTransaction> {
@@ -107,7 +150,7 @@ export class StellarClient {
       new Contract(args.assetContractId).call(
         'transfer',
         new Address(signer.address).toScVal(),
-        new Address(args.to).toScVal(),
+        addressArgument(args.to),
         nativeToScVal(args.amountMinor, { type: 'i128' }),
       ),
       TRANSFER_ERRORS,
@@ -127,7 +170,7 @@ export class StellarClient {
   }
 
   /** Returns a payment. The treasury admin must sign. */
-  refund(
+  async refund(
     signer: Signer,
     args: {
       treasuryId: string;
@@ -142,7 +185,7 @@ export class StellarClient {
       new Contract(args.treasuryId).call(
         'refund',
         new Address(args.assetContractId).toScVal(),
-        new Address(args.to).toScVal(),
+        addressArgument(args.to),
         nativeToScVal(args.amountMinor, { type: 'i128' }),
         nativeToScVal(Buffer.from(args.paymentRef, 'hex'), { type: 'bytes' }),
       ),
@@ -177,15 +220,23 @@ export class StellarClient {
     return (await this.server.getLatestLedger()).sequence;
   }
 
+  /** Returns null when the account does not exist. Throws when nobody answers. */
+  private async loadAccount(address: string): Promise<Account | null> {
+    const accountId = Keypair.fromPublicKey(address).xdrPublicKey();
+    const { entries } = await this.server.getLedgerEntries(
+      xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId })),
+    );
+    const entry = entries[0]?.val;
+    return entry?.type === 'account' ? new Account(address, entry.value.seqNum.toString()) : null;
+  }
+
   private async submit(
     signer: Signer,
     operation: xdr.Operation,
     contractErrors: ContractErrors = {},
   ): Promise<SubmittedTransaction> {
-    let source: Account;
-    try {
-      source = await this.server.getAccount(signer.address);
-    } catch {
+    const source = await reach(this.loadAccount(signer.address));
+    if (source === null) {
       throw new StellarTransactionError(
         'NOT_FUNDED',
         'This account does not exist on testnet yet. Fund it and try again.',
@@ -202,44 +253,86 @@ export class StellarClient {
 
     // Simulation adds the resource footprint and fee, and catches most failures
     // before the payer is asked to sign.
-    let prepared;
-    try {
-      prepared = await this.server.prepareTransaction(transaction);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : '';
-      const contractError = Number(/Error\(Contract, #(\d+)\)/.exec(detail)?.[1]);
-      throw new StellarTransactionError(
+    const simulation = await reach(this.server.simulateTransaction(transaction));
+    if (Api.isSimulationError(simulation)) {
+      const contractError = Number(/Error\(Contract, #(\d+)\)/.exec(simulation.error)?.[1]);
+      const [code, message] = contractErrors[contractError] ?? [
         'REJECTED',
-        contractErrors[contractError] ??
-          `The network would reject this transaction. ${detail.split('\n')[0] ?? ''}`.trim(),
-      );
+        `The network would reject this transaction. ${simulation.error.split('\n')[0] ?? ''}`.trim(),
+      ];
+      throw new StellarTransactionError(code, message);
     }
 
-    const signed = await signer.sign(prepared.toXDR());
-    const sent = await this.server.sendTransaction(
-      TransactionBuilder.fromXDR(signed, TESTNET_PASSPHRASE),
+    const signed = await signer.sign(assembleTransaction(transaction, simulation).build().toXDR());
+    return this.sendAndConfirm(TransactionBuilder.fromXDR(signed, TESTNET_PASSPHRASE));
+  }
+
+  /**
+   * From here on a lost answer does not mean a lost payment, so failed requests
+   * are asked again instead of reported as a failure. Sending the same signed
+   * transaction twice is safe: the network applies it once.
+   */
+  private async sendAndConfirm(
+    transaction: ReturnType<typeof TransactionBuilder.fromXDR>,
+  ): Promise<SubmittedTransaction> {
+    const hash = Buffer.from(transaction.hash()).toString('hex');
+    const expiresAt = Number(
+      ('timeBounds' in transaction ? transaction : transaction.innerTransaction).timeBounds
+        ?.maxTime ?? Infinity,
     );
-    if (sent.status === 'ERROR') {
-      throw new StellarTransactionError('REJECTED', 'The network rejected this transaction.');
-    }
+    let queued = false;
+    let mayHaveArrived = false;
+    let lastAnswerAt = Date.now();
 
-    const result = await this.server.pollTransaction(sent.hash, {
-      attempts: TIMEOUT_SECONDS,
-      sleepStrategy: () => 1000,
-    });
-    if (result.status === Api.GetTransactionStatus.NOT_FOUND) {
-      throw new StellarTransactionError(
-        'TIMED_OUT',
-        'The network has not confirmed this transaction yet.',
-      );
+    while (Date.now() - lastAnswerAt < SILENCE_MS) {
+      if (!queued) {
+        const sent = await this.server.sendTransaction(transaction).catch(() => null);
+        if (sent?.status === 'ERROR' && !mayHaveArrived) {
+          throw sent.errorResult?.result.type === 'txTooLate'
+            ? new StellarTransactionError(
+                'EXPIRED',
+                'The approval took too long, so the network turned it down. Try again.',
+              )
+            : new StellarTransactionError('REJECTED', 'The network rejected this transaction.');
+        }
+        // An error after an unanswered attempt can mean that attempt went through.
+        queued = sent !== null && sent.status !== 'TRY_AGAIN_LATER';
+        mayHaveArrived ||= sent === null;
+      }
+
+      const result = await this.server.getTransaction(hash).catch(() => null);
+      if (result !== null) {
+        lastAnswerAt = Date.now();
+        if (result.status === Api.GetTransactionStatus.SUCCESS) {
+          return {
+            hash,
+            returnValue:
+              result.returnValue === undefined ? null : scValToNative(result.returnValue),
+          };
+        }
+        if (result.status === Api.GetTransactionStatus.FAILED) {
+          throw new StellarTransactionError(
+            'REJECTED',
+            'The transaction failed on Stellar. No money moved.',
+            hash,
+          );
+        }
+        // Ledgers past the time limit exist and none holds it, so none ever will.
+        if (result.latestLedgerCloseTime > expiresAt) {
+          throw new StellarTransactionError(
+            'EXPIRED',
+            'Stellar did not include this transaction in time. No money moved. Try again.',
+            hash,
+          );
+        }
+      }
+      await wait(POLL_MS);
     }
-    if (result.status !== Api.GetTransactionStatus.SUCCESS) {
-      throw new StellarTransactionError('REJECTED', 'The transaction failed on-chain.');
-    }
-    return {
-      hash: sent.hash,
-      returnValue: result.returnValue === undefined ? null : scValToNative(result.returnValue),
-    };
+    throw new StellarTransactionError(
+      'UNCONFIRMED',
+      'The transaction was sent, but Stellar stopped answering before it was confirmed.',
+      hash,
+    );
   }
 }
 
