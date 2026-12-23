@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { describeFailure, withTestAccount } from '../lib/client/testnet';
 import { useRefreshWhile } from '../lib/client/use-refresh-while';
 import { stellarExpertTxUrl } from '../lib/console';
+import { ButtonLabel } from './button-label';
 import { AlertIcon } from './icons';
 import ui from './ui.module.css';
 
@@ -60,7 +61,9 @@ export function SettleButton({
           aria-disabled={busy}
           onClick={() => void settle()}
         >
-          {state.step === 'working' ? 'Settling on Stellar…' : 'Settle now'}
+          <ButtonLabel pending={state.step === 'working'} pendingText="Settling on Stellar…">
+            Settle now
+          </ButtonLabel>
         </button>
       </div>
       <div aria-live="polite" className={ui.liveRegion}>

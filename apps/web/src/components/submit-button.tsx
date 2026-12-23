@@ -3,9 +3,10 @@
 import type { ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 
+import { ButtonLabel } from './button-label';
 import ui from './ui.module.css';
 
-/** Both labels share one cell, so the button keeps its width while it works. */
+/** `disabled` would drop keyboard focus, so a second submit is stopped here. */
 export function SubmitButton({
   children,
   pendingText,
@@ -15,11 +16,19 @@ export function SubmitButton({
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={`${ui.btn} ${ui.btnPrimary}`} disabled={pending}>
-      <span className={ui.btnLabels}>
-        <span className={`${ui.btnLabel} ${pending ? ui.btnLabelHidden : ''}`}>{children}</span>
-        <span className={`${ui.btnLabel} ${pending ? '' : ui.btnLabelHidden}`}>{pendingText}</span>
-      </span>
+    <button
+      type="submit"
+      className={`${ui.btn} ${ui.btnPrimary}`}
+      aria-disabled={pending}
+      onClick={(event) => {
+        if (pending) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <ButtonLabel pending={pending} pendingText={pendingText}>
+        {children}
+      </ButtonLabel>
     </button>
   );
 }

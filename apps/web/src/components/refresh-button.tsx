@@ -6,13 +6,7 @@ import { useTransition } from 'react';
 import { RefreshIcon } from './icons';
 import ui from './ui.module.css';
 
-export function RefreshButton({
-  label = 'Refresh',
-  pendingText = label,
-}: {
-  readonly label?: string | undefined;
-  readonly pendingText?: string | undefined;
-}) {
+export function RefreshButton({ label = 'Refresh' }: { readonly label?: string | undefined }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -20,14 +14,15 @@ export function RefreshButton({
     <button
       type="button"
       className={`${ui.btn} ${ui.btnSecondary ?? ''}`}
-      disabled={pending}
-      onClick={() => startTransition(() => router.refresh())}
+      aria-disabled={pending}
+      onClick={() => {
+        if (!pending) {
+          startTransition(() => router.refresh());
+        }
+      }}
     >
       <RefreshIcon size={15} className={pending ? ui.spin : undefined} />
-      <span className={ui.btnLabels}>
-        <span className={`${ui.btnLabel} ${pending ? ui.btnLabelHidden : ''}`}>{label}</span>
-        <span className={`${ui.btnLabel} ${pending ? '' : ui.btnLabelHidden}`}>{pendingText}</span>
-      </span>
+      {label}
     </button>
   );
 }
