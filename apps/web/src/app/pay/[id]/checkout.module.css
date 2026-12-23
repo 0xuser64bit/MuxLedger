@@ -181,6 +181,19 @@
   transform: scale(0.99);
 }
 
+/* The hint keeps its place under a status, so the cards below do not jump. */
+.outcome {
+  display: grid;
+}
+
+.outcome > * {
+  grid-area: 1 / 1;
+}
+
+.hintHidden {
+  visibility: hidden;
+}
+
 .hint,
 .working,
 .failed {
