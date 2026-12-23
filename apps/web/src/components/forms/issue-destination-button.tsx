@@ -7,7 +7,7 @@ import type { ActionState } from '../../lib/action-state';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { PlusIcon } from '../icons';
 import { SubmitButton } from '../submit-button';
-import { FormError, FormSuccess } from '../ui';
+import { FormError, FormSuccess } from '../form-message';
 import styles from '../forms.module.css';
 
 const INITIAL_STATE: ActionState = { status: 'idle', message: null };

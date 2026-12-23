@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 /** Both labels share one cell, so the button keeps its width while it works. */
 export function SubmitButton({

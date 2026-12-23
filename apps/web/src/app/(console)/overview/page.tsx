@@ -11,8 +11,8 @@ import {
   PanelBody,
   PanelHeader,
   TextLink,
-  ui,
 } from '../../../components/ui';
+import ui from '../../../components/ui.module.css';
 import { formatAmount, formatRelativeTime, truncateMiddle } from '../../../lib/amount';
 import type { Books, OperatorStatus, Overview } from '../../../lib/api-client';
 import { paymentAttribution, pluralize, summarizeIngestion } from '../../../lib/console';

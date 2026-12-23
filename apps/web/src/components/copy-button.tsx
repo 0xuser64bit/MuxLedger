@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { AlertIcon, CheckIcon, CopyIcon } from './icons';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 type CopyState = 'idle' | 'copied' | 'error';
 

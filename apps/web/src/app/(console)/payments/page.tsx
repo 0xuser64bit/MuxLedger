@@ -7,7 +7,8 @@ import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import { SearchForm } from '../../../components/search-form';
-import { AttributionBadge, EmptyState, PageHeader, Panel, ui } from '../../../components/ui';
+import { AttributionBadge, EmptyState, PageHeader, Panel } from '../../../components/ui';
+import ui from '../../../components/ui.module.css';
 import {
   formatAmount,
   formatDateTime,

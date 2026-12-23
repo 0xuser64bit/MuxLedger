@@ -18,8 +18,8 @@ import {
   Panel,
   PanelBody,
   PanelHeader,
-  ui,
 } from '../../../../components/ui';
+import ui from '../../../../components/ui.module.css';
 import {
   compareDecimalStrings,
   formatAmount,

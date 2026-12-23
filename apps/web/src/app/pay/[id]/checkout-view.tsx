@@ -7,7 +7,7 @@ import { MuxedAddress } from '../../../components/address';
 import { CopyButton } from '../../../components/copy-button';
 import { ExplorerLink } from '../../../components/explorer-link';
 import { AlertIcon, CheckIcon } from '../../../components/icons';
-import { ui } from '../../../components/ui';
+import ui from '../../../components/ui.module.css';
 import type { AssetDisplayConfig } from '../../../config/env';
 import { formatAmount, groupDecimalString, subtractDecimalStrings } from '../../../lib/amount';
 import type { Checkout } from '../../../lib/api-client';

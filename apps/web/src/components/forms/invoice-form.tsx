@@ -15,7 +15,8 @@ import {
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { formatAmount, groupDecimalString, parseAmountToMinor } from '../../lib/amount';
 import { SubmitButton } from '../submit-button';
-import { FormError, ui } from '../ui';
+import { FormError } from '../form-message';
+import ui from '../ui.module.css';
 import styles from '../forms.module.css';
 
 const INITIAL_STATE: ActionState = { status: 'idle', message: null };

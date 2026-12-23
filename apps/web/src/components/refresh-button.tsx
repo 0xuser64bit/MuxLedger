@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
 import { RefreshIcon } from './icons';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 export function RefreshButton({
   label = 'Refresh',

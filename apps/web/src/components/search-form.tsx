@@ -1,7 +1,7 @@
 import { Link } from './app-link';
 import { SearchIcon } from './icons';
 import styles from './search-form.module.css';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 /** Filters a list through its URL, so a search can be shared and works without scripts. */
 export function SearchForm({

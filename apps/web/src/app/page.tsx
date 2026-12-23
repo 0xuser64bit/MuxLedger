@@ -5,7 +5,7 @@ import { Link } from '../components/app-link';
 import { BooksBars, BooksVerdict } from '../components/books-bars';
 import { ExplorerLink } from '../components/explorer-link';
 import { BrandGlyph } from '../components/icons';
-import { ui } from '../components/ui';
+import ui from '../components/ui.module.css';
 import { assetDisplayConfig, loadOperatorEnv, type OperatorEnv } from '../config/env';
 import type { Books, DestinationWithDisplay } from '../lib/api-client';
 import { stellarExpertContractUrl } from '../lib/console';

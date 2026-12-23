@@ -13,7 +13,8 @@ import {
 } from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { SubmitButton } from '../submit-button';
-import { FormError, ui } from '../ui';
+import { FormError } from '../form-message';
+import ui from '../ui.module.css';
 
 const INITIAL_STATE: ActionState = { status: 'idle', message: null };
 

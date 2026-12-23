@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 
 import { StatusPage } from './status-page';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 export interface RouteErrorProps {
   readonly error: Error & { digest?: string };

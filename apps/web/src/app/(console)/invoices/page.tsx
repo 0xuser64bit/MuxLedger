@@ -6,7 +6,8 @@ import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import { SearchForm } from '../../../components/search-form';
-import { EmptyState, InvoiceStatusBadge, PageHeader, Panel, ui } from '../../../components/ui';
+import { EmptyState, InvoiceStatusBadge, PageHeader, Panel } from '../../../components/ui';
+import ui from '../../../components/ui.module.css';
 import {
   formatAmount,
   formatDate,

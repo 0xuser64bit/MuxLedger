@@ -6,7 +6,7 @@ import { describeFailure, withTestAccount } from '../lib/client/testnet';
 import { useRefreshWhile } from '../lib/client/use-refresh-while';
 import { stellarExpertTxUrl } from '../lib/console';
 import { AlertIcon } from './icons';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 type State =
   | { readonly step: 'idle' | 'working' }

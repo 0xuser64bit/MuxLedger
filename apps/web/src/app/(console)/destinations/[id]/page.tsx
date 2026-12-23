@@ -16,8 +16,8 @@ import {
   PanelBody,
   PanelHeader,
   TextLink,
-  ui,
 } from '../../../../components/ui';
+import ui from '../../../../components/ui.module.css';
 import {
   formatAmount,
   formatDate,

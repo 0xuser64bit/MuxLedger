@@ -8,7 +8,7 @@ import { describeFailure, varialSigner, stellarClient } from '../lib/client/test
 import { useRefreshWhile } from '../lib/client/use-refresh-while';
 import { AlertIcon } from './icons';
 import styles from './refund-button.module.css';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 /** Refunds one payment. The contract requires the admin's own signature. */
 export function RefundButton({

@@ -10,7 +10,8 @@ import {
 } from '../../../components/icons';
 import { LoadError } from '../../../components/load-error';
 import { RefreshButton } from '../../../components/refresh-button';
-import { PageHeader, Panel, PanelBody, PanelHeader, ui } from '../../../components/ui';
+import { PageHeader, Panel, PanelBody, PanelHeader } from '../../../components/ui';
+import ui from '../../../components/ui.module.css';
 import {
   formatDateTime,
   formatRelativeTime,

@@ -2,7 +2,8 @@ import { BooksBars, BooksVerdict } from '../../../components/books-bars';
 import { LoadError } from '../../../components/load-error';
 import { RefreshButton } from '../../../components/refresh-button';
 import { SettleButton } from '../../../components/settle-button';
-import { EmptyState, PageHeader, Panel, PanelBody, PanelHeader, ui } from '../../../components/ui';
+import { EmptyState, PageHeader, Panel, PanelBody, PanelHeader } from '../../../components/ui';
+import ui from '../../../components/ui.module.css';
 import {
   formatAmount,
   formatDateTime,

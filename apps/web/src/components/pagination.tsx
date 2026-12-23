@@ -1,6 +1,6 @@
 import { buildPageHref, paginationItems, totalPagesFor } from '../lib/console';
 import { Link } from './app-link';
-import { ui } from './ui';
+import ui from './ui.module.css';
 
 export function Pagination({
   page,

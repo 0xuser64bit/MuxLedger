@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 import { Link } from '../../components/app-link';
 import { StatusPage } from '../../components/status-page';
-import { ui } from '../../components/ui';
+import ui from '../../components/ui.module.css';
 
 export const metadata: Metadata = { title: 'Not found' };
 
