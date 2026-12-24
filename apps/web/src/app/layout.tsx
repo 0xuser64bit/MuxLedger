@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
+import { InitialSplash } from '../components/initial-splash';
 import './globals.css';
 
 const TITLE = 'MuxLedger: a Stellar address for every invoice';
@@ -27,7 +28,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <InitialSplash />
+        {children}
+      </body>
     </html>
   );
 }

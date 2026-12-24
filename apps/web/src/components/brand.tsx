@@ -214,12 +214,22 @@ export function BrandLoader({
   );
 }
 
+export interface BrandSplashProps {
+  /** Screen-reader text. Pass null for a decorative overlay that covers live content. */
+  readonly label?: string | null;
+  readonly className?: string | undefined;
+}
+
 /** The full-window loading screen, in the landing hero's yellow. */
-export function BrandSplash({ label = 'Loading MuxLedger' }: { readonly label?: string }) {
+export function BrandSplash({ label = 'Loading MuxLedger', className }: BrandSplashProps) {
+  const decorative = label === null;
   return (
-    <div className={styles.splash} role="status">
+    <div
+      className={`${styles.splash} ${className ?? ''}`}
+      {...(decorative ? { 'aria-hidden': true } : { role: 'status' })}
+    >
       <Lockup size={52} bare hidden mark={<AnimatedMark size={52} bare />} />
-      <span className="srOnly">{label}</span>
+      {decorative ? null : <span className="srOnly">{label}</span>}
     </div>
   );
 }

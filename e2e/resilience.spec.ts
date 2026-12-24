@@ -18,6 +18,14 @@ async function openUnpaidCheckout(page: Page): Promise<string> {
   return (checkout ?? '').replace('/pay/', '/api/checkout/');
 }
 
+/**
+ * Waits for running CSS animations and transitions to settle. A loading state
+ * that is replaced by the page cancels its own, which rejects its finished promise.
+ */
+async function settleAnimations(page: Page): Promise<void> {
+  await page.evaluate('Promise.allSettled(document.getAnimations().map((each) => each.finished))');
+}
+
 /** Lets the page poll until `assertion` holds. */
 async function pollUntil(page: Page, assertion: () => Promise<void>): Promise<void> {
   await expect(async () => {
@@ -154,7 +162,7 @@ test.describe('buttons', () => {
     await page.mouse.move(box.x + 1, box.y + box.height / 2);
     await page.mouse.down();
     // Until the button has finished shrinking away from the pointer.
-    await page.evaluate('Promise.all(document.getAnimations().map((each) => each.finished))');
+    await settleAnimations(page);
     await page.mouse.up();
     await expect(page.locator('body')).toHaveAttribute('data-clicked', /free test account/);
   });
@@ -222,11 +230,8 @@ test('every page passes axe and fits its window, on a phone and a desktop', asyn
     await page.setViewportSize({ width, height: 900 });
     for (const path of paths) {
       await page.goto(path);
-      // Half faded in, text has too little contrast. Settle every animation; a loading state
-      // that is replaced by the page cancels its own, which rejects its finished promise.
-      await page.evaluate(
-        'Promise.allSettled(document.getAnimations().map((each) => each.finished))',
-      );
+      // Half faded in, text has too little contrast.
+      await settleAnimations(page);
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect.soft(violations, `${path} at ${width}px`).toEqual([]);
       const overflow = await page.evaluate<number>(
