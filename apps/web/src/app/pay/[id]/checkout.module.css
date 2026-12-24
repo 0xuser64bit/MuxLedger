@@ -14,11 +14,6 @@
 
 .brand {
   display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
 }
 
 .network {

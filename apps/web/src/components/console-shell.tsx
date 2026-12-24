@@ -7,7 +7,6 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 import { logoutAction } from '../app/login/actions';
 import {
   BooksIcon,
-  BrandGlyph,
   CloseIcon,
   CustomersIcon,
   DestinationIcon,
@@ -19,6 +18,7 @@ import {
   PaymentsIcon,
   type IconProps,
 } from './icons';
+import { Brand } from './brand';
 import styles from './console-shell.module.css';
 
 interface NavItemDefinition {
@@ -169,8 +169,7 @@ export function ConsoleShell({
 
       <header className={styles.mobileBar}>
         <Link href="/overview" className={`${styles.brand} ${styles.mobileBrand ?? ''}`}>
-          <BrandGlyph size={26} />
-          <span className={styles.brandName}>MuxLedger</span>
+          <Brand size={26} />
         </Link>
         <button
           ref={menuButtonRef}
@@ -201,8 +200,7 @@ export function ConsoleShell({
       >
         <div className={styles.sidebarTop}>
           <Link href="/overview" className={styles.brand} onClick={() => closeMenu(false)}>
-            <BrandGlyph size={26} />
-            <span className={styles.brandName}>MuxLedger</span>
+            <Brand size={26} />
           </Link>
           <button
             ref={closeButtonRef}

@@ -34,18 +34,8 @@
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
+  display: inline-flex;
   padding: 0.15rem 0.4rem;
-}
-
-.brandName {
-  display: block;
-  font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
 }
 
 .nav {

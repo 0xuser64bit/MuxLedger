@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
-import { BrandGlyph } from '../../../components/icons';
+import { Brand } from '../../../components/brand';
 import { QrCode } from '../../../components/qr-code';
 import { assetDisplayConfig, loadOperatorEnv } from '../../../config/env';
 import { isApiClientError, type Checkout } from '../../../lib/api-client';
@@ -43,8 +43,7 @@ export default async function CheckoutPage({
     <div className={styles.page}>
       <header className={styles.bar}>
         <Link href="/" className={styles.brand}>
-          <BrandGlyph size={24} />
-          MuxLedger
+          <Brand size={24} />
         </Link>
         <span className={styles.network}>Stellar testnet</span>
       </header>

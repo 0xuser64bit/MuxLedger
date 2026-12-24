@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import { Link } from '../../components/app-link';
-import { BrandGlyph } from '../../components/icons';
+import { Brand } from '../../components/brand';
 import ui from '../../components/ui.module.css';
 import { loadOperatorEnv, type OperatorEnv } from '../../config/env';
 import { SESSION_COOKIE_NAME, safeNextPath, verifySessionToken } from '../../lib/server/session';
@@ -42,8 +42,7 @@ export default async function LoginPage({
     <main className={styles.page}>
       <div className={styles.card}>
         <Link href="/" className={styles.brand}>
-          <BrandGlyph size={28} />
-          MuxLedger
+          <Brand size={28} />
         </Link>
         {env === null ? (
           <div role="alert" className={styles.unconfigured}>

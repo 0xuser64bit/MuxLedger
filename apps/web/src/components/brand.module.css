@@ -1,0 +1,22 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--brand-size) * 0.34);
+  font-size: calc(var(--brand-size) * 0.69);
+  font-weight: 700;
+  letter-spacing: -0.028em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.brand > svg {
+  flex: none;
+}
+
+/*
+ * Without its tile the mark is inset by 14/64 of its width, so pull it back by
+ * exactly that much to put the bars on the text edge.
+ */
+.bare > :first-child {
+  margin-left: calc(var(--brand-size) * -0.21875);
+}

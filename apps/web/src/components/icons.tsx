@@ -32,24 +32,6 @@ function Svg({
   );
 }
 
-/** Two equal bars: the ledger, and the chain it is checked against. */
-export function BrandGlyph({ size = 24, className }: IconProps) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      aria-hidden="true"
-      className={className}
-    >
-      <rect width="64" height="64" rx="14" fill="#fdda24" />
-      <rect x="14" y="19" width="36" height="11" fill="#14161f" />
-      <rect x="14" y="35" width="36" height="11" fill="#fff" />
-    </svg>
-  );
-}
-
 export function OverviewIcon(props: IconProps) {
   return (
     <Svg {...props}>

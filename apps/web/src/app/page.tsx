@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import { MuxedAddress } from '../components/address';
 import { Link } from '../components/app-link';
 import { BooksBars, BooksVerdict } from '../components/books-bars';
+import { Brand } from '../components/brand';
 import { ExplorerLink } from '../components/explorer-link';
-import { BrandGlyph } from '../components/icons';
 import ui from '../components/ui.module.css';
 import { assetDisplayConfig, loadOperatorEnv, type OperatorEnv } from '../config/env';
 import type { Books, DestinationWithDisplay } from '../lib/api-client';
@@ -94,10 +94,7 @@ export default async function LandingPage() {
   return (
     <>
       <header className={styles.header}>
-        <span className={styles.brand}>
-          <BrandGlyph size={28} />
-          MuxLedger
-        </span>
+        <Brand bare size={28} />
         <nav aria-label="Site" className={styles.nav}>
           <a href={SOURCE_URL}>Source</a>
           {/* A full page load: /demo is a route handler that sets a cookie. */}
