@@ -13,6 +13,10 @@
   flex: none;
 }
 
+.mark {
+  display: block;
+}
+
 /*
  * Without its tile the mark is inset by 14/64 of its width, so pull it back by
  * exactly that much to put the bars on the text edge.

@@ -1,17 +1,17 @@
 import type { Metadata } from 'next';
 
-import { MuxedAddress } from '../components/address';
-import { Link } from '../components/app-link';
-import { BooksBars, BooksVerdict } from '../components/books-bars';
-import { Brand } from '../components/brand';
-import { ExplorerLink } from '../components/explorer-link';
-import ui from '../components/ui.module.css';
-import { assetDisplayConfig, loadOperatorEnv, type OperatorEnv } from '../config/env';
-import type { Books, DestinationWithDisplay } from '../lib/api-client';
-import { stellarExpertContractUrl } from '../lib/console';
-import { createOperatorApiClient } from '../lib/server/operator-api';
-import { SandboxForm } from './sandbox-form';
-import styles from './landing.module.css';
+import { MuxedAddress } from '../../components/address';
+import { Link } from '../../components/app-link';
+import { BooksBars, BooksVerdict } from '../../components/books-bars';
+import { Brand } from '../../components/brand';
+import { ExplorerLink } from '../../components/explorer-link';
+import ui from '../../components/ui.module.css';
+import { assetDisplayConfig, loadOperatorEnv, type OperatorEnv } from '../../config/env';
+import type { Books, DestinationWithDisplay } from '../../lib/api-client';
+import { stellarExpertContractUrl } from '../../lib/console';
+import { createOperatorApiClient } from '../../lib/server/operator-api';
+import { SandboxForm } from '../sandbox-form';
+import styles from '../landing.module.css';
 
 export const dynamic = 'force-dynamic';
 

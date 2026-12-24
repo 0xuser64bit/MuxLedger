@@ -149,17 +149,20 @@ function Lockup({
   size,
   bare,
   mark,
+  hidden = false,
   className,
 }: {
   readonly size: number;
   readonly bare: boolean;
   readonly mark: ReactNode;
+  readonly hidden?: boolean;
   readonly className?: string | undefined;
 }) {
   return (
     <span
       className={`${styles.brand} ${bare ? styles.bare : ''} ${className ?? ''}`}
       style={{ '--brand-size': `${size}px` } as CSSProperties}
+      aria-hidden={hidden ? true : undefined}
     >
       {mark}
       <span>{WORDMARK}</span>
@@ -215,7 +218,7 @@ export function BrandLoader({
 export function BrandSplash({ label = 'Loading MuxLedger' }: { readonly label?: string }) {
   return (
     <div className={styles.splash} role="status">
-      <Lockup size={52} bare mark={<AnimatedMark size={52} bare />} />
+      <Lockup size={52} bare hidden mark={<AnimatedMark size={52} bare />} />
       <span className="srOnly">{label}</span>
     </div>
   );
