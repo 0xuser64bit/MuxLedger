@@ -1,29 +1,55 @@
-/* Fast pages arrive before the delay is over, so they never flash a bar. */
+/*
+ * Fast pages arrive before the delay is over, so they never flash a rail.
+ * Ink sits on top and white below, so it also reads over the demo banner.
+ */
 .bar {
   position: fixed;
   inset: 0 0 auto;
   z-index: 100;
   height: 3px;
-  background: var(--ink);
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(to bottom, var(--ink) 0 2px, #fff 2px 3px);
   transform-origin: left;
-  animation: load 8s var(--ease-out) 150ms both;
+  animation: rail 12s cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
+  will-change: transform;
   pointer-events: none;
 }
 
-@keyframes load {
-  from {
+/* Fast to a third, then a long, slowing crawl. */
+@keyframes rail {
+  0% {
     transform: scaleX(0);
   }
 
-  to {
-    transform: scaleX(0.92);
+  10% {
+    transform: scaleX(0.36);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  32% {
+    transform: scaleX(0.64);
+    animation-timing-function: cubic-bezier(0.25, 0.1, 0.3, 1);
+  }
+
+  100% {
+    transform: scaleX(0.94);
   }
 }
 
-/* No travel: the full bar fades in instead. */
+/* No travel: the full rail fades in after the same delay. */
 @media (prefers-reduced-motion: reduce) {
   .bar {
-    animation: none;
+    animation: quiet 1ms linear 150ms both;
+    transform: none;
+  }
+}
+
+@keyframes quiet {
+  from {
+    opacity: 0;
+  }
+
+  to {
     opacity: 0.6;
   }
 }
