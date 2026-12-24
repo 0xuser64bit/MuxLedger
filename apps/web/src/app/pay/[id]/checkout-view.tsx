@@ -4,6 +4,7 @@ import type { Signer, StellarClient } from '@muxledger/stellar/client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { MuxedAddress } from '../../../components/address';
+import { BrandLoader } from '../../../components/brand';
 import { CopyButton } from '../../../components/copy-button';
 import { ExplorerLink } from '../../../components/explorer-link';
 import { AlertIcon, CheckIcon } from '../../../components/icons';
@@ -220,7 +221,7 @@ export function CheckoutView({
               </p>
               {status ? (
                 <p className={styles.working}>
-                  <span className={styles.spinner} aria-hidden="true" />
+                  <BrandLoader size={18} label={null} className={styles.loadingMark} />
                   {status}
                 </p>
               ) : failure ? (

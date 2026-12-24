@@ -1,0 +1,28 @@
+.loading {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1rem;
+  min-height: min(62vh, 34rem);
+  padding: 3rem 1rem;
+  /* Fast pages arrive first, so they never flash the mark. */
+  animation: appear 220ms var(--ease-out) 120ms both;
+}
+
+.label {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}

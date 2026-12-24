@@ -20,3 +20,178 @@
 .bare > :first-child {
   margin-left: calc(var(--brand-size) * -0.21875);
 }
+
+.status {
+  display: inline-flex;
+  flex: none;
+}
+
+.loader {
+  display: inline-grid;
+  flex: none;
+  width: var(--brand-size);
+  height: var(--brand-size);
+}
+
+.loader svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* The mark draws in, agrees, and holds before the page moves on. 1.9s a round. */
+.pulse {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: settle 1.9s infinite both;
+}
+
+.seg {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation-duration: 1.9s;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+
+.segLong {
+  animation-name: drawLong;
+}
+
+.segShort {
+  animation-name: drawShort;
+}
+
+/* The chain bar lands one beat after the ledger bar. */
+.segBottom {
+  animation-delay: 120ms;
+}
+
+.sheen {
+  animation: glint 1.9s infinite both;
+}
+
+@keyframes drawLong {
+  0% {
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.12, 1);
+  }
+
+  2% {
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.12, 1);
+  }
+
+  28% {
+    transform: scaleX(1);
+    animation-timing-function: linear;
+  }
+
+  83% {
+    transform: scaleX(1);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+
+  91% {
+    transform: scaleX(0);
+    animation-timing-function: linear;
+  }
+
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes drawShort {
+  0%,
+  29% {
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+
+  36% {
+    transform: scaleX(1);
+    animation-timing-function: linear;
+  }
+
+  83% {
+    transform: scaleX(1);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+
+  89% {
+    transform: scaleX(0);
+    animation-timing-function: linear;
+  }
+
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes settle {
+  0%,
+  43% {
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  50% {
+    transform: scale(1.035);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  59%,
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes glint {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+
+  47% {
+    opacity: 0.85;
+  }
+
+  61% {
+    opacity: 0;
+    transform: translateX(78px);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(78px);
+  }
+}
+
+.splash {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 1.5rem;
+  background: var(--money);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .seg,
+  .sheen {
+    animation: none;
+  }
+
+  .seg {
+    transform: none;
+  }
+
+  .sheen {
+    display: none;
+  }
+}

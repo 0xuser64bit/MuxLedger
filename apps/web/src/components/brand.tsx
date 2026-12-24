@@ -11,10 +11,21 @@ const WORDMARK = 'MuxLedger';
  * the chain holds. Each bar is split into the shared contract and the invoice's
  * own suffix, so the same seam runs through both counts.
  */
-function Mark({ size, bare }: { readonly size: number; readonly bare: boolean }) {
+function Mark({
+  size,
+  bare,
+  loading = false,
+}: {
+  readonly size: number;
+  readonly bare: boolean;
+  readonly loading?: boolean;
+}) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ink = bare ? '#14161f' : `url(#${uid}-ink)`;
   const paper = bare ? '#ffffff' : `url(#${uid}-white)`;
+  const long = loading ? `${styles.seg ?? ''} ${styles.segLong ?? ''}` : undefined;
+  const short = loading ? `${styles.seg ?? ''} ${styles.segShort ?? ''}` : undefined;
+  const bottom = loading ? (styles.segBottom ?? '') : '';
 
   return (
     <svg
@@ -46,6 +57,18 @@ function Mark({ size, bare }: { readonly size: number; readonly bare: boolean })
             <stop offset="0.5" stopColor="#ffffff" stopOpacity="0" />
             <stop offset="1" stopColor="#7a5a00" stopOpacity="0.22" />
           </linearGradient>
+          {loading ? (
+            <>
+              <linearGradient id={`${uid}-sheen`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stopColor="#ffffff" stopOpacity="0" />
+                <stop offset="0.5" stopColor="#ffffff" stopOpacity="0.5" />
+                <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+              </linearGradient>
+              <clipPath id={`${uid}-clip`}>
+                <rect width="64" height="64" rx="15" />
+              </clipPath>
+            </>
+          ) : null}
         </defs>
       )}
       {bare ? null : (
@@ -74,11 +97,51 @@ function Mark({ size, bare }: { readonly size: number; readonly bare: boolean })
           />
         </>
       )}
-      <rect x="14" y="19" width="27" height="11" rx="1.25" fill={ink} />
-      <rect x="43" y="19" width="7" height="11" rx="1.25" fill={ink} />
-      <rect x="14" y="34" width="27" height="11" rx="1.25" fill={paper} />
-      <rect x="43" y="34" width="7" height="11" rx="1.25" fill={paper} />
+      <rect className={long} x="14" y="19" width="27" height="11" rx="1.25" fill={ink} />
+      <rect className={short} x="43" y="19" width="7" height="11" rx="1.25" fill={ink} />
+      <rect
+        className={long ? `${long} ${bottom}` : undefined}
+        x="14"
+        y="34"
+        width="27"
+        height="11"
+        rx="1.25"
+        fill={paper}
+      />
+      <rect
+        className={short ? `${short} ${bottom}` : undefined}
+        x="43"
+        y="34"
+        width="7"
+        height="11"
+        rx="1.25"
+        fill={paper}
+      />
+      {loading && !bare ? (
+        <g clipPath={`url(#${uid}-clip)`}>
+          <g transform="skewX(-16)">
+            <rect
+              className={styles.sheen}
+              x="-14"
+              y="-8"
+              width="14"
+              height="80"
+              fill={`url(#${uid}-sheen)`}
+            />
+          </g>
+        </g>
+      ) : null}
     </svg>
+  );
+}
+
+function AnimatedMark({ size, bare }: { readonly size: number; readonly bare: boolean }) {
+  return (
+    <span className={styles.loader} style={{ '--brand-size': `${size}px` } as CSSProperties}>
+      <span className={styles.pulse}>
+        <Mark size={size} bare={bare} loading />
+      </span>
+    </span>
   );
 }
 
@@ -115,5 +178,45 @@ export interface BrandProps {
 export function Brand({ size = 28, bare = false, className }: BrandProps) {
   return (
     <Lockup size={size} bare={bare} className={className} mark={<Mark size={size} bare={bare} />} />
+  );
+}
+
+export interface BrandLoaderProps {
+  readonly size?: number;
+  readonly bare?: boolean;
+  /** Screen-reader text. Pass null where surrounding copy already announces progress. */
+  readonly label?: string | null;
+  readonly className?: string | undefined;
+}
+
+/**
+ * The mark at work: both bars draw in from the left, settle level with one
+ * another, then draw back and start again.
+ */
+export function BrandLoader({
+  size = 44,
+  bare = false,
+  label = 'Loading',
+  className,
+}: BrandLoaderProps) {
+  return (
+    <span
+      className={`${styles.status} ${className ?? ''}`}
+      style={{ '--brand-size': `${size}px` } as CSSProperties}
+      {...(label ? { role: 'status' } : { 'aria-hidden': true })}
+    >
+      <AnimatedMark size={size} bare={bare} />
+      {label ? <span className="srOnly">{label}</span> : null}
+    </span>
+  );
+}
+
+/** The full-window loading screen, in the landing hero's yellow. */
+export function BrandSplash({ label = 'Loading MuxLedger' }: { readonly label?: string }) {
+  return (
+    <div className={styles.splash} role="status">
+      <Lockup size={52} bare mark={<AnimatedMark size={52} bare />} />
+      <span className="srOnly">{label}</span>
+    </div>
   );
 }
