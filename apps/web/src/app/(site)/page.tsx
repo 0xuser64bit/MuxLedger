@@ -15,7 +15,10 @@ import styles from '../landing.module.css';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { robots: { index: true, follow: true } };
+export const metadata: Metadata = {
+  alternates: { canonical: '/' },
+  robots: { index: true, follow: true },
+};
 
 const SOURCE_URL = 'https://github.com/0xuser64bit/MuxLedger';
 
