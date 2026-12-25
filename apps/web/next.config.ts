@@ -6,9 +6,6 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   transpilePackages: ['@muxledger/stellar'],
   agentRules: false,
-  experimental: {
-    agentUpgrade: false,
-  },
   async headers() {
     return [
       {
