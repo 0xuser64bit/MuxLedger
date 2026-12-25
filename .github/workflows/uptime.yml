@@ -1,0 +1,37 @@
+name: Uptime
+
+# GitHub mails the owner when this fails. It often starts late, so it is a safety
+# net and not a pager.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: Site, API and worker answer
+    if: github.repository == '0xuser64bit/MuxLedger'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ask the live site for its health
+        env:
+          HEALTH_URL: https://muxledger-sigma.vercel.app/api/health
+          PAUSE_SECONDS: 60
+        # Four tries over three minutes, so a restart or a release is not an alarm.
+        run: |
+          for try in 1 2 3 4; do
+            if curl --silent --show-error --fail-with-body --max-time 20 "$HEALTH_URL"; then
+              exit 0
+            fi
+            echo " (try $try failed)"
+            [ "$try" = 4 ] || sleep "$PAUSE_SECONDS"
+          done
+          echo "::error::The live site is not healthy. See docs/operations.md, When something is wrong."
+          exit 1
