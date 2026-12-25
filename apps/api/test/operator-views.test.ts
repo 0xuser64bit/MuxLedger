@@ -204,6 +204,8 @@ describe('operator view endpoints', () => {
       '/v1/operator/invoices',
       '/v1/operator/destinations',
       '/v1/operator/payments',
+      '/v1/operator/invoices/export',
+      '/v1/operator/payments/export',
     ]) {
       const response = await app.inject({ method: 'GET', url });
       expect(response.statusCode).toBe(401);
@@ -644,6 +646,51 @@ describe('operator view endpoints', () => {
       .values({ ...row, eventId: 'evt-9', paymentRef: 'ref-8', toAddress: 'G', amountMinor: '15' })
       .run();
     expect(await outstanding()).toBe('515');
+  });
+
+  it('exports every matching row, with refunds, whatever the page size', async () => {
+    const { app, database, customers } = await seed();
+    database.sqlite
+      .prepare("UPDATE chain_payments SET payment_ref = 'ref-2' WHERE event_id = 'evt-2'")
+      .run();
+    database.db
+      .insert(refunds)
+      .values({
+        eventId: 'refund-2',
+        contractId: TEST_CONTRACT_ID,
+        assetContractId: TEST_ASSET_CONTRACT_ID,
+        paymentRef: 'ref-2',
+        toAddress: 'G',
+        amountMinor: '600',
+        txHash: 'tx-refund',
+        ledger: 105,
+        eventLedgerClosedAt: '2026-12-16T12:00:00.000Z',
+        ingestedAt: '2026-12-16T12:00:00.000Z',
+      })
+      .run();
+
+    const payments = await get<{
+      items: { eventId: string; refundedAmountMinor: string | null }[];
+      total: number;
+    }>(
+      app,
+      `/v1/operator/payments/export?customerId=${customers.a.id}&attribution=invoice&limit=1`,
+    );
+    expect(payments.body.total).toBe(2);
+    expect(
+      payments.body.items.map(({ eventId, refundedAmountMinor }) => [eventId, refundedAmountMinor]),
+    ).toEqual([
+      ['evt-2', '600'],
+      ['evt-1', null],
+    ]);
+
+    const open = await get<{ items: { reference: string }[] }>(
+      app,
+      '/v1/operator/invoices/export?status=paid&limit=1',
+    );
+    expect(open.body.items.length).toBe(0);
+    const unknown = await get(app, '/v1/operator/invoices/export?status=lost');
+    expect(unknown.statusCode).toBe(400);
   });
 
   it('takes % and _ in a search literally', async () => {

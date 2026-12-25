@@ -14,7 +14,7 @@ import {
 } from 'drizzle-orm';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
-import { chainPayments, customers, destinations, invoices } from '../../db/schema.js';
+import { chainPayments, customers, destinations, invoices, refunds } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import type { CustomerRecord } from '../customers/service.js';
 import type { DestinationRecord } from '../destinations/service.js';
@@ -34,6 +34,8 @@ import {
 
 export const DEFAULT_PAGE_LIMIT = 25;
 export const MAX_PAGE_LIMIT = 100;
+/** An export is one response built in memory, so it has to end somewhere. */
+export const MAX_EXPORT_ROWS = 10_000;
 
 const ATTENTION_INVOICES = 4;
 const RECENT_PAYMENTS = 5;
@@ -132,7 +134,7 @@ export interface DestinationsPageResult {
   };
 }
 
-export interface PaymentListItem extends Omit<PaymentRecord, 'paymentRef' | 'refundedAmountMinor'> {
+export interface PaymentListItem extends Omit<PaymentRecord, 'paymentRef'> {
   readonly customerName: string | null;
   readonly invoiceReference: string | null;
 }
@@ -549,8 +551,16 @@ function selectPayments(
       ingestedAt: chainPayments.ingestedAt,
       customerName: customers.name,
       invoiceReference: invoices.reference,
+      refundedAmountMinor: refunds.amountMinor,
     })
     .from(chainPayments)
+    .leftJoin(
+      refunds,
+      and(
+        eq(refunds.paymentRef, chainPayments.paymentRef),
+        eq(refunds.contractId, chainPayments.contractId),
+      ),
+    )
     .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
     .leftJoin(invoices, eq(destinations.invoiceId, invoices.id))
     .leftJoin(customers, eq(destinations.customerId, customers.id))
