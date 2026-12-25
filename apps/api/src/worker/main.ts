@@ -5,6 +5,7 @@ import { createSorobanRpcClient } from '@muxledger/stellar';
 import { loadLocalEnvFile } from '../config/load-dotenv.js';
 import { loadRuntimeConfigOrExit } from '../config/load-runtime-config.js';
 import { createDatabase, type DatabaseClient } from '../db/client.js';
+import { assertMigrated, resolveMigrationsFolder } from '../db/migrate.js';
 import { createLogger, type Logger } from '../lib/logger.js';
 import { IngestionService } from '../modules/ingestion/service.js';
 import { WebhookDispatcher } from '../modules/webhooks/service.js';
@@ -55,6 +56,15 @@ async function main(): Promise<void> {
     database = createDatabase({ path: config.DATABASE_PATH });
   } catch (error) {
     logger.fatal({ err: error }, 'worker.database_open_failed');
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    assertMigrated(database, resolveMigrationsFolder(import.meta.dirname));
+  } catch (error) {
+    logger.fatal({ err: error }, 'worker.database_not_migrated');
+    database.close();
     process.exitCode = 1;
     return;
   }
