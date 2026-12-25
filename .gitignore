@@ -17,7 +17,6 @@ contracts/target/
 .env.*
 !.env.example
 !.env.*.example
-CLAUDE.local.md
 
 # Local runtime data
 apps/api/data/
