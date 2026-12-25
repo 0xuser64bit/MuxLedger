@@ -142,6 +142,12 @@ CI runs a backup and a restore with the real image on every pull request
 | `GET /health/worker`         | Public | 503 if no ledger was read for two minutes                        |
 | `GET /v1/metrics` on the API | Token  | Metrics for Prometheus                                           |
 
+[`uptime.yml`](../.github/workflows/uptime.yml) asks the public site every 15
+minutes, and GitHub mails the owner when it fails. For your own deployment, change
+the address and the repository name in it. It can start late, and GitHub stops it
+after 60 days without activity in the repository, so use a real monitor if minutes
+matter.
+
 Docker checks the API and worker too, and shows the result in `docker ps`. It
 restarts a process that exits, not one that is unhealthy.
 

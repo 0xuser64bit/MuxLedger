@@ -111,7 +111,9 @@ payers a false address, so protect the web server as you would a payment page.
   full Git history with a pinned gitleaks release.
 - Do not rewrite shared history to hide a leaked credential. Rotate/revoke the
   secret first; removing a commit alone does not make it safe.
-- Pull requests require review and passing CI. Do not bypass required checks.
+- `main` accepts only commits that passed CI, from administrators too, and cannot
+  be force-pushed. GitHub enforces this. It does not enforce a review, because
+  there is one maintainer. Do not bypass required checks.
 
 ## Supply chain
 
