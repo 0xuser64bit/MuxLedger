@@ -80,7 +80,13 @@ test.describe('checkout under a bad network', { tag: '@public' }, () => {
   });
 
   test('explains a failed payment and lets the payer try again', async ({ page }) => {
-    await page.route('https://friendbot.stellar.org/**', (route) => route.abort());
+    let faucetRequests = 0;
+    await page.route('https://friendbot.stellar.org/**', (route) => {
+      faucetRequests += 1;
+      return route.abort();
+    });
+    // After each refusal the page looks for the account, and the real RPC can take seconds.
+    await page.route('https://soroban-testnet.stellar.org/**', (route) => route.abort());
     await openUnpaidCheckout(page);
     // Left behind by an older version, or edited by hand.
     await page.evaluate(() => sessionStorage.setItem('muxledger.testAccount', 'not a secret'));
@@ -89,6 +95,7 @@ test.describe('checkout under a bad network', { tag: '@public' }, () => {
     // By keyboard, because Safari does not focus a button on a mouse click.
     await pay.press('Enter');
     await expect(page.getByText('The testnet faucet did not fund a test account.')).toBeVisible();
+    expect(faucetRequests).toBe(3);
     await expect(pay).toHaveAttribute('aria-disabled', 'false');
     await expect(pay).toBeFocused();
   });
