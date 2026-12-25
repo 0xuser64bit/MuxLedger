@@ -75,9 +75,12 @@ describe('db:backup CLI', () => {
     const source = new Database(databasePath);
     source.exec('CREATE TABLE t (v TEXT); CREATE INDEX i ON t (v);');
     const insert = source.prepare('INSERT INTO t VALUES (?)');
-    for (let row = 0; row < 2000; row += 1) {
-      insert.run(`value-${row}`);
-    }
+    // In one transaction: each commit waits for the disk.
+    source.transaction(() => {
+      for (let row = 0; row < 2000; row += 1) {
+        insert.run(`value-${row}`);
+      }
+    })();
     source.close();
     // Overwrite pages in the middle of the file, as a failing disk would.
     const bytes = readFileSync(databasePath);
