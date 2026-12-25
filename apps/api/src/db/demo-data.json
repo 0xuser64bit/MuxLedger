@@ -306,7 +306,10 @@
       "oldestLedger": 6276499,
       "balanceMinor": "730000000",
       "balanceModifiedLedger": 6397458,
-      "balanceCheckedAt": "2026-12-23T07:29:10.321Z"
+      "balanceCheckedAt": "2026-12-23T07:29:10.321Z",
+      "treasuryAdmin": "GD66IDID76GFI3D7E3KQ4IKSZGA3YFQ764NGW4ULMN3JCM3RO4MPONIG",
+      "treasurySettlementAddress": "GDAXKGRD73NZYUUHBEFH4FED7BLGDOQE5QL45E2NBQOQSCFDZ2AP422W",
+      "treasuryReserveMinor": "50000000"
     }
   ]
 }

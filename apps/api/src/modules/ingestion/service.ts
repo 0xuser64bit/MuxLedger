@@ -8,11 +8,12 @@ import {
   type SacMovement,
   type SacTransferPayment,
   type SorobanRpcClient,
-  type StellarContractBalance,
   type StellarContractEvent,
   type StellarRpcHealth,
   type StellarTransactionResult,
+  type StellarTreasury,
   type TreasuryRefund,
+  type TreasuryTerms,
 } from '@muxledger/stellar';
 import { calculateInvoiceBalanceFromPaidTotal } from '@muxledger/domain';
 import { and, eq } from 'drizzle-orm';
@@ -219,8 +220,8 @@ export class IngestionService {
     status: IngestionPollStatus;
     errorCode: string | null;
     health?: StellarRpcHealth;
-    /** Moves the cursor, together with the balance that belongs to it. */
-    advance?: { readonly nextLedger: number; readonly balance: StellarContractBalance | null };
+    /** Moves the cursor, together with the treasury state that belongs to it. */
+    advance?: { readonly nextLedger: number; readonly treasury: StellarTreasury | null };
   }): void {
     const updated = this.db
       .update(ingestionCursors)
@@ -235,9 +236,9 @@ export class IngestionService {
           ? {
               nextLedger: params.advance.nextLedger,
               updatedAt: params.at,
-              balanceMinor: params.advance.balance?.amountMinor ?? null,
-              balanceModifiedLedger: params.advance.balance?.lastModifiedLedger ?? null,
-              balanceCheckedAt: params.advance.balance === null ? null : params.at,
+              balanceMinor: params.advance.treasury?.balanceMinor ?? null,
+              balanceModifiedLedger: params.advance.treasury?.lastModifiedLedger ?? null,
+              balanceCheckedAt: params.advance.treasury === null ? null : params.at,
             }
           : {}),
       })
@@ -387,15 +388,18 @@ export class IngestionService {
             counts,
             signal,
           );
-          const balance = await this.readBalance(completeThrough);
+          const treasury = await this.readTreasury(completeThrough);
           assertNotAborted(signal);
+          if (treasury?.terms) {
+            this.recordTerms(treasury.terms);
+          }
           nextLedger = completeThrough + 1;
           this.recordTelemetry({
             at: this.now().toISOString(),
             status: 'processed',
             errorCode: null,
             health,
-            advance: { nextLedger, balance },
+            advance: { nextLedger, treasury },
           });
           continue;
         }
@@ -456,17 +460,70 @@ export class IngestionService {
   }
 
   /**
-   * Reads the on-chain balance that goes with a scan through `scannedLedger`.
-   * Returns `null` if the read fails or the node is behind the scan: comparing
-   * new payments with an old balance would report a false mismatch.
+   * Reads the treasury as it was after a scan through `scannedLedger`. Returns
+   * `null` if the read fails or the node is behind the scan: comparing new
+   * payments with an old balance would report a false mismatch.
    */
-  private async readBalance(scannedLedger: number): Promise<StellarContractBalance | null> {
+  private async readTreasury(scannedLedger: number): Promise<StellarTreasury | null> {
     try {
-      const read = await this.rpc.getContractBalance(this.assetContractId, this.contractId);
+      const read = await this.rpc.getTreasury(this.assetContractId, this.contractId);
       return read.asOfLedger >= scannedLedger ? read : null;
     } catch {
-      this.logger.warn({ streamKey: this.streamKey }, 'ingestion.balance_unavailable');
+      this.logger.warn({ streamKey: this.streamKey }, 'ingestion.treasury_unavailable');
       return null;
+    }
+  }
+
+  /**
+   * Stores who controls the treasury and where it pays out. The contract applies
+   * a new payout address at once, so a change is announced the moment it is seen.
+   */
+  private recordTerms(terms: TreasuryTerms): void {
+    const now = this.now().toISOString();
+    const stream = eq(ingestionCursors.streamKey, this.streamKey);
+    const changed = this.write((tx) => {
+      const row = tx
+        .select({
+          admin: ingestionCursors.treasuryAdmin,
+          settlementAddress: ingestionCursors.treasurySettlementAddress,
+          reserveMinor: ingestionCursors.treasuryReserveMinor,
+        })
+        .from(ingestionCursors)
+        .where(stream)
+        .get();
+      if (
+        row?.admin === terms.admin &&
+        row.settlementAddress === terms.settlementAddress &&
+        row.reserveMinor === terms.reserveMinor
+      ) {
+        return null;
+      }
+      tx.update(ingestionCursors)
+        .set({
+          treasuryAdmin: terms.admin,
+          treasurySettlementAddress: terms.settlementAddress,
+          treasuryReserveMinor: terms.reserveMinor,
+        })
+        .where(stream)
+        .run();
+      if (row?.admin == null) {
+        return null;
+      }
+      if (this.webhooksEnabled) {
+        enqueueWebhook(
+          tx,
+          'treasury.changed',
+          { contractId: this.contractId, previous: row, current: terms },
+          now,
+        );
+      }
+      return row;
+    });
+    if (changed !== null) {
+      this.logger.warn(
+        { streamKey: this.streamKey, previous: changed, current: terms },
+        'treasury.changed',
+      );
     }
   }
 

@@ -1,12 +1,16 @@
-import { Address } from '@stellar/stellar-sdk';
+import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ getEvents: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getEvents: vi.fn(), getLedgerEntries: vi.fn() }));
 
 vi.mock('@stellar/stellar-sdk/rpc', () => ({
   Server: class {
     getEvents(...args: unknown[]): unknown {
       return mocks.getEvents(...args);
+    }
+
+    getLedgerEntries(...args: unknown[]): unknown {
+      return mocks.getLedgerEntries(...args);
     }
   },
 }));
@@ -129,5 +133,61 @@ describe('Soroban RPC event validation', () => {
         { contractIds: [CONTRACT] },
       ],
     });
+  });
+});
+
+describe('getTreasury', () => {
+  const contractData = (val: unknown, lastModifiedLedgerSeq = 90) => ({
+    val: { type: 'contractData', value: { val } },
+    lastModifiedLedgerSeq,
+  });
+  const balance = (amount: unknown) =>
+    contractData(
+      xdr.ScVal.scvMap([
+        new xdr.ScMapEntry({
+          key: nativeToScVal('amount', { type: 'symbol' }),
+          val: nativeToScVal(amount, { type: typeof amount === 'bigint' ? 'i128' : 'string' }),
+        }),
+      ]),
+    );
+  const foreignInstance = contractData(
+    xdr.ScVal.scvContractInstance(
+      new xdr.ScContractInstance({
+        executable: xdr.ContractExecutable.contractExecutableStellarAsset(),
+        storage: null,
+      }),
+    ),
+    10,
+  );
+  const read = () => createSorobanRpcClient({ rpcUrl: RPC_URL }).getTreasury(CONTRACT, CONTRACT);
+
+  beforeEach(() => {
+    mocks.getLedgerEntries.mockReset();
+  });
+
+  it('reads balance and instance from one request, in whatever order they come back', async () => {
+    for (const entries of [
+      [balance(7n), foreignInstance],
+      [foreignInstance, balance(7n)],
+    ]) {
+      mocks.getLedgerEntries.mockResolvedValue({ entries, latestLedger: 100 });
+      await expect(read()).resolves.toEqual({
+        balanceMinor: '7',
+        lastModifiedLedger: 90,
+        asOfLedger: 100,
+        terms: null,
+      });
+    }
+    expect(mocks.getLedgerEntries.mock.lastCall).toHaveLength(2);
+  });
+
+  it('reads a treasury that never held the asset as an empty one', async () => {
+    mocks.getLedgerEntries.mockResolvedValue({ entries: [foreignInstance], latestLedger: 100 });
+    await expect(read()).resolves.toMatchObject({ balanceMinor: '0', lastModifiedLedger: null });
+  });
+
+  it('refuses a balance it cannot read', async () => {
+    mocks.getLedgerEntries.mockResolvedValue({ entries: [balance('7')], latestLedger: 100 });
+    await expect(read()).rejects.toMatchObject({ operation: 'getLedgerEntries' });
   });
 });

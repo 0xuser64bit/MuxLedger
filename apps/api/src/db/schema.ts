@@ -168,4 +168,8 @@ export const ingestionCursors = sqliteTable('ingestion_cursors', {
   balanceMinor: text('balance_minor'),
   balanceModifiedLedger: integer('balance_modified_ledger'),
   balanceCheckedAt: text('balance_checked_at'),
+  /** Who controls the treasury and where it pays out, as last read from the chain. */
+  treasuryAdmin: text('treasury_admin'),
+  treasurySettlementAddress: text('treasury_settlement_address'),
+  treasuryReserveMinor: text('treasury_reserve_minor'),
 });

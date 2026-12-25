@@ -7,7 +7,8 @@ import { webhookDeliveries } from '../../db/schema.js';
 import type { Logger } from '../../lib/logger.js';
 import { signWebhook } from './signature.js';
 
-export type WebhookEventType = 'payment.received' | 'invoice.paid' | 'payment.refunded';
+export type WebhookEventType =
+  'payment.received' | 'invoice.paid' | 'payment.refunded' | 'treasury.changed';
 
 type Transaction = Parameters<Parameters<DrizzleDatabase['transaction']>[0]>[0];
 

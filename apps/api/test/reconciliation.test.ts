@@ -17,7 +17,7 @@ import {
   makeTestRuntime,
   migratedTestDatabase,
   testLogger,
-  emptyContractBalance,
+  emptyTreasury,
 } from './helpers.js';
 import { buildApp } from '../src/app.js';
 import type { DatabaseClient } from '../src/db/client.js';
@@ -121,7 +121,7 @@ async function ingest(database: DatabaseClient, options: IngestOptions) {
     options.transactions.map((transaction) => [transaction.txHash.toLowerCase(), transaction]),
   );
   const rpc: SorobanRpcClient = {
-    getContractBalance: emptyContractBalance,
+    getTreasury: emptyTreasury,
     async getHealth() {
       return health;
     },

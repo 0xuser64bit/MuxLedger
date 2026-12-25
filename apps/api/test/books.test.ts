@@ -2,11 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type {
-  SorobanRpcClient,
-  StellarContractBalance,
-  StellarContractEvent,
-} from '@muxledger/stellar';
+import type { SorobanRpcClient, StellarTreasury, StellarContractEvent } from '@muxledger/stellar';
 import { paymentRef } from '@muxledger/stellar';
 import { makeTestRefundEvent, makeTestSacTransferEvent } from '@muxledger/stellar/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -42,10 +38,11 @@ class FakeChain {
   eventRequests = 0;
   /** Runs before each answer, while the worker is in the middle of a scan. */
   onRequest: () => Promise<void> = async () => undefined;
-  balance: StellarContractBalance | Error = {
-    amountMinor: '0',
+  balance: StellarTreasury | Error = {
+    balanceMinor: '0',
     lastModifiedLedger: null,
     asOfLedger: 100,
+    terms: null,
   };
   readonly lookups: string[] = [];
   private readonly events: StellarContractEvent[] = [];
@@ -83,7 +80,7 @@ class FakeChain {
         ledger: this.events.find((event) => event.txHash === txHash)?.ledger ?? null,
       };
     },
-    getContractBalance: async () => {
+    getTreasury: async () => {
       await this.onRequest();
       if (this.balance instanceof Error) {
         throw this.balance;
@@ -197,7 +194,7 @@ describe('books', () => {
         txHash: 'tx-r1',
       }),
     );
-    chain.balance = { amountMinor: '45', lastModifiedLedger: 24, asOfLedger: 100 };
+    chain.balance = { balanceMinor: '45', lastModifiedLedger: 24, asOfLedger: 100, terms: null };
 
     await ingestion(chain).pollOnce();
 
@@ -224,14 +221,14 @@ describe('books', () => {
   it('reports a mismatch with its exact size', async () => {
     const chain = new FakeChain();
     chain.add(payment('p1', 100n, 20));
-    chain.balance = { amountMinor: '99', lastModifiedLedger: 20, asOfLedger: 100 };
+    chain.balance = { balanceMinor: '99', lastModifiedLedger: 20, asOfLedger: 100, terms: null };
     await ingestion(chain).pollOnce();
     expect(await get('/books')).toMatchObject({ status: 'mismatch', differenceMinor: '-1' });
   });
 
   it('gives no verdict while a balance change has not been scanned yet', async () => {
     const chain = new FakeChain();
-    chain.balance = { amountMinor: '100', lastModifiedLedger: 101, asOfLedger: 101 };
+    chain.balance = { balanceMinor: '100', lastModifiedLedger: 101, asOfLedger: 101, terms: null };
     await ingestion(chain).pollOnce();
     expect(await get('/books')).toMatchObject({ status: 'catching_up' });
   });
@@ -240,12 +237,12 @@ describe('books', () => {
     ['the balance read fails', new Error('rpc down')],
     [
       'the RPC node is behind the scan',
-      { amountMinor: '100', lastModifiedLedger: 20, asOfLedger: 100 },
+      { balanceMinor: '100', lastModifiedLedger: 20, asOfLedger: 100, terms: null },
     ],
   ])('drops the old balance when %s', async (_label, balance) => {
     const chain = new FakeChain();
     chain.add(payment('p1', 100n, 20));
-    chain.balance = { amountMinor: '100', lastModifiedLedger: 20, asOfLedger: 100 };
+    chain.balance = { balanceMinor: '100', lastModifiedLedger: 20, asOfLedger: 100, terms: null };
     const service = ingestion(chain);
     await service.pollOnce();
     expect(await get('/books')).toMatchObject({ status: 'balanced' });
@@ -261,7 +258,7 @@ describe('books', () => {
     const chain = new FakeChain();
     const service = ingestion(chain);
     chain.add(payment('p1', 100n, 20));
-    chain.balance = { amountMinor: '100', lastModifiedLedger: 20, asOfLedger: 100 };
+    chain.balance = { balanceMinor: '100', lastModifiedLedger: 20, asOfLedger: 100, terms: null };
     await service.pollOnce();
 
     // Read the books at every point where another process could.
@@ -271,7 +268,7 @@ describe('books', () => {
     };
     chain.latestLedger = 110;
     chain.add(payment('p2', 1n, 105), payment('p3', 2n, 106));
-    chain.balance = { amountMinor: '103', lastModifiedLedger: 106, asOfLedger: 110 };
+    chain.balance = { balanceMinor: '103', lastModifiedLedger: 106, asOfLedger: 110, terms: null };
     await service.pollOnce();
 
     expect([...seen]).toEqual(['balanced']);
@@ -290,12 +287,84 @@ describe('books', () => {
   });
 });
 
+describe('treasury terms', () => {
+  const TERMS = { admin: 'G-ADMIN', settlementAddress: SETTLEMENT, reserveMinor: '30' };
+  const treasury = (terms: StellarTreasury['terms'], balanceMinor = '100'): StellarTreasury => ({
+    balanceMinor,
+    lastModifiedLedger: 20,
+    asOfLedger: 10_000,
+    terms,
+  });
+
+  it('are absent until the contract has been read', async () => {
+    expect(await get('/books')).toMatchObject({ treasury: null });
+  });
+
+  it('show who controls the money, where it goes and how much can be settled', async () => {
+    const chain = new FakeChain();
+    chain.add(payment('p1', 100n, 20));
+    chain.balance = treasury(TERMS);
+    await ingestion(chain).pollOnce();
+    expect(await get('/books')).toMatchObject({
+      status: 'balanced',
+      treasury: { ...TERMS, availableToSettleMinor: '70' },
+    });
+  });
+
+  it('never offer a negative amount to settle', async () => {
+    const chain = new FakeChain();
+    chain.balance = treasury(TERMS, '10');
+    await ingestion(chain).pollOnce();
+    expect(await get('/books')).toMatchObject({ treasury: { availableToSettleMinor: '0' } });
+  });
+
+  it('are kept when a later read fails', async () => {
+    const chain = new FakeChain();
+    chain.balance = treasury(TERMS);
+    const service = ingestion(chain);
+    await service.pollOnce();
+    chain.latestLedger = 110;
+    chain.balance = new Error('rpc down');
+    await service.pollOnce();
+    expect(await get('/books')).toMatchObject({
+      status: 'unchecked',
+      treasury: { ...TERMS, availableToSettleMinor: null },
+    });
+  });
+
+  it('announce a new payout address once, with what it replaced', async () => {
+    const chain = new FakeChain();
+    chain.balance = treasury(TERMS);
+    const service = ingestion(chain, true);
+    await service.pollOnce();
+    expect(queuedEvents()).toEqual([]);
+
+    const changed = { ...TERMS, settlementAddress: 'G-ELSEWHERE' };
+    chain.balance = treasury(changed);
+    for (const latestLedger of [110, 120]) {
+      chain.latestLedger = latestLedger;
+      await service.pollOnce();
+    }
+    expect(queuedEvents()).toEqual([
+      expect.objectContaining({
+        type: 'treasury.changed',
+        data: { contractId: TEST_CONTRACT_ID, previous: TERMS, current: changed },
+      }),
+    ]);
+  });
+});
+
 describe('reading after a long break', () => {
   it('finds payments beyond the ledgers one request scans', async () => {
     const chain = new FakeChain();
     chain.latestLedger = 5000;
     chain.add(payment('p1', 60n, 20), payment('p2', 40n, 3456));
-    chain.balance = { amountMinor: '100', lastModifiedLedger: 3456, asOfLedger: 5000 };
+    chain.balance = {
+      balanceMinor: '100',
+      lastModifiedLedger: 3456,
+      asOfLedger: 5000,
+      terms: null,
+    };
 
     await expect(ingestion(chain).pollOnce()).resolves.toMatchObject({
       inserted: 2,
