@@ -205,6 +205,7 @@ const checkoutSchema = z.object({
       txHash: z.string().min(1),
       fromAddress: z.string().min(1),
       amountMinor: positiveAmountSchema,
+      refundedAmountMinor: positiveAmountSchema.nullable(),
       ledger: nonNegativeCountSchema,
       eventLedgerClosedAt: timestampSchema,
     }),

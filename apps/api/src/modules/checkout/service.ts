@@ -9,6 +9,7 @@ export interface CheckoutPayment {
   readonly txHash: string;
   readonly fromAddress: string;
   readonly amountMinor: string;
+  readonly refundedAmountMinor: string | null;
   readonly ledger: number;
   readonly eventLedgerClosedAt: string;
 }
@@ -70,6 +71,7 @@ export class CheckoutService {
         txHash: payment.txHash,
         fromAddress: payment.fromAddress,
         amountMinor: payment.amountMinor,
+        refundedAmountMinor: payment.refundedAmountMinor,
         ledger: payment.ledger,
         eventLedgerClosedAt: payment.eventLedgerClosedAt,
       })),

@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "description": "Create invoices, get a Stellar address for each, and read what was paid.\n\nAmounts are strings of base units, never JSON numbers. The API never holds a Stellar key and never moves money.\n\nSend `Authorization: Bearer <API_ACCESS_TOKEN>` with every request under `/v1`. Webhooks are signed as described at https://www.standardwebhooks.com, with the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. The same event can arrive more than once, so remember the IDs you have handled."
+    "description": "Create invoices, get a Stellar address for each, and read what was paid.\n\nAmounts are strings of base units, never JSON numbers. The API never holds a Stellar key and never moves money.\n\nSend `Authorization: Bearer <API_ACCESS_TOKEN>` with every request under `/v1`. Webhooks are signed as described at https://www.standardwebhooks.com, with the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. The same event can arrive more than once, so remember the IDs you have handled.\n\nTo send a customer the checkout page, link to `/pay/{invoice id}` on the web app. The invoice needs an address first.\n\nAny route can also answer 500 `internal_error`, and a body over 64 KiB gets 413 `payload_too_large`. Both use the Error schema."
   },
   "servers": [
     {
@@ -549,6 +549,26 @@
       "get": {
         "tags": ["Addresses"],
         "summary": "List every address",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -559,6 +579,16 @@
                   "items": {
                     "$ref": "#/components/schemas/Destination"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2857,6 +2887,16 @@
                 "amountMinor": {
                   "$ref": "#/components/schemas/AmountMinor"
                 },
+                "refundedAmountMinor": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AmountMinor"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "ledger": {
                   "type": "integer"
                 },
@@ -2865,7 +2905,14 @@
                   "format": "date-time"
                 }
               },
-              "required": ["txHash", "fromAddress", "amountMinor", "ledger", "eventLedgerClosedAt"],
+              "required": [
+                "txHash",
+                "fromAddress",
+                "amountMinor",
+                "refundedAmountMinor",
+                "ledger",
+                "eventLedgerClosedAt"
+              ],
               "additionalProperties": false
             }
           }
@@ -3128,7 +3175,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["settlement", "refund", "deposit", "withdrawal"]
+                  "enum": ["settlement", "refund", "untagged_deposit"]
                 },
                 "counterparty": {
                   "type": "string"

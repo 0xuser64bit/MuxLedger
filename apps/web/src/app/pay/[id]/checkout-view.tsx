@@ -263,6 +263,9 @@ export function CheckoutView({
                   <span>
                     <strong className="tnum">{formatAmount(payment.amountMinor, asset)}</strong> in
                     ledger {groupDecimalString(String(payment.ledger))}
+                    {payment.refundedAmountMinor === null
+                      ? null
+                      : `, ${formatAmount(payment.refundedAmountMinor, asset)} refunded`}
                   </span>
                   <ExplorerLink href={stellarExpertTxUrl(payment.txHash)}>Transaction</ExplorerLink>
                 </li>

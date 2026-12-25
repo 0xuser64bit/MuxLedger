@@ -148,6 +148,25 @@ describe('docs/openapi.json', () => {
     ).toBe(409);
   });
 
+  it('names every filter a list accepts', async () => {
+    const filters = ['customerId', 'invoiceId', 'destinationId', 'status', 'attribution', 'q'];
+    filters.push('unmatched', 'limit', 'offset');
+    for (const [path, { get }] of Object.entries(openapi.paths)) {
+      if (!get || !path.startsWith('/v1') || path === '/v1/metrics') {
+        continue;
+      }
+      const documentedNames = (get.parameters ?? []).map(({ name }) => name);
+      for (const name of filters.filter((each) => !documentedNames.includes(each))) {
+        // A route that reads the filter rejects a value this long.
+        const { statusCode } = await app.inject({
+          url: `${path.replace('{id}', path.includes('customers') ? CUSTOMER : INVOICE)}?${name}=${'x'.repeat(101)}`,
+          headers: { authorization: `Bearer ${TEST_API_ACCESS_TOKEN}` },
+        });
+        expect([200, 404], `${path} reads ${name}, which is not documented`).toContain(statusCode);
+      }
+    }
+  });
+
   it('describes what happens to a bad ID, a missing record and a bad filter', async () => {
     for (const [path, { get }] of Object.entries(openapi.paths)) {
       if (get?.responses['404']) {
