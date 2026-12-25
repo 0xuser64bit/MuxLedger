@@ -34,7 +34,7 @@ export async function createSandboxInvoiceAction(
 
   const requestHeaders = await headers();
   const key = clientRateLimitKey((name) => requestHeaders.get(name));
-  const decision = sandboxRateLimiter.check(key);
+  const decision = sandboxRateLimiter.take(key);
   if (!decision.allowed) {
     const minutes = Math.ceil(decision.retryAfterSeconds / 60);
     return {
@@ -42,7 +42,6 @@ export async function createSandboxInvoiceAction(
       message: `You have made 10 test invoices. Try again in ${minutes} min.`,
     };
   }
-  sandboxRateLimiter.record(key);
 
   let invoiceId: string;
   try {

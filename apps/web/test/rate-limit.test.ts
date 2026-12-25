@@ -31,6 +31,16 @@ describe('RateLimiter', () => {
     expect(limiter.check('client', 12_600).allowed).toBe(true);
   });
 
+  it('takes one use at a time and does not extend the window when refused', () => {
+    const limiter = new RateLimiter({ maxAttempts: 2, windowMs: 10_000 });
+    expect([1000, 2000, 3000].map((at) => limiter.take('client', at).allowed)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(limiter.take('client', 11_001).allowed).toBe(true);
+  });
+
   it('bounds the number of tracked keys', () => {
     const limiter = new RateLimiter({ maxAttempts: 5, windowMs: 60_000, maxKeys: 2 });
     limiter.record('a', 1000);
@@ -42,22 +52,19 @@ describe('RateLimiter', () => {
 });
 
 describe('clientRateLimitKey', () => {
-  it('hashes the first forwarded address and never stores raw IPs', () => {
-    const headers = new Map<string, string>([
-      ['x-forwarded-for', '203.0.113.7, 10.0.0.1'],
-      ['x-real-ip', '10.0.0.2'],
-    ]);
-    const key = clientRateLimitKey((name) => headers.get(name) ?? null);
+  const forwarded = (value: string) =>
+    clientRateLimitKey((name) => (name === 'x-forwarded-for' ? value : null));
+
+  it('hashes the address the nearest proxy saw and never stores it raw', () => {
+    const key = forwarded('203.0.113.7');
     expect(key).toMatch(/^[a-f0-9]{64}$/);
-    expect(key).not.toContain('203.0.113.7');
+    expect(forwarded('203.0.113.8')).not.toBe(key);
+  });
 
-    const same = clientRateLimitKey((name) => (name === 'x-forwarded-for' ? '203.0.113.7' : null));
-    expect(same).toBe(key);
-
-    const different = clientRateLimitKey((name) =>
-      name === 'x-forwarded-for' ? '203.0.113.8' : null,
-    );
-    expect(different).not.toBe(key);
+  it('gives a client that forges the header no fresh allowance', () => {
+    const key = forwarded('203.0.113.7');
+    expect(forwarded('198.51.100.1, 203.0.113.7')).toBe(key);
+    expect(forwarded('198.51.100.2, 10.0.0.1, 203.0.113.7')).toBe(key);
   });
 
   it('falls back to x-real-ip and then a placeholder', () => {
