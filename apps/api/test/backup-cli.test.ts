@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -46,13 +46,14 @@ describe('db:backup CLI', () => {
       .run('cust-1', 'Acme', 'crm-1', '2026-12-16T00:00:00.000Z');
     source.close();
 
-    const backup = spawnSync(tsxBin, ['src/db/backup-cli.ts', backupPath], {
-      cwd: process.cwd(),
+    // Through the root script, which once swallowed the file name.
+    const backup = spawnSync('pnpm', ['db:backup', backupPath], {
+      cwd: path.resolve(process.cwd(), '../..'),
       env,
       encoding: 'utf8',
     });
     expect(backup.status, backup.stderr).toBe(0);
-    expect(existsSync(backupPath)).toBe(true);
+    expect(readdirSync(path.dirname(backupPath))).toEqual(['backup.db']);
 
     const copy = new Database(backupPath, { readonly: true });
     const customer = copy.prepare('SELECT id, name FROM customers WHERE id = ?').get('cust-1') as
@@ -101,6 +102,31 @@ describe('db:backup CLI', () => {
     );
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('integrity check');
+  });
+
+  it('refuses to call the copy of an empty file a backup', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'muxledger-backup-cli-'));
+    directories.push(directory);
+    const databasePath = path.join(directory, 'empty.db');
+    writeFileSync(databasePath, '');
+    const result = spawnSync(
+      path.resolve(process.cwd(), '../../node_modules/.bin/tsx'),
+      ['src/db/backup-cli.ts', path.join(directory, 'backup.db')],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          DATABASE_PATH: databasePath,
+          LOG_LEVEL: 'info',
+          API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+          STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+          STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+        },
+        encoding: 'utf8',
+      },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('no MuxLedger tables');
   });
 
   it('fails safely when no destination path is provided', () => {
