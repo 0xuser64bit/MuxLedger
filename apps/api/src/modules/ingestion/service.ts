@@ -128,6 +128,7 @@ export class IngestionService {
   private readonly webhooksEnabled: boolean;
   private readonly now: () => Date;
   private readonly pageLimit: number;
+  private termsAsOfLedger = 0;
 
   constructor({
     database,
@@ -391,7 +392,7 @@ export class IngestionService {
           const treasury = await this.readTreasury(completeThrough);
           assertNotAborted(signal);
           if (treasury?.terms) {
-            this.recordTerms(treasury.terms);
+            this.recordTerms(treasury.terms, treasury.asOfLedger);
           }
           nextLedger = completeThrough + 1;
           this.recordTelemetry({
@@ -477,8 +478,14 @@ export class IngestionService {
   /**
    * Stores who controls the treasury and where it pays out. The contract applies
    * a new payout address at once, so a change is announced the moment it is seen.
+   * Nodes behind a load balancer differ by a ledger or two, so an answer older
+   * than the last one is ignored: it would look like the change was taken back.
    */
-  private recordTerms(terms: TreasuryTerms): void {
+  private recordTerms(terms: TreasuryTerms, asOfLedger: number): void {
+    if (asOfLedger < this.termsAsOfLedger) {
+      return;
+    }
+    this.termsAsOfLedger = asOfLedger;
     const now = this.now().toISOString();
     const stream = eq(ingestionCursors.streamKey, this.streamKey);
     const changed = this.write((tx) => {

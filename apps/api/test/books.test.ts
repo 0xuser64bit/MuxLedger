@@ -357,6 +357,15 @@ describe('treasury terms', () => {
         data: { contractId: TEST_CONTRACT_ID, previous: TERMS, current: changed },
       }),
     ]);
+
+    // A node that is a ledger behind still reports what was true before.
+    chain.balance = { ...treasury(TERMS), asOfLedger: 9999 };
+    chain.latestLedger = 130;
+    await service.pollOnce();
+    expect(queuedEvents()).toHaveLength(1);
+    expect(await get('/books')).toMatchObject({
+      treasury: { settlementAddress: 'G-ELSEWHERE' },
+    });
   });
 });
 
