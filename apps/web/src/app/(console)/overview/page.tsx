@@ -32,9 +32,9 @@ const FIRST_STEPS = [
   { href: '/customers/new', title: 'Add a customer', copy: 'Who you are collecting from.' },
   { href: '/invoices/new', title: 'Create an invoice', copy: 'The exact amount you expect.' },
   {
-    href: '/destinations/new',
-    title: 'Issue its address',
-    copy: 'Then send your customer the checkout link.',
+    href: '/invoices',
+    title: 'Send its checkout link',
+    copy: 'Open the invoice and copy it for your customer.',
   },
 ] as const;
 

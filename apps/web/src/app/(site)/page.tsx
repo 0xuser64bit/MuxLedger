@@ -40,10 +40,13 @@ const COMPARISON = [
   },
 ] as const;
 
-const API_EXAMPLE = `curl -X POST $API/v1/destinations \\
+const API_EXAMPLE = `curl -X POST $API/v1/invoices \\
   -H "Authorization: Bearer $TOKEN" \\
   -H "Content-Type: application/json" \\
-  -d '{"invoiceId": "4f0c…"}'`;
+  -d '{ "customerId": "0e24…",
+        "reference": "INV-2101",
+        "amountMinor": "1200000000",
+        "issueAddress": true }'`;
 
 const WEBHOOK_EXAMPLE = `POST /your-endpoint
 webhook-id: …
@@ -218,7 +221,7 @@ export default async function LandingPage() {
             <h2 id="api-title">Two integration points</h2>
             <div className={styles.exits}>
               <div>
-                <h3>Ask for an address</h3>
+                <h3>Send an invoice, get its address</h3>
                 {/* Focusable, because it scrolls sideways on small screens. */}
                 <pre
                   className={styles.code}
@@ -243,8 +246,8 @@ export default async function LandingPage() {
               </div>
             </div>
             <p className={styles.after}>
-              Webhooks are signed to the Standard Webhooks spec and retried for a day. Prefer no
-              code? Send your customer the checkout link.
+              Webhooks are signed to the Standard Webhooks spec and retried for more than a day.
+              Prefer no code? Send your customer the checkout link.
             </p>
           </section>
         </div>

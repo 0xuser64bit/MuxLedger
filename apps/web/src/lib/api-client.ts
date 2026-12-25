@@ -25,6 +25,10 @@ const invoiceRecordSchema = z.object({
   createdAt: timestampSchema,
 });
 
+const newInvoiceSchema = invoiceRecordSchema.extend({
+  destination: z.object({ address: z.string().min(1) }),
+});
+
 const invoiceSchema = invoiceRecordSchema.extend({
   paidAmountMinor: canonicalAmountSchema,
   outstandingAmountMinor: canonicalAmountSchema,
@@ -151,6 +155,7 @@ const destinationsPageSchema = z.object({
 });
 
 const paymentWithDisplaySchema = paymentSchema.extend({
+  refundedAmountMinor: positiveAmountSchema.nullable(),
   customerName: z.string().min(1).nullable(),
   invoiceReference: z.string().min(1).nullable(),
 });
@@ -224,6 +229,14 @@ const booksSchema = z.object({
       checkedAt: timestampSchema,
     })
     .nullable(),
+  treasury: z
+    .object({
+      admin: z.string().min(1),
+      settlementAddress: z.string().min(1),
+      reserveMinor: canonicalAmountSchema,
+      availableToSettleMinor: canonicalAmountSchema.nullable(),
+    })
+    .nullable(),
   differenceMinor: signedAmountSchema.nullable(),
   verifiedThroughLedger: nonNegativeCountSchema.nullable(),
   movements: z.array(
@@ -239,19 +252,24 @@ const booksSchema = z.object({
   ),
 });
 
+const webhookDeliverySchema = z.object({
+  id: z.string().min(1),
+  eventType: z.string().min(1),
+  status: z.enum(['pending', 'delivered', 'failed']),
+  attempts: nonNegativeCountSchema,
+  lastResponse: z.string().nullable(),
+  createdAt: timestampSchema,
+  deliveredAt: timestampSchema.nullable(),
+});
+
 const webhookDeliveriesSchema = z.object({
   enabled: z.boolean(),
-  items: z.array(
-    z.object({
-      id: z.string().min(1),
-      eventType: z.string().min(1),
-      status: z.enum(['pending', 'delivered', 'failed']),
-      attempts: nonNegativeCountSchema,
-      lastResponse: z.string().nullable(),
-      createdAt: timestampSchema,
-      deliveredAt: timestampSchema.nullable(),
-    }),
-  ),
+  counts: z.object({
+    pending: nonNegativeCountSchema,
+    delivered: nonNegativeCountSchema,
+    failed: nonNegativeCountSchema,
+  }),
+  items: z.array(webhookDeliverySchema),
 });
 
 const errorEnvelopeSchema = z.object({
@@ -263,7 +281,7 @@ const errorEnvelopeSchema = z.object({
 });
 
 export type Customer = Readonly<z.infer<typeof customerSchema>>;
-export type InvoiceRecord = Readonly<z.infer<typeof invoiceRecordSchema>>;
+export type NewInvoice = Readonly<z.infer<typeof newInvoiceSchema>>;
 export type Invoice = Readonly<z.infer<typeof invoiceSchema>>;
 export type InvoiceStatus = Readonly<z.infer<typeof invoiceStatusSchema>>;
 export type Destination = Readonly<z.infer<typeof destinationSchema>>;
@@ -281,6 +299,7 @@ export type Overview = Readonly<z.infer<typeof overviewSchema>>;
 export type Checkout = Readonly<z.infer<typeof checkoutSchema>>;
 export type Books = Readonly<z.infer<typeof booksSchema>>;
 export type BooksMovement = Books['movements'][number];
+export type WebhookDelivery = Readonly<z.infer<typeof webhookDeliverySchema>>;
 export type WebhookDeliveries = Readonly<z.infer<typeof webhookDeliveriesSchema>>;
 
 export type ApiClientErrorKind = 'http' | 'network' | 'timeout' | 'invalid_response';
@@ -318,6 +337,9 @@ const SAFE_CODE_MESSAGES: Readonly<Record<string, string>> = {
   destination_not_found: 'That address could not be found.',
   customer_invoice_mismatch: 'The selected customer does not own the selected invoice.',
   destination_allocation_failed: 'A new address could not be issued. Try again.',
+  webhook_not_found: 'That delivery could not be found.',
+  webhook_not_failed: 'That delivery is already being sent.',
+  webhooks_disabled: 'Webhooks are not configured on the API.',
   checkout_unavailable: 'This invoice has no payment address yet.',
   not_found: 'That record could not be found.',
   rate_limited: 'Too many requests. Wait a moment and try again.',
@@ -381,6 +403,11 @@ export interface ConsolePaymentQuery extends ConsoleRecordQuery {
   readonly attribution?: 'invoice' | 'customer' | 'unmatched' | undefined;
 }
 
+export interface WebhookDeliveryQuery {
+  readonly status?: WebhookDelivery['status'] | undefined;
+  readonly limit?: number | undefined;
+}
+
 export interface CreateCustomerInput {
   readonly name: string;
   readonly externalRef?: string | null | undefined;
@@ -411,11 +438,16 @@ export interface ApiClient {
   getInvoicesPage(query?: ConsoleInvoiceQuery): Promise<InvoicesPage>;
   getDestinationsPage(query?: ConsoleRecordQuery): Promise<DestinationsPage>;
   getPaymentsPage(query?: ConsolePaymentQuery): Promise<PaymentsPage>;
+  /** Every match instead of one page. `total` is larger than `items` if the API cut it off. */
+  exportInvoices(query: Omit<ConsoleInvoiceQuery, 'limit' | 'offset'>): Promise<InvoicesPage>;
+  exportPayments(query: Omit<ConsolePaymentQuery, 'limit' | 'offset'>): Promise<PaymentsPage>;
   getCheckout(invoiceId: string): Promise<Checkout>;
   getBooks(): Promise<Books>;
-  getWebhookDeliveries(): Promise<WebhookDeliveries>;
+  getWebhookDeliveries(query?: WebhookDeliveryQuery): Promise<WebhookDeliveries>;
+  retryWebhookDelivery(id: string): Promise<WebhookDelivery>;
   createCustomer(input: CreateCustomerInput): Promise<Customer>;
-  createInvoice(input: CreateInvoiceInput): Promise<InvoiceRecord>;
+  /** Issues the invoice's payment address in the same step. */
+  createInvoice(input: CreateInvoiceInput): Promise<NewInvoice>;
   createDestination(input: CreateDestinationInput): Promise<Destination>;
 }
 
@@ -612,14 +644,35 @@ export function createApiClient({
         })}`,
         paymentsPageSchema,
       ),
+    exportInvoices: ({ q, customerId, status }) =>
+      request(
+        `/v1/operator/invoices/export${buildQuery({ q, customerId, status })}`,
+        invoicesPageSchema,
+      ),
+    exportPayments: ({ q, customerId, attribution }) =>
+      request(
+        `/v1/operator/payments/export${buildQuery({ q, customerId, attribution })}`,
+        paymentsPageSchema,
+      ),
     getCheckout: (invoiceId) =>
       request(`/v1/checkout/${encodeURIComponent(invoiceId)}`, checkoutSchema),
     getBooks: () => request('/v1/books', booksSchema),
-    getWebhookDeliveries: () => request('/v1/webhooks/deliveries', webhookDeliveriesSchema),
+    getWebhookDeliveries: (query = {}) =>
+      request(
+        `/v1/webhooks/deliveries${buildQuery({ status: query.status, limit: query.limit })}`,
+        webhookDeliveriesSchema,
+      ),
+    retryWebhookDelivery: (id) =>
+      request(`/v1/webhooks/deliveries/${encodeURIComponent(id)}/retry`, webhookDeliverySchema, {
+        method: 'POST',
+      }),
     createCustomer: (input) =>
       request('/v1/customers', customerSchema, { method: 'POST', body: input }),
     createInvoice: (input) =>
-      request('/v1/invoices', invoiceRecordSchema, { method: 'POST', body: input }),
+      request('/v1/invoices', newInvoiceSchema, {
+        method: 'POST',
+        body: { ...input, issueAddress: true },
+      }),
     createDestination: (input) =>
       request('/v1/destinations', destinationSchema, { method: 'POST', body: input }),
   };

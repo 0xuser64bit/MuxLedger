@@ -47,6 +47,5 @@ export async function createSandboxInvoice(api: ApiClient, amountMinor: string):
     () => REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)],
   ).join('');
   const invoice = await api.createInvoice({ customerId, reference: `TRY-${suffix}`, amountMinor });
-  await api.createDestination({ invoiceId: invoice.id });
   return invoice.id;
 }

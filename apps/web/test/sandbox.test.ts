@@ -11,8 +11,7 @@ function fakeApi(pages: readonly object[][], createCustomer = vi.fn()) {
     getCustomersPage.mockResolvedValueOnce({ items });
   }
   const createInvoice = vi.fn().mockResolvedValue({ id: 'invoice-id' });
-  const createDestination = vi.fn().mockResolvedValue({});
-  const api = { getCustomersPage, createCustomer, createInvoice, createDestination };
+  const api = { getCustomersPage, createCustomer, createInvoice };
   return { ...api, client: api as unknown as ApiClient };
 }
 
@@ -26,7 +25,6 @@ describe('createSandboxInvoice', () => {
       reference: expect.stringMatching(/^TRY-[2-9A-Z]{6}$/) as string,
       amountMinor: '250',
     });
-    expect(api.createDestination).toHaveBeenCalledWith({ invoiceId: 'invoice-id' });
   });
 
   it('uses the customer another visitor created at the same moment', async () => {

@@ -37,6 +37,7 @@ export async function createInvoiceAction(
 
   revalidatePath('/overview');
   revalidatePath('/invoices');
+  revalidatePath('/destinations');
   revalidatePath('/customers');
   revalidatePath(`/customers/${invoice.customerId}`);
   redirect(`/invoices/${invoice.id}`);
