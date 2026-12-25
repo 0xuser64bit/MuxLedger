@@ -5,8 +5,8 @@ Nothing is marked done without a check that can be repeated.
 
 - **Scope:** testnet product, ready to be judged, self-hosted and extended.
 - **Audit baseline:** `main` at `5f22523`, 25 December 2026.
-- **Status:** ready to release on testnet. Not ready for real money, and not meant to be;
-  see [Open](#open).
+- **Status:** released on testnet on 25 December 2026, `main` at `8a2c1c1`. Not ready for
+  real money, and not meant to be; see [Open](#open).
 
 ## Baseline
 
@@ -98,16 +98,28 @@ Run on 25 December 2026 on macOS, on the code of this branch.
 | Retention gap                             | The refusal is tested. Catching up through another RPC was not tried         |
 | Testnet reset                             | Not tried                                                                    |
 
+## Released
+
+25 December 2026, on the live VM and site.
+
+| Step                                                                        | Result                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Migration `0008` on a copy of the live database                             | Customers, invoices, addresses and payments the same as before, balanced                                                                                                                                                                                                             |
+| Backup, migration and start on the VM                                       | API down for about 13 seconds, no warnings in the logs                                                                                                                                                                                                                               |
+| Merge                                                                       | After all CI checks passed on the merged commit                                                                                                                                                                                                                                      |
+| Payments on the live site                                                   | Paid in [Chromium](https://stellar.expert/explorer/testnet/tx/c65bd9b5ac53cccd97835359cd1d0100d32799c03e84f8a8d980eac3b84206dc) and [WebKit](https://stellar.expert/explorer/testnet/tx/87c30baff8b4504964381353382ed5fb7f7bd191384834f9a56e5e1c8cb6f838), books balanced afterwards |
+| Daily backup on the VM, 03:15 its time, kept 14 days                        | Cron ran it once. A server started from that copy gave the same records and balanced books                                                                                                                                                                                           |
+| `main` protected on GitHub                                                  | The five CI checks are required, from administrators too. Force pushes and deletion are off                                                                                                                                                                                          |
+| Uptime check every 15 minutes, [`uptime.yml`](.github/workflows/uptime.yml) | Its command was run against the live site and against an address that fails. It starts running once it is on `main`                                                                                                                                                                  |
+
 ## Open
 
 ### Needs the owner
 
-| What                                                               | Why                                                                                                           |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Release: update the VM, run migration `0008`, then merge to `main` | Merging deploys the web app at once, and it needs the new API. Steps in [Release](docs/operations.md#release) |
-| Point an uptime monitor at `/api/health`                           | Needs an account somewhere                                                                                    |
-| Schedule backups on the VM and copy them elsewhere                 | Nothing does this today unless it was set up by hand                                                          |
-| Protect `main` on GitHub so that CI must pass                      | `SECURITY.md` asks for it, but nothing enforces it                                                            |
+| What                                         | Why                                                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Copy the backups off the VM                  | They are on the same disk as the database, so losing the VM loses both                                   |
+| An uptime monitor that is faster than GitHub | The scheduled check can start late, and GitHub stops it after 60 days without activity in the repository |
 
 ### Before real money
 

@@ -2,7 +2,7 @@
 
 What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
-## Unreleased
+## 25 December 2026
 
 **Operators:** back up, then update the API and worker and run migration `0008`
 before the web app. See [Release](docs/operations.md#release).
