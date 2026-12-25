@@ -20,6 +20,7 @@ import {
   migratedTestDatabase,
   testLogger,
 } from './helpers.js';
+import { documentedWebhook } from './openapi.js';
 
 const CUSTOMER_ID = '00000000-0000-4000-8000-000000000001';
 const INVOICE_ID = '00000000-0000-4000-8000-000000000002';
@@ -128,11 +129,16 @@ async function get<T>(path: string): Promise<T> {
   return response.json<T>();
 }
 
+/** Also holds each event to docs/openapi.json, which receivers build against. */
 function queuedEvents(): { type: string; data: Record<string, unknown> }[] {
   const rows = database.sqlite
     .prepare('SELECT payload FROM webhook_deliveries ORDER BY rowid')
     .all() as { payload: string }[];
-  return rows.map((row) => JSON.parse(row.payload) as { type: string; data: never });
+  return rows.map((row) => {
+    const event = JSON.parse(row.payload) as { type: string; data: never };
+    expect(documentedWebhook(event.type).safeParse(event).error?.issues ?? []).toEqual([]);
+    return event;
+  });
 }
 
 beforeEach(() => {
