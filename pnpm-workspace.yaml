@@ -4,3 +4,8 @@ packages:
 allowBuilds:
   better-sqlite3: true
   esbuild: true
+# Fixes for advisories in packages whose own releases still pin the old version.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+  '@stellar/stellar-sdk>axios': 1.22.0
+  '@stellar/varial-sdk>semver': 7.8.6
