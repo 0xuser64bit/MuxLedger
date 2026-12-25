@@ -37,5 +37,6 @@ export const E2E_ENV = {
   ASSET_DECIMALS: '7',
   DEMO_READ_ONLY_ENABLED: 'true',
   SANDBOX_ENABLED: 'true',
+  SITE_URL: 'https://muxledger.example',
   API_BASE_URL: `http://127.0.0.1:${E2E_API_PORT}`,
 } as const;

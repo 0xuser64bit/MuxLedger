@@ -27,6 +27,13 @@ test.describe('landing page and checkout', { tag: '@public' }, () => {
     await expect(page.getByText('Sandbox visitors')).toHaveCount(0);
   });
 
+  test('a refunded payer sees what was sent back', async ({ page }) => {
+    await page.goto('/pay/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
+    await expect(page.getByRole('listitem').filter({ hasText: '60.00 XLM' })).toContainText(
+      '11.50 XLM refunded',
+    );
+  });
+
   test('an unknown checkout link is a 404', async ({ page }) => {
     const response = await page.goto('/pay/10000000-0000-4000-8000-00000000dead');
     expect(response?.status()).toBe(404);
@@ -234,6 +241,10 @@ test.describe('what the public can reach', { tag: '@public' }, () => {
     expect(await (await request.get('/sitemap.xml')).text()).toContain('<loc>');
     await page.goto('/');
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'index, follow');
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+      'href',
+      'https://muxledger.example',
+    );
     await page.goto('/pay/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
   });
@@ -249,8 +260,9 @@ test.describe('what the public can reach', { tag: '@public' }, () => {
 test('a webhook that gave up can be sent again, but not from the demo', async ({
   page,
   browserName,
-}) => {
+}, testInfo) => {
   test.skip(browserName !== 'chromium');
+  test.skip(testInfo.retry > 0, 'The delivery was sent again by the first try');
   await page.goto('/demo?next=/books');
   await expect(page.getByText('Gave up')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send again' })).toHaveCount(0);
