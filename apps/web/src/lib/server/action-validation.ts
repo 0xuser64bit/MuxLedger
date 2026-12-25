@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 import { parseAmountToMinor } from '../amount';
 
-export type FieldErrors = Readonly<Record<string, string>>;
+type FieldErrors = Readonly<Record<string, string>>;
 
-export type ParsedInput<T> =
+type ParsedInput<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly fieldErrors: FieldErrors };
 
@@ -33,7 +33,7 @@ const customerSchema = z.object({
     .transform((value) => (value === undefined || value.length === 0 ? null : value)),
 });
 
-export type CustomerFormInput = z.infer<typeof customerSchema>;
+type CustomerFormInput = z.infer<typeof customerSchema>;
 
 export function parseCustomerForm(formData: FormData): ParsedInput<CustomerFormInput> {
   const rawName = formData.get('name');
@@ -57,7 +57,7 @@ const invoiceBaseSchema = z.object({
     .max(100, 'Keep the reference under 100 characters.'),
 });
 
-export interface InvoiceFormInput {
+interface InvoiceFormInput {
   readonly customerId: string;
   readonly reference: string;
   readonly amountMinor: string;
@@ -115,7 +115,7 @@ const destinationSchema = z.object({
   customerId: z.uuid('Select a customer.').optional(),
 });
 
-export type DestinationFormInput = { readonly invoiceId: string } | { readonly customerId: string };
+type DestinationFormInput = { readonly invoiceId: string } | { readonly customerId: string };
 
 export function parseDestinationForm(formData: FormData): ParsedInput<DestinationFormInput> {
   const targetType = formData.get('targetType');

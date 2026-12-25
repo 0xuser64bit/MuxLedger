@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  StellarAddressError,
-  formatMuxedContractAddress,
-  isContractAddress,
-} from './index.js';
+import { StellarAddressError, formatMuxedContractAddress, isContractAddress } from './index.js';
 
 // Fixtures verified against @stellar/stellar-sdk 17.5.0 and Stellar docs.
 const ACCOUNT = 'GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ';

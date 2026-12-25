@@ -40,8 +40,7 @@ export function parseUint64(value: unknown): Uint64String {
   }
 
   const isOutOfRange =
-    value.length > UINT64_MAX.length ||
-    (value.length === UINT64_MAX.length && value > UINT64_MAX);
+    value.length > UINT64_MAX.length || (value.length === UINT64_MAX.length && value > UINT64_MAX);
 
   if (isOutOfRange) {
     throw new DomainError('INVALID_UINT64', 'uint64 identifier is outside the 64-bit range');

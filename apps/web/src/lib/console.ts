@@ -1,7 +1,7 @@
 import { groupDecimalString } from './amount';
 import type { OperatorStatus, Payment } from './api-client';
 
-export const STELLAR_EXPERT_TESTNET = 'https://stellar.expert/explorer/testnet';
+const STELLAR_EXPERT_TESTNET = 'https://stellar.expert/explorer/testnet';
 
 export type AttributionKind = 'invoice' | 'customer' | 'unmatched';
 

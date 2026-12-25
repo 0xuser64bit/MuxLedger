@@ -93,8 +93,7 @@ function formatIssue(issue: z.core.$ZodIssue): string {
 /**
  * Validates environment configuration once at process startup. Unknown
  * variables are ignored; invalid variables fail with a sanitized error.
- * Legacy synthetic placeholder contracts and `.env.example` secrets are
- * rejected in production.
+ * Example placeholder contracts and secrets are rejected in production.
  */
 export function loadEnv(source: Readonly<Record<string, string | undefined>>): Env {
   const result = envSchemaWithIngestion.safeParse(source);

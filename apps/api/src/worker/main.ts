@@ -13,16 +13,12 @@ import { startWorker, type WorkerRuntime } from './runtime.js';
 function waitForShutdownSignal(logger: Logger, runtime: WorkerRuntime): Promise<void> {
   return new Promise((resolve) => {
     let shuttingDown = false;
-    // A pending Promise or signal listener alone does not keep Node alive.
-    // This idle handle keeps the worker process running until shutdown.
-    const keepAlive = setInterval(() => undefined, 60_000);
 
     const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
       if (shuttingDown) {
         return;
       }
       shuttingDown = true;
-      clearInterval(keepAlive);
       logger.info({ signal }, 'worker.stopping');
 
       try {

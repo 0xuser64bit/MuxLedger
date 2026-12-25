@@ -171,14 +171,9 @@ export interface OverviewResult {
 }
 
 /**
- * Read-model queries for the operator console. All financial aggregation uses
- * exact decimal strings/bigint (including the SQLite custom aggregate), never
- * floating point. The existing resource endpoints remain unchanged for API
- * consumers; these views add server-side search, pagination, joined display
- * labels, and aggregate totals so pages do not download entire tables.
- *
- * Every view runs in one transaction. The worker writes from another process,
- * and a page must not mix rows from before and after a payment.
+ * Read-model queries for the operator console: exact bigint aggregation,
+ * server-side search and pagination. Each view runs in one transaction so a page
+ * never mixes rows from before and after a worker write.
  */
 export class OperatorViewService {
   private readonly db: DrizzleDatabase;

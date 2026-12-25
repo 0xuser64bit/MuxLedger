@@ -13,7 +13,7 @@ function digest(value: string): Buffer {
  * Both values are hashed to a fixed length before comparison so neither value
  * length nor prefix timing leaks. Whitespace in or around the token is rejected.
  */
-export function isBearerAuthorized(header: string | undefined, expectedToken: string): boolean {
+function isBearerAuthorized(header: string | undefined, expectedToken: string): boolean {
   if (typeof header !== 'string' || expectedToken.length === 0) {
     return false;
   }

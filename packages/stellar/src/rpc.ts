@@ -269,9 +269,8 @@ function mapEvent(raw: unknown): StellarContractEvent {
 }
 
 /**
- * Creates the official Soroban RPC client boundary for the product slice.
- * Raw SDK/transport errors are replaced with safe errors that do not expose
- * URLs, payloads, or arbitrary RPC text.
+ * Creates the Soroban RPC client boundary. Raw SDK and transport errors become
+ * safe errors that do not expose URLs, payloads, or arbitrary RPC text.
  */
 export function createSorobanRpcClient({
   rpcUrl,

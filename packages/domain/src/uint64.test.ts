@@ -75,4 +75,3 @@ describe('parseUint64', () => {
     expect(error.message).not.toContain('sensitive-user-input');
   });
 });
-

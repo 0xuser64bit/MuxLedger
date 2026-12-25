@@ -10,7 +10,7 @@ import type { Env } from '../config/env.js';
 
 export type { Logger } from 'pino';
 
-export type LoggerConfig = Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
+type LoggerConfig = Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
 
 const REDACT_PATHS = [
   'authorization',

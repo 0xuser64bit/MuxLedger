@@ -11,11 +11,6 @@ export interface OperatorSession {
 
 export const READ_ONLY_DEMO_MESSAGE = 'Read-only demo: sign in as operator to make changes.';
 
-/**
- * Guards console layouts, pages, and server actions. Invalid configuration or
- * missing/expired sessions redirect to the login page without revealing which
- * check failed.
- */
 function loginPath(nextPath?: string): string {
   if (nextPath === undefined) {
     return '/login';
@@ -24,6 +19,7 @@ function loginPath(nextPath?: string): string {
   return safe === CONSOLE_HOME ? '/login' : `/login?next=${encodeURIComponent(safe)}`;
 }
 
+/** Guards console pages and actions; any missing or invalid session redirects to login. */
 export async function requireOperatorSession(nextPath?: string): Promise<OperatorSession> {
   let env: OperatorEnv;
   try {

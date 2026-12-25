@@ -1,8 +1,4 @@
-export {
-  StellarAddressError,
-  formatMuxedContractAddress,
-  isContractAddress,
-} from './address.js';
+export { StellarAddressError, formatMuxedContractAddress, isContractAddress } from './address.js';
 export {
   MAX_EVENT_LIMIT,
   StellarRpcError,
