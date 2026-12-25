@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -65,6 +65,42 @@ describe('db:backup CLI', () => {
     copy.close();
     expect(customer).toEqual({ id: 'cust-1', name: 'Acme' });
     expect(tables.count).toBe(1);
+  });
+
+  it('reports a source that is damaged instead of keeping a useless copy quietly', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'muxledger-backup-cli-'));
+    directories.push(directory);
+    const databasePath = path.join(directory, 'source.db');
+    const source = new Database(databasePath);
+    source.exec('CREATE TABLE t (v TEXT); CREATE INDEX i ON t (v);');
+    const insert = source.prepare('INSERT INTO t VALUES (?)');
+    for (let row = 0; row < 2000; row += 1) {
+      insert.run(`value-${row}`);
+    }
+    source.close();
+    // Overwrite pages in the middle of the file, as a failing disk would.
+    const bytes = readFileSync(databasePath);
+    bytes.fill(0, 4096 * 3, 4096 * 6);
+    writeFileSync(databasePath, bytes);
+
+    const result = spawnSync(
+      path.resolve(process.cwd(), '../../node_modules/.bin/tsx'),
+      ['src/db/backup-cli.ts', path.join(directory, 'backup.db')],
+      {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          DATABASE_PATH: databasePath,
+          LOG_LEVEL: 'info',
+          API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+          STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+          STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+        },
+        encoding: 'utf8',
+      },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('integrity check');
   });
 
   it('fails safely when no destination path is provided', () => {

@@ -2,10 +2,25 @@ import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
+import Sqlite from 'better-sqlite3';
+
 import { loadLocalEnvFile } from '../config/load-dotenv.js';
 import { loadRuntimeConfigOrExit } from '../config/load-runtime-config.js';
 import { createLogger } from '../lib/logger.js';
 import { createDatabase } from './client.js';
+
+/** A backup nobody can open is worse than none, because it is trusted. */
+function assertIntact(file: string): void {
+  const copy = new Sqlite(file, { readonly: true, fileMustExist: true });
+  try {
+    const result = copy.pragma('integrity_check', { simple: true });
+    if (result !== 'ok') {
+      throw new Error('The backup failed its integrity check. Delete it and look at the source.');
+    }
+  } finally {
+    copy.close();
+  }
+}
 
 async function main(): Promise<void> {
   loadLocalEnvFile();
@@ -54,6 +69,7 @@ async function main(): Promise<void> {
     database = createDatabase({ path: config.DATABASE_PATH });
     database.ping();
     await database.sqlite.backup(target);
+    assertIntact(target);
     logger.info({ target }, 'db.backup_completed');
   } catch (error) {
     logger.error({ err: error }, 'db.backup_failed');
