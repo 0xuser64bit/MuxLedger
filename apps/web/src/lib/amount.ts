@@ -103,6 +103,18 @@ export function formatAmount(
   return includeCode ? `${formatted} ${asset.code}` : formatted;
 }
 
+/** For files that other software reads: `1234.5`, no separators, no code. */
+export function formatPlainAmount(amountMinor: string, asset: AssetDisplayConfig | null): string {
+  const decimals = asset?.decimals ?? 0;
+  if (decimals === 0) {
+    return amountMinor;
+  }
+  const padded = amountMinor.padStart(decimals + 1, '0');
+  const fraction = padded.slice(-decimals).replace(/0+$/, '');
+  const whole = padded.slice(0, -decimals);
+  return fraction === '' ? whole : `${whole}.${fraction}`;
+}
+
 export type ParseAmountResult =
   | { readonly ok: true; readonly amountMinor: string }
   | { readonly ok: false; readonly reason: 'format' | 'zero' | 'overflow' };
