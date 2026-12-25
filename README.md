@@ -99,7 +99,7 @@ The offline checks:
 
 ```bash
 pnpm verify           # format, lint, types, unit tests, builds
-pnpm test:e2e         # browser tests (first: pnpm exec playwright install chromium)
+pnpm test:e2e         # browser tests (first: pnpm exec playwright install)
 pnpm contracts:check  # contract tests and WASM build (needs Rust and the Stellar CLI)
 ```
 
@@ -128,6 +128,9 @@ docker compose -f docker-compose.deploy.yml run --rm api node dist/db/migrate-cl
 docker compose -f docker-compose.deploy.yml up -d
 ```
 
+`./data` must be writable by user 1000. [Operations](docs/operations.md) has the
+whole procedure, and covers releases, rollback, backups, monitoring and repair.
+
 `apps/web` is a standard Next.js app. Build it with
 `pnpm --filter @muxledger/web build` and start it with
 `pnpm --filter @muxledger/web start`, using the variables in
@@ -136,7 +139,9 @@ docker compose -f docker-compose.deploy.yml up -d
 ### Working on the code
 
 The invariants that are easy to break are listed in
-[Architecture](docs/architecture.md#working-rules).
+[Architecture](docs/architecture.md#working-rules). [Contributing](CONTRIBUTING.md)
+says what to run before a pull request, and [Launch readiness](LAUNCH_READINESS.md)
+what has been checked and what has not.
 
 ## Proof on testnet
 
@@ -160,9 +165,10 @@ show the product. The contract's code hash is
 ## Webhooks
 
 Set `WEBHOOK_URL` and `WEBHOOK_SECRET` on the API and worker to receive
-`payment.received`, `invoice.paid` and `payment.refunded`. An event is saved in
-the same database transaction as the payment it describes, then retried for about
-31 hours. Signatures follow [Standard Webhooks](https://www.standardwebhooks.com),
+`payment.received`, `invoice.paid`, `payment.refunded` and `treasury.changed`. An
+event is saved in the same database transaction as the change it describes, then
+retried for about 31 hours. One that gave up can be sent again from the Books
+page. Signatures follow [Standard Webhooks](https://www.standardwebhooks.com),
 so its libraries can verify them:
 
 ```ts
@@ -175,21 +181,30 @@ Delivery is at least once. Use the `webhook-id` header to ignore repeats.
 
 ## API
 
+An invoice and the address to pay it take one request:
+
+```bash
+curl -X POST "$API/v1/invoices" \
+  -H "authorization: Bearer $API_ACCESS_TOKEN" -H 'content-type: application/json' \
+  -d '{"customerId":"…","reference":"INV-1","amountMinor":"125000000","issueAddress":true}'
+```
+
+[`docs/openapi.json`](docs/openapi.json) describes every route, error and webhook
+in the OpenAPI format. A test compares it with what the API really sends.
+
 Every `/v1` route needs `Authorization: Bearer <API_ACCESS_TOKEN>`. Amounts are
 strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 
-| Route                                                                       | What it does                                                       |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/:id`          | Create, list and show customers                                    |
-| `POST /v1/invoices`, `GET /v1/invoices`, `GET /v1/invoices/:id`             | Create and list invoices with paid and outstanding amounts         |
-| `POST /v1/destinations`, `GET /v1/destinations`, `GET /v1/destinations/:id` | Issue, list and show address for an invoice or customer            |
-| `GET /v1/payments`                                                          | List payments. Filter by invoice, customer, address or `unmatched` |
-| `GET /v1/checkout/:id`                                                      | Checkout data for an invoice, used by the web server               |
-| `GET /v1/books`                                                             | Compare the ledger with the chain                                  |
-| `GET /v1/webhooks/deliveries`                                               | List webhook attempts                                              |
-| `GET /v1/status`                                                            | Show how far the chain has been read                               |
-| `GET /v1/operator/*`                                                        | Paginated, searchable console read models                          |
-| `GET /health`, `GET /ready`                                                 | Public probes                                                      |
+| Routes                                              | What they do                                            |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| `/v1/customers`, `/v1/invoices`, `/v1/destinations` | Create, list and show customers, invoices and addresses |
+| `GET /v1/payments`                                  | List payments by invoice, customer, address or no owner |
+| `GET /v1/checkout/:id`                              | What a payer may see of an invoice                      |
+| `GET /v1/books`                                     | Compare the records with the chain, show the treasury   |
+| `GET /v1/webhooks/deliveries`, `POST …/:id/retry`   | List webhooks, send one again that gave up              |
+| `GET /v1/status`, `GET /v1/metrics`                 | How far the chain has been read, metrics for Prometheus |
+| `GET /v1/operator/*`                                | Search, totals and exports for the console              |
+| `GET /health`, `GET /ready`, `GET /health/worker`   | Public probes                                           |
 
 ## Code
 

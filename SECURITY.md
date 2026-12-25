@@ -71,23 +71,31 @@ payers a false address, so protect the web server as you would a payment page.
 ## Implemented controls
 
 - **API.** One bearer token, compared in constant time. No CORS, 64 KiB body
-  limit, `no-store` responses. Production refuses to start with example secrets.
+  limit, 30 second request limit, `no-store` responses. Production refuses to
+  start with example secrets.
 - **Console.** `HttpOnly`, `SameSite=Lax`, `Secure` session cookie signed with
-  HMAC-SHA256, valid for 12 hours. Failed sign-ins are limited per client.
+  HMAC-SHA256, valid for 12 hours. Failed sign-ins are limited per client,
+  by the address the nearest proxy reports.
   Redirects after sign-in stay on the site. Every page and action checks the
   session again.
 - **Public pages.** Checkout shows no customer data. Sandbox invoices are limited
-  per visitor and in total, and belong to one separate customer. Read-only
+  per visitor and in total, and belong to one separate customer. Checkout requests
+  are limited per visitor. Read-only
   sessions are rejected by every action that writes.
 - **Browser signing.** Throwaway testnet keys stay in the tab's session storage.
-  Wallet keys never leave the wallet. The content security policy lists the
-  Stellar testnet hosts the page may contact.
+  Wallet keys never leave the wallet. The content security policy runs only
+  scripts that carry a nonce made for that request, and lists the Stellar testnet
+  hosts the page may contact.
 - **Chain data.** Every event is decoded strictly and checked against its
   transaction. Event IDs are unique. Gaps and malformed data stop the worker.
 - **Webhooks.** HTTPS only outside the local machine, signed, redirects not
   followed. The URL comes from the environment, never from a request.
+- **Treasury.** The console shows the admin, payout address and reserve stored on
+  chain. The worker logs a change and sends `treasury.changed`.
+- **Logs.** The API redacts credentials. The web server logs neither form values
+  nor checkout links.
 - **Database.** Migrations run only by command. `pnpm db:backup` makes a
-  consistent copy while the app runs.
+  consistent copy while the app runs, and checks it.
 
 ## Secrets and Git practices
 

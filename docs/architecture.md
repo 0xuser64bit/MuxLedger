@@ -66,7 +66,8 @@ The worker is the only process that writes payments.
 5. In one database transaction, write the payment, its webhook, and an
    `invoice.paid` webhook if this payment completed the invoice. The event ID is
    the primary key, so reading a ledger twice changes nothing.
-6. Read the treasury's balance for the books.
+6. Read the treasury's balance for the books, and who controls it, where it pays
+   out and its reserve. If one of these changed, send `treasury.changed`.
 7. Store the balance and move the cursor in one write, past only those ledgers
    whose events are all stored. A long catch-up keeps what it has already read.
 
@@ -104,7 +105,8 @@ inside SQLite.
 Events sit in a table that is written together with the payment, so an event
 exists if and only if the payment does. A dispatcher in the worker sends them,
 signs them as Standard Webhooks specifies, and tries eight times over about 31
-hours. Redirects are not followed.
+hours. Redirects are not followed. An operator can queue one that gave up again. It
+keeps its ID, so the receiver can recognize it.
 
 ## Web app
 
@@ -117,8 +119,21 @@ cookie, or nothing at all on public pages.
   under one shared customer, up to 10 per visitor in 10 minutes and 5,000 in all.
 - **Signing** happens in the browser with a wallet or a throwaway testnet account
   kept in the tab's session storage. The server never sees a Stellar key.
+- **Scripts** run only with a nonce that `src/proxy.ts` makes for each request.
+  That is why no page is prerendered.
 - **Read-only demo** (`/demo`): every server action that writes rejects this
   session. Settling still works, because it needs no permission from anyone.
+
+## Noticing trouble
+
+The worker proves it is alive by moving its cursor. `GET /health/worker` answers
+503 when the cursor has stood still for two minutes, for any reason, because then
+payments are not being read. The web app's `/api/health` passes this on, so one
+public address covers all three programs. [Operations](operations.md) lists the
+metrics, alerts and repairs.
+
+The API and worker never migrate the database themselves. They refuse to start if
+it is behind, so a release cannot half work.
 
 ## Working rules
 
