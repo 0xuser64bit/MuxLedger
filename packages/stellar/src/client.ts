@@ -134,7 +134,9 @@ export class StellarClient {
         if ((await this.loadAccount(address).catch(() => null)) !== null) {
           return keypair;
         }
-        await wait(POLL_MS);
+        if (response?.ok || attempt < FAUCET_ATTEMPTS) {
+          await wait(POLL_MS);
+        }
       }
       if (response?.ok) {
         break;
