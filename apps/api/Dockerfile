@@ -12,16 +12,19 @@ RUN apt-get update \
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
-COPY apps/web/package.json apps/web/package.json
 COPY packages/domain/package.json packages/domain/package.json
 COPY packages/stellar/package.json packages/stellar/package.json
 
-RUN pnpm install --frozen-lockfile
+# The API and the packages it uses, without the web app.
+RUN pnpm install --frozen-lockfile --filter '@muxledger/api...'
 
 COPY apps/api apps/api
 COPY packages packages
 
-RUN pnpm --filter @muxledger/api build
+# The build is one bundle per program, so only the runtime dependencies stay.
+RUN pnpm --filter @muxledger/api build \
+  && rm -rf node_modules apps/api/node_modules packages/*/node_modules \
+  && pnpm install --frozen-lockfile --prod --offline --filter '@muxledger/api...'
 
 FROM node:26-bookworm-slim AS runtime
 
