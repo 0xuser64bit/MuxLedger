@@ -17,6 +17,7 @@ function books(overrides: Partial<Books['ledger']>, balanceMinor = '0'): Books {
       ...overrides,
     },
     chain: { balanceMinor, lastModifiedLedger: 1, checkedAt: '2026-12-23T00:00:00.000Z' },
+    treasury: null,
     differenceMinor: '0',
     verifiedThroughLedger: 2,
     movements: [],

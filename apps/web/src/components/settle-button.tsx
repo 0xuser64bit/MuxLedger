@@ -22,10 +22,12 @@ export function SettleButton({
   treasuryId,
   assetContractId,
   recordedTxHashes,
+  nothingToSettle,
 }: {
   readonly treasuryId: string;
   readonly assetContractId: string;
   readonly recordedTxHashes: readonly string[];
+  readonly nothingToSettle: boolean;
 }) {
   const [state, setState] = useState<State>({ step: 'idle' });
   const hash = state.step === 'sent' || state.step === 'failed' ? state.hash : null;
@@ -37,7 +39,7 @@ export function SettleButton({
   const settled = state.step === 'sent' || (hash !== null && !unrecorded);
 
   async function settle() {
-    if (busy) {
+    if (busy || nothingToSettle) {
       return;
     }
     setState({ step: 'working' });
@@ -58,7 +60,7 @@ export function SettleButton({
         <button
           type="button"
           className={`${ui.btn} ${ui.btnPrimary}`}
-          aria-disabled={busy}
+          aria-disabled={busy || nothingToSettle}
           onClick={() => void settle()}
         >
           <ButtonLabel pending={state.step === 'working'} pendingText="Settling on Stellar…">
@@ -85,6 +87,8 @@ export function SettleButton({
               {state.message} {hash ? <TransactionLink hash={hash} /> : null}
             </span>
           </p>
+        ) : nothingToSettle ? (
+          <p className={ui.fieldHint}>The contract holds nothing above what it keeps back.</p>
         ) : null}
       </div>
     </div>

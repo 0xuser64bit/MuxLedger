@@ -23,6 +23,13 @@ export function stellarExpertContractUrl(contractId: string): string {
   return `${STELLAR_EXPERT_TESTNET}/contract/${encodeURIComponent(contractId)}`;
 }
 
+/** An account or a contract: a payout address can be either. */
+export function stellarExpertAddressUrl(address: string): string {
+  return address.startsWith('C')
+    ? stellarExpertContractUrl(address)
+    : `https://stellar.expert/explorer/testnet/account/${address}`;
+}
+
 export type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export function firstParam(value: string | string[] | undefined): string | undefined {

@@ -1,8 +1,18 @@
 import { BooksBars, BooksVerdict } from '../../../components/books-bars';
+import { CopyButton } from '../../../components/copy-button';
+import { ExplorerIconLink } from '../../../components/explorer-link';
+import { RetryWebhookButton } from '../../../components/forms/retry-webhook-button';
 import { LoadError } from '../../../components/load-error';
 import { RefreshButton } from '../../../components/refresh-button';
 import { SettleButton } from '../../../components/settle-button';
-import { EmptyState, PageHeader, Panel, PanelBody, PanelHeader } from '../../../components/ui';
+import {
+  EmptyState,
+  PageHeader,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  TextLink,
+} from '../../../components/ui';
 import ui from '../../../components/ui.module.css';
 import {
   formatAmount,
@@ -12,7 +22,14 @@ import {
   truncateMiddle,
 } from '../../../lib/amount';
 import type { Books, BooksMovement, WebhookDeliveries } from '../../../lib/api-client';
-import { pluralize, stellarExpertTxUrl } from '../../../lib/console';
+import {
+  firstParam,
+  pluralize,
+  stellarExpertAddressUrl,
+  stellarExpertTxUrl,
+  type SearchParams,
+} from '../../../lib/console';
+import type { AssetDisplayConfig } from '../../../config/env';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -40,6 +57,7 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
   'payment.received': 'Payment received',
   'invoice.paid': 'Invoice paid',
   'payment.refunded': 'Payment refunded',
+  'treasury.changed': 'Treasury settings changed',
 };
 
 const DELIVERY_LABELS = {
@@ -48,17 +66,23 @@ const DELIVERY_LABELS = {
   failed: 'Gave up',
 } as const;
 
-export default async function BooksPage() {
-  const { api, asset } = await loadConsoleContext();
+export default async function BooksPage({ searchParams }: { readonly searchParams: SearchParams }) {
+  const { api, asset, readOnly } = await loadConsoleContext();
+  const onlyFailed = firstParam((await searchParams).webhooks) === 'failed';
 
   let books: Books;
   let webhooks: WebhookDeliveries;
   try {
-    [books, webhooks] = await Promise.all([api.getBooks(), api.getWebhookDeliveries()]);
+    [books, webhooks] = await Promise.all([
+      api.getBooks(),
+      api.getWebhookDeliveries(onlyFailed ? { status: 'failed', limit: 100 } : {}),
+    ]);
   } catch (caught) {
     return <LoadError title="Books" error={caught} />;
   }
   const nowMs = Date.now();
+  const hiddenFailures =
+    webhooks.counts.failed > webhooks.items.filter(({ status }) => status === 'failed').length;
 
   return (
     <>
@@ -139,11 +163,13 @@ export default async function BooksPage() {
             <PanelHeader title="Settle" />
             <PanelBody>
               <p className={styles.panelCopy}>
-                Sends the contract&apos;s balance to the payout address stored inside it. Anyone can
-                press this, including you: the button signs with a free test account that has no
-                rights over the money.
+                Sends what the contract holds, less what it keeps back, to the payout address stored
+                inside it. Anyone can press this, including you: the button signs with a free test
+                account that has no rights over the money.
               </p>
+              {books.treasury ? <TreasuryTerms treasury={books.treasury} asset={asset} /> : null}
               <SettleButton
+                nothingToSettle={books.treasury?.availableToSettleMinor === '0'}
                 treasuryId={books.contractId}
                 assetContractId={books.assetContractId}
                 recordedTxHashes={books.movements.map((movement) => movement.txHash)}
@@ -161,7 +187,9 @@ export default async function BooksPage() {
                   refunds sent to your own system.
                 </p>
               ) : webhooks.items.length === 0 ? (
-                <p className={styles.panelCopy}>Nothing has been sent yet.</p>
+                <p className={styles.panelCopy}>
+                  {onlyFailed ? 'No delivery has given up.' : 'Nothing has been sent yet.'}
+                </p>
               ) : (
                 <ul className={styles.deliveries}>
                   {webhooks.items.map((delivery) => (
@@ -179,17 +207,76 @@ export default async function BooksPage() {
                         <span className={ui.cellSub}>
                           {delivery.lastResponse === null
                             ? null
-                            : `${delivery.lastResponse}, ${pluralize(delivery.attempts, 'attempt')}`}
+                            : delivery.attempts === 0
+                              ? `Last answer ${delivery.lastResponse}`
+                              : `${delivery.lastResponse}, ${pluralize(delivery.attempts, 'attempt')}`}
                         </span>
+                        {delivery.status === 'failed' && !readOnly ? (
+                          <span className={styles.deliveryRetry}>
+                            <RetryWebhookButton deliveryId={delivery.id} />
+                          </span>
+                        ) : null}
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
+              {onlyFailed ? (
+                <TextLink href="/books">Show the latest deliveries</TextLink>
+              ) : hiddenFailures ? (
+                <TextLink href="/books?webhooks=failed">
+                  {`Show ${pluralize(webhooks.counts.failed, 'delivery', 'deliveries')} that gave up`}
+                </TextLink>
+              ) : null}
             </PanelBody>
           </Panel>
         </div>
       </div>
     </>
+  );
+}
+
+/** Read from the contract itself, so this is where the money would really go. */
+function TreasuryTerms({
+  treasury,
+  asset,
+}: {
+  readonly treasury: NonNullable<Books['treasury']>;
+  readonly asset: AssetDisplayConfig | null;
+}) {
+  const accounts = [
+    { label: 'Pays out to', address: treasury.settlementAddress, copy: 'Copy payout address' },
+    { label: 'Controlled by', address: treasury.admin, copy: 'Copy admin address' },
+  ];
+  return (
+    <dl className={`${ui.kvList} ${styles.treasuryTerms}`}>
+      {treasury.availableToSettleMinor === null ? null : (
+        <div className={ui.kvRow}>
+          <dt>Can be settled now</dt>
+          <dd className="tnum">{formatAmount(treasury.availableToSettleMinor, asset)}</dd>
+        </div>
+      )}
+      <div className={ui.kvRow}>
+        <dt>Kept back for refunds</dt>
+        <dd className="tnum">{formatAmount(treasury.reserveMinor, asset)}</dd>
+      </div>
+      {accounts.map(({ label, address, copy }) => (
+        <div key={label} className={ui.kvRow}>
+          <dt>{label}</dt>
+          <dd className={styles.kvStack}>
+            <span className={`${styles.kvMono} mono`} title={address}>
+              {truncateMiddle(address, 6, 6)}
+            </span>
+            <span className={styles.kvActions}>
+              <CopyButton value={address} compact label={copy} />
+              <ExplorerIconLink
+                href={stellarExpertAddressUrl(address)}
+                label={`${label}: view on Stellar Expert`}
+              />
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
