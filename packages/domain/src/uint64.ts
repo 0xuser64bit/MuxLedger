@@ -1,4 +1,4 @@
-const UINT64_MAX_DECIMAL = '18446744073709551615';
+const UINT64_MAX = '18446744073709551615';
 const CANONICAL_UNSIGNED_DECIMAL = /^(0|[1-9][0-9]*)$/;
 
 /**
@@ -40,8 +40,8 @@ export function parseUint64(value: unknown): Uint64String {
   }
 
   const isOutOfRange =
-    value.length > UINT64_MAX_DECIMAL.length ||
-    (value.length === UINT64_MAX_DECIMAL.length && value > UINT64_MAX_DECIMAL);
+    value.length > UINT64_MAX.length ||
+    (value.length === UINT64_MAX.length && value > UINT64_MAX);
 
   if (isOutOfRange) {
     throw new DomainError('INVALID_UINT64', 'uint64 identifier is outside the 64-bit range');
@@ -49,14 +49,3 @@ export function parseUint64(value: unknown): Uint64String {
 
   return value as Uint64String;
 }
-
-export function isUint64(value: unknown): value is Uint64String {
-  try {
-    parseUint64(value);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export const UINT64_MAX: Uint64String = parseUint64(UINT64_MAX_DECIMAL);

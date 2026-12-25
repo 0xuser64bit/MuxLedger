@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DomainError, UINT64_MAX, isUint64, parseUint64 } from './index.js';
+import { DomainError, parseUint64 } from './index.js';
 
 function expectInvalidUint64(value: unknown): DomainError {
   try {
@@ -33,11 +33,6 @@ describe('parseUint64', () => {
 
   it('accepts the largest 19-digit value without precision loss', () => {
     expect(parseUint64('9999999999999999999')).toBe('9999999999999999999');
-  });
-
-  it('exports the maximum uint64 as a validated canonical string', () => {
-    expect(UINT64_MAX).toBe('18446744073709551615');
-    expect(typeof UINT64_MAX).toBe('string');
   });
 
   it.each([
@@ -81,13 +76,3 @@ describe('parseUint64', () => {
   });
 });
 
-describe('isUint64', () => {
-  it('returns true only for canonical uint64 strings', () => {
-    expect(isUint64('0')).toBe(true);
-    expect(isUint64('18446744073709551615')).toBe(true);
-    expect(isUint64('18446744073709551616')).toBe(false);
-    expect(isUint64('01')).toBe(false);
-    expect(isUint64(7)).toBe(false);
-    expect(isUint64(null)).toBe(false);
-  });
-});

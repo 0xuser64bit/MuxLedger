@@ -88,24 +88,9 @@ function deriveInvoiceBalance(expected: I128Amount, paid: bigint): InvoiceBalanc
   };
 }
 
-export function calculateInvoiceBalance(
-  expectedAmountMinor: unknown,
-  paidAmountsMinor: readonly unknown[],
-): InvoiceBalance {
-  const expected = parsePositiveI128(expectedAmountMinor);
-  let paid = 0n;
-
-  for (const rawAmount of paidAmountsMinor) {
-    paid += BigInt(parsePositiveI128(rawAmount));
-  }
-
-  return deriveInvoiceBalance(expected, paid);
-}
-
 /**
  * Derives an invoice balance from a pre-aggregated non-negative paid total.
- * The paid total may exceed i128 when several payments are summed, matching
- * the aggregate semantics of `calculateInvoiceBalance`.
+ * The paid total may exceed i128 when several payments are summed.
  */
 export function calculateInvoiceBalanceFromPaidTotal(
   expectedAmountMinor: unknown,
@@ -120,5 +105,3 @@ export function calculateInvoiceBalanceFromPaidTotal(
   }
   return deriveInvoiceBalance(expected, BigInt(paidAmountMinor));
 }
-
-export const I128_MAX: I128Amount = parsePositiveI128(I128_MAX_DECIMAL);

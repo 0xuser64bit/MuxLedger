@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DomainError,
-  I128_MAX,
-  calculateInvoiceBalance,
   calculateInvoiceBalanceFromPaidTotal,
   formatNonNegativeInteger,
   parsePositiveI128,
@@ -26,11 +24,6 @@ function expectInvalidAmount(value: unknown): DomainError {
 }
 
 describe('parsePositiveI128', () => {
-  it('exposes the signed 128-bit maximum as a canonical string', () => {
-    expect(I128_MAX).toBe(MAX);
-    expect(typeof I128_MAX).toBe('string');
-  });
-
   it.each([
     ['one', '1'],
     ['amount in base units', '10000000'],
@@ -87,55 +80,6 @@ describe('formatNonNegativeInteger', () => {
     for (const value of [-1n, 1, '1', null]) {
       expect(() => formatNonNegativeInteger(value as bigint)).toThrow(DomainError);
     }
-  });
-});
-
-describe('calculateInvoiceBalance', () => {
-  it('reports unpaid with full outstanding when no payments exist', () => {
-    expect(calculateInvoiceBalance('1000', [])).toEqual({
-      paidAmountMinor: '0',
-      outstandingAmountMinor: '1000',
-      status: 'unpaid',
-    });
-  });
-
-  it('reports partial with exact outstanding amount', () => {
-    expect(calculateInvoiceBalance('1000', ['250', '300'])).toEqual({
-      paidAmountMinor: '550',
-      outstandingAmountMinor: '450',
-      status: 'partial',
-    });
-  });
-
-  it('reports paid at exact equality', () => {
-    expect(calculateInvoiceBalance('1000', ['400', '600'])).toEqual({
-      paidAmountMinor: '1000',
-      outstandingAmountMinor: '0',
-      status: 'paid',
-    });
-  });
-
-  it('reports overpaid with zero outstanding', () => {
-    expect(calculateInvoiceBalance('1000', ['1001'])).toEqual({
-      paidAmountMinor: '1001',
-      outstandingAmountMinor: '0',
-      status: 'overpaid',
-    });
-  });
-
-  it('handles sums beyond i128 max without overflow or floating point', () => {
-    const paid = calculateInvoiceBalance(MAX, [MAX, '1']);
-    expect(paid).toEqual({
-      paidAmountMinor: '170141183460469231731687303715884105728',
-      outstandingAmountMinor: '0',
-      status: 'overpaid',
-    });
-  });
-
-  it('validates expected and paid amounts strictly', () => {
-    expect(() => calculateInvoiceBalance('0', [])).toThrow(DomainError);
-    expect(() => calculateInvoiceBalance('100', ['01'])).toThrow(DomainError);
-    expect(() => calculateInvoiceBalance('100', [1])).toThrow(DomainError);
   });
 });
 
