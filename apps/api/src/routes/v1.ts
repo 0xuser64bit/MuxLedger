@@ -20,7 +20,7 @@ import { registerReconciliationRoutes } from '../modules/reconciliation/routes.j
 import { ReconciliationService } from '../modules/reconciliation/service.js';
 import { registerStatusRoutes } from '../modules/status/routes.js';
 import { StatusService } from '../modules/status/service.js';
-import { listWebhookDeliveries } from '../modules/webhooks/service.js';
+import { registerWebhookRoutes } from '../modules/webhooks/routes.js';
 
 export interface ProductRuntime {
   readonly newId?: () => string;
@@ -75,15 +75,21 @@ export async function registerV1Routes(
       registerDestinationRoutes(scoped, destinationService);
       registerReconciliationRoutes(scoped, reconciliationService);
       registerOperatorViewRoutes(scoped, operatorViewService);
-      registerStatusRoutes(scoped, statusService);
+      registerStatusRoutes(scoped, {
+        database,
+        status: statusService,
+        books: booksService,
+        now,
+      });
+      registerWebhookRoutes(scoped, {
+        database,
+        enabled: config.WEBHOOK_URL !== undefined,
+        now,
+      });
       scoped.get('/books', async () => booksService.getBooks());
       scoped.get<{ Params: { id: string } }>('/checkout/:id', async (request) =>
         checkoutService.get(request.params.id),
       );
-      scoped.get('/webhooks/deliveries', async () => ({
-        enabled: config.WEBHOOK_URL !== undefined,
-        items: listWebhookDeliveries(database),
-      }));
     },
     { prefix: '/v1' },
   );

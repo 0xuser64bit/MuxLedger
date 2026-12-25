@@ -48,6 +48,12 @@ services:
       NODE_ENV: production
       DATABASE_PATH: /app/data/muxledger.db
     command: ['node', 'dist/worker/main.js']
+    healthcheck:
+      test: ['CMD', 'node', 'dist/worker/health-cli.js']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     volumes:
       - ./data:/app/data
     logging: *default-logging

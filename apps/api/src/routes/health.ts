@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { DatabaseHealth } from '../db/client.js';
+import type { Env } from '../config/env.js';
+import type { DatabaseClient } from '../db/client.js';
+import { StatusService } from '../modules/status/service.js';
+import { isWorkerHealthy, workerHealth } from '../modules/status/worker-health.js';
 
 export interface HealthResponse {
   status: 'ok';
@@ -22,18 +25,28 @@ export interface NotReadyResponse {
 }
 
 export interface HealthRoutesOptions {
-  database: DatabaseHealth;
+  config: Env;
+  database: DatabaseClient;
+  now?: (() => Date) | undefined;
 }
 
 export async function registerHealthRoutes(
   app: FastifyInstance,
-  { database }: HealthRoutesOptions,
+  { config, database, now = () => new Date() }: HealthRoutesOptions,
 ): Promise<void> {
+  const status = new StatusService({ database, config });
+
   app.get('/health', async (): Promise<HealthResponse> => {
     return {
       status: 'ok',
       service: 'muxledger-api',
     };
+  });
+
+  // For uptime monitors, which cannot send a token: one word and a status code.
+  app.get('/health/worker', async (_request, reply) => {
+    const health = workerHealth(status.getStatus(), now());
+    return reply.status(isWorkerHealthy(health) ? 200 : 503).send({ status: health });
   });
 
   app.get('/ready', async (request, reply): Promise<ReadyResponse | NotReadyResponse> => {

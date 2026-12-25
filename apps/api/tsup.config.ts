@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     server: 'src/server.ts',
     'worker/main': 'src/worker/main.ts',
+    'worker/health-cli': 'src/worker/health-cli.ts',
     'db/migrate-cli': 'src/db/migrate-cli.ts',
     'db/backup-cli': 'src/db/backup-cli.ts',
   },

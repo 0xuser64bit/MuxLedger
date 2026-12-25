@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { buildApp } from '../src/app.js';
 import type { DatabaseClient } from '../src/db/client.js';
 import {
   RETRY_DELAYS_MS,
@@ -8,7 +9,7 @@ import {
   listWebhookDeliveries,
 } from '../src/modules/webhooks/service.js';
 import { isWebhookSecret, signWebhook } from '../src/modules/webhooks/signature.js';
-import { makeTestEnv, migratedTestDatabase, testLogger } from './helpers.js';
+import { TEST_API_ACCESS_TOKEN, makeTestEnv, migratedTestDatabase, testLogger } from './helpers.js';
 
 const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
 
@@ -137,5 +138,79 @@ describe('WebhookDispatcher', () => {
     expect(listWebhookDeliveries(database)).toMatchObject([
       { status: 'failed', lastResponse: 'network_error' },
     ]);
+  });
+
+  describe('over HTTP', () => {
+    const headers = { authorization: `Bearer ${TEST_API_ACCESS_TOKEN}` };
+    const open = (env: Record<string, string>) => {
+      const config = makeTestEnv(env);
+      return buildApp({
+        config,
+        logger: testLogger(config),
+        database,
+        runtime: { now: () => now },
+      });
+    };
+    const configured = { WEBHOOK_URL: 'https://example.test/hook', WEBHOOK_SECRET: SECRET };
+    const firstId = () => listWebhookDeliveries(database)[0]?.id ?? '';
+    const fail = async () => {
+      respond = async () => new Response(null, { status: 500 });
+      for (const delay of [...RETRY_DELAYS_MS, 0]) {
+        await dispatcher.deliverDue();
+        now = new Date(now.getTime() + delay);
+      }
+    };
+
+    it('lists by status and counts every status', async () => {
+      await fail();
+      database.db.transaction((tx) => enqueueWebhook(tx, 'invoice.paid', {}, now.toISOString()));
+      const app = open(configured);
+      const response = await app.inject({
+        url: '/v1/webhooks/deliveries?status=failed&limit=1',
+        headers,
+      });
+      expect(response.json()).toMatchObject({
+        enabled: true,
+        counts: { pending: 1, delivered: 0, failed: 1 },
+        items: [{ eventType: 'payment.received', status: 'failed', attempts: 8 }],
+      });
+      expect(response.json<{ items: unknown[] }>().items).toHaveLength(1);
+      const invalid = await app.inject({ url: '/v1/webhooks/deliveries?status=lost', headers });
+      expect(invalid.statusCode).toBe(400);
+    });
+
+    it('sends a failed delivery again under the same id', async () => {
+      await fail();
+      const url = `/v1/webhooks/deliveries/${firstId()}/retry`;
+      const app = open(configured);
+      const first = await app.inject({ method: 'POST', url, headers });
+      expect(first.statusCode).toBe(200);
+      expect(first.json()).toMatchObject({ status: 'pending', attempts: 0 });
+      const again = await app.inject({ method: 'POST', url, headers });
+      expect(again.statusCode).toBe(409);
+
+      respond = async () => new Response(null, { status: 200 });
+      await dispatcher.deliverDue();
+      expect(listWebhookDeliveries(database)).toMatchObject([
+        { id: firstId(), status: 'delivered', attempts: 1 },
+      ]);
+    });
+
+    it('refuses unknown deliveries, and any retry that nothing would send', async () => {
+      await fail();
+      const unknown = await open(configured).inject({
+        method: 'POST',
+        url: '/v1/webhooks/deliveries/msg_unknown/retry',
+        headers,
+      });
+      expect(unknown.statusCode).toBe(404);
+      const disabled = await open({}).inject({
+        method: 'POST',
+        url: `/v1/webhooks/deliveries/${firstId()}/retry`,
+        headers,
+      });
+      expect(disabled.json()).toMatchObject({ error: { code: 'webhooks_disabled' } });
+      expect(listWebhookDeliveries(database)).toMatchObject([{ status: 'failed' }]);
+    });
   });
 });
