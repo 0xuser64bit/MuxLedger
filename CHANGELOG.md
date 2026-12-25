@@ -33,6 +33,8 @@ before the web app. See [Release](docs/operations.md#release).
 
 ### Fixed
 
+- Paying with a free test account no longer fails when the public testnet faucet
+  turns down one request.
 - `pnpm db:backup <file>` ignored the file name and wrote to a file called `--`.
 
 ### Security

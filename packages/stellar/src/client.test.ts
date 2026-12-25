@@ -117,3 +117,64 @@ describe('StellarClient.transfer', () => {
     });
   });
 });
+
+describe('StellarClient.createTestAccount', () => {
+  const missing = { latestLedger: 1, entries: [] } as unknown as Api.GetLedgerEntriesResponse;
+  const funded = {
+    latestLedger: 1,
+    entries: [{ val: { type: 'account', value: { seqNum: 1n } } }],
+  } as unknown as Api.GetLedgerEntriesResponse;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function create() {
+    const settled = new StellarClient().createTestAccount().then(
+      (value) => ({ value, error: null }),
+      (error: unknown) => ({ value: null, error }),
+    );
+    return vi.advanceTimersByTimeAsync(60_000).then(() => settled);
+  }
+
+  it('asks again for the same account when the faucet turns it down', async () => {
+    const faucet = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockImplementationOnce(offline)
+      .mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', faucet);
+    vi.spyOn(Server.prototype, 'getLedgerEntries')
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValue(funded);
+
+    const { value } = await create();
+    expect(faucet).toHaveBeenCalledTimes(3);
+    expect(new Set(faucet.mock.calls.map(([url]) => String(url))).size).toBe(1);
+    expect(String(faucet.mock.calls[0]?.[0])).toContain(value?.publicKey());
+  });
+
+  it('uses an account that was funded although the answer got lost', async () => {
+    const faucet = vi.fn<typeof fetch>().mockImplementation(offline);
+    vi.stubGlobal('fetch', faucet);
+    vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue(funded);
+    expect((await create()).error).toBeNull();
+    expect(faucet).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the faucet keeps refusing', async () => {
+    const faucet = vi.fn<typeof fetch>().mockImplementation(offline);
+    vi.stubGlobal('fetch', faucet);
+    vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue(missing);
+    expect((await create()).error).toMatchObject({ code: 'UNREACHABLE' });
+    expect(faucet).toHaveBeenCalledTimes(3);
+  });
+});

@@ -27,6 +27,7 @@ const TIMEOUT_SECONDS = 60;
 const SILENCE_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const POLL_MS = 1000;
+const FAUCET_ATTEMPTS = 3;
 const FRIENDBOT_URL = 'https://friendbot.stellar.org';
 
 export type SignTransaction = (unsignedXdr: string) => Promise<string>;
@@ -122,16 +123,21 @@ export class StellarClient {
   async createTestAccount(): Promise<Keypair> {
     const keypair = Keypair.random();
     const address = keypair.publicKey();
-    const response = await fetch(`${FRIENDBOT_URL}?addr=${address}`, {
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }).catch(() => null);
-    if (response?.ok) {
-      // Friendbot answers before every RPC node has the new account.
-      for (let attempt = 0; attempt < 15; attempt += 1) {
+    // The faucet is shared by everyone on testnet and turns some requests down.
+    for (let attempt = 1; attempt <= FAUCET_ATTEMPTS; attempt += 1) {
+      const response = await fetch(`${FRIENDBOT_URL}?addr=${address}`, {
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }).catch(() => null);
+      // Friendbot answers before every RPC node has the new account. Without a
+      // good answer it may still have funded it, so look once.
+      for (let look = 0; look < (response?.ok ? 15 : 1); look += 1) {
         if ((await this.loadAccount(address).catch(() => null)) !== null) {
           return keypair;
         }
         await wait(POLL_MS);
+      }
+      if (response?.ok) {
+        break;
       }
     }
     throw new StellarTransactionError(
