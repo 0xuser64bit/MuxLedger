@@ -38,4 +38,5 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check the claims against testnet
-        run: pnpm demo:check
+        # The public faucet turns requests down now and then, so one failure is not news.
+        run: pnpm demo:check || { echo 'First try failed, see above. Trying once more.'; sleep 60; pnpm demo:check; }

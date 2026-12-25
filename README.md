@@ -236,6 +236,8 @@ strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 - One business, one contract and one asset per deployment. There is one operator
   password and there are no user roles.
 - The payer's wallet must support `W...` addresses. Many do not yet.
+- Every test and payment so far used XLM. Stablecoins go through the same Stellar
+  asset contract, but have not been tried end to end.
 - Paying and refunding with the Varial wallet (formerly Freighter) was tested on
   testnet with a stand-in that speaks its message format, not with the extension
   itself.
