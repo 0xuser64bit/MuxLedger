@@ -308,18 +308,22 @@ export class ApiClientError extends Error {
   readonly kind: ApiClientErrorKind;
   readonly status: number | null;
   readonly code: string | null;
+  /** Finds the matching line in the API's log. */
+  readonly requestId: string | null;
 
   constructor(
     kind: ApiClientErrorKind,
     message: string,
     status: number | null,
     code: string | null,
+    requestId: string | null = null,
   ) {
     super(message);
     this.name = 'ApiClientError';
     this.kind = kind;
     this.status = status;
     this.code = code;
+    this.requestId = requestId;
   }
 }
 
@@ -369,6 +373,8 @@ export interface ApiClientOptions {
   readonly token: string;
   readonly fetchImpl?: FetchLike;
   readonly timeoutMs?: number;
+  /** Called with every failed request, before the caller sees the error. */
+  readonly onFailure?: (error: ApiClientError, request: { readonly method: string }) => void;
 }
 
 export interface DestinationFilters {
@@ -461,6 +467,7 @@ export function createApiClient({
   token,
   fetchImpl = fetch,
   timeoutMs = 8000,
+  onFailure,
 }: ApiClientOptions): ApiClient {
   const normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
 
@@ -512,6 +519,7 @@ export function createApiClient({
 
       if (!response.ok) {
         let code: string | null = null;
+        const requestId = response.headers.get('x-request-id');
         try {
           const parsed = errorEnvelopeSchema.safeParse(await response.json());
           if (parsed.success) {
@@ -528,6 +536,7 @@ export function createApiClient({
           apiErrorMessage(code, response.status),
           response.status,
           code,
+          requestId,
         );
       }
 
@@ -557,6 +566,11 @@ export function createApiClient({
       }
 
       return parsed.data;
+    } catch (error) {
+      if (isApiClientError(error)) {
+        onFailure?.(error, { method: options.method ?? 'GET' });
+      }
+      throw error;
     } finally {
       clearTimeout(timeout);
     }
