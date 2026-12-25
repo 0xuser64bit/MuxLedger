@@ -115,4 +115,17 @@ describe('centralized error handling', () => {
     expect(logs()).toContain('request.unhandled_error');
     expect(logs()).toContain('internal-detail-that-must-not-leak');
   });
+
+  it('logs the route of a request without the invoice ID or the search in it', async () => {
+    const { app, logs } = makeLoggedApp();
+    apps.push(app);
+    const id = '10000000-0000-4000-8000-000000000001';
+    await app.inject({ url: `/v1/checkout/${id}` });
+    await app.inject({ url: '/v1/operator/customers?q=Halcyon' });
+    await app.inject({ url: `/nowhere/${id}` });
+
+    expect(logs()).toContain('"route":"/v1/checkout/:id"');
+    expect(logs()).not.toContain(id);
+    expect(logs()).not.toContain('Halcyon');
+  });
 });

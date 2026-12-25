@@ -2,7 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { parseInput } from '../../lib/validation.js';
-import { DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, type OperatorViewService } from './service.js';
+import {
+  DEFAULT_PAGE_LIMIT,
+  MAX_EXPORT_ROWS,
+  MAX_PAGE_LIMIT,
+  type OperatorViewService,
+} from './service.js';
 
 const searchQuery = z.preprocess((value) => {
   if (typeof value !== 'string') {
@@ -32,6 +37,11 @@ const paymentQuerySchema = pageQuerySchema.extend({
   attribution: z.enum(['invoice', 'customer', 'unmatched']).optional(),
 });
 
+/** The same filters as the list on screen, without its pages. */
+const paging = { limit: true, offset: true } as const;
+const invoiceExportSchema = invoiceQuerySchema.omit(paging);
+const paymentExportSchema = paymentQuerySchema.omit(paging);
+
 export function registerOperatorViewRoutes(
   app: FastifyInstance,
   service: OperatorViewService,
@@ -55,6 +65,11 @@ export function registerOperatorViewRoutes(
     return service.listInvoices(query);
   });
 
+  app.get('/operator/invoices/export', async (request) => {
+    const query = parseInput(invoiceExportSchema, request.query ?? {});
+    return service.listInvoices({ ...query, limit: MAX_EXPORT_ROWS });
+  });
+
   app.get('/operator/destinations', async (request) => {
     const query = parseInput(destinationQuerySchema, request.query ?? {});
     return service.listDestinations(query);
@@ -63,5 +78,10 @@ export function registerOperatorViewRoutes(
   app.get('/operator/payments', async (request) => {
     const query = parseInput(paymentQuerySchema, request.query ?? {});
     return service.listPayments(query);
+  });
+
+  app.get('/operator/payments/export', async (request) => {
+    const query = parseInput(paymentExportSchema, request.query ?? {});
+    return service.listPayments({ ...query, limit: MAX_EXPORT_ROWS });
   });
 }

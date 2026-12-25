@@ -1,9 +1,11 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
-import { E2E_OPERATOR_PASSWORD } from './env';
+import { E2E_ENV, E2E_OPERATOR_PASSWORD } from './env';
 import { loginAsOperator } from './session';
 
-test.describe('landing page and checkout', () => {
+test.describe('landing page and checkout', { tag: '@public' }, () => {
   test('a visitor bills themselves and gets a payable checkout page', async ({ page }) => {
     await page.goto('/');
     await expect(
@@ -23,6 +25,13 @@ test.describe('landing page and checkout', () => {
 
     // Being able to pay an invoice must not reveal who it was sent to.
     await expect(page.getByText('Sandbox visitors')).toHaveCount(0);
+  });
+
+  test('a refunded payer sees what was sent back', async ({ page }) => {
+    await page.goto('/pay/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
+    await expect(page.getByRole('listitem').filter({ hasText: '60.00 XLM' })).toContainText(
+      '11.50 XLM refunded',
+    );
   });
 
   test('an unknown checkout link is a 404', async ({ page }) => {
@@ -109,12 +118,15 @@ test.describe('operator console', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Invoice INV-2102' })).toBeVisible();
   });
 
-  test('creates a customer, exact-amount invoice, and CAP-84 destination', async ({ page }) => {
+  test('creates a customer and an invoice that can be paid at once', async ({ page }, testInfo) => {
+    // Every browser and every retry works on the same database.
+    const run = `${testInfo.project.name}-${testInfo.retry}`;
+    const reference = `E2E-INV-${run}`;
     await loginAsOperator(page);
 
     await page.goto('/customers/new');
     await page.getByLabel('Customer name').fill('E2E Orbit Studio');
-    await page.getByLabel('External reference').fill('E2E-CRM-001');
+    await page.getByLabel('External reference').fill(`E2E-CRM-${run}`);
     await page.getByRole('button', { name: 'Create customer' }).click();
     await expect(page).toHaveURL(/\/customers\/[0-9a-f-]+$/);
     await expect(page.getByRole('heading', { level: 1, name: 'E2E Orbit Studio' })).toBeVisible();
@@ -122,7 +134,7 @@ test.describe('operator console', () => {
     await page.getByRole('link', { name: 'New invoice' }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'New invoice' })).toBeVisible();
     await page.waitForLoadState('networkidle');
-    await page.getByLabel('Invoice reference').fill('E2E-INV-001');
+    await page.getByLabel('Invoice reference').fill(reference);
     await page.getByLabel('Expected amount (XLM)').fill('12.5');
     await expect(page.locator('#invoice-amount-preview')).toContainText('12.50 XLM');
     await expect(page.locator('#invoice-amount-preview')).toContainText('125,000,000 base units');
@@ -130,19 +142,60 @@ test.describe('operator console', () => {
 
     await expect(page).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Invoice E2E-INV-001' }),
+      page.getByRole('heading', { level: 1, name: `Invoice ${reference}` }),
     ).toBeVisible();
     await expect(page.getByText('Unpaid').first()).toBeVisible();
     await expect(page.getByText('12.50 XLM').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Issue an address' }).click();
     await expect(
       page
         .locator('p')
         .filter({ hasText: /^W[A-Z2-7]{60,}$/ })
         .first(),
     ).toBeVisible();
-    await expect(page.getByText('No address yet')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Open checkout' })).toBeVisible();
+  });
+
+  test('issues an address for an invoice that was made without one', async ({
+    page,
+    request,
+  }, testInfo) => {
+    const response = await request.post('http://127.0.0.1:3001/v1/invoices', {
+      headers: { authorization: `Bearer ${E2E_ENV.API_ACCESS_TOKEN}` },
+      data: {
+        customerId: '0e2468ab-29e9-4ba3-80d9-d6c053bc3b4f',
+        reference: `E2E-API-${testInfo.project.name}-${testInfo.retry}`,
+        amountMinor: '125000000',
+      },
+    });
+    const { id } = (await response.json()) as { id: string };
+    await loginAsOperator(page);
+    await page.goto(`/invoices/${id}`);
+    await expect(page.getByRole('link', { name: 'Open checkout' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Issue an address' }).click();
+    await expect(page.getByRole('link', { name: 'Open checkout' })).toBeVisible();
+  });
+
+  test('exports what the filters show', async ({ page }) => {
+    await loginAsOperator(page);
+    await page.goto('/payments?q=INV-2102');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Export CSV' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^muxledger-payments-\d{4}-\d\d-\d\d\.csv$/);
+    const lines = (await readFile(await download.path(), 'utf8')).trim().split('\r\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(',60,11.5,XLM,Invoice,Tern & Ash Studio,INV-2102,');
+  });
+
+  test('shows where the treasury pays out', async ({ page }) => {
+    await loginAsOperator(page);
+    await page.goto('/books');
+    const row = (name: string) => page.locator('dl > div').filter({ hasText: name });
+    await expect(row('Can be settled now')).toContainText('68.00 XLM');
+    await expect(row('Kept back for refunds')).toContainText('5.00 XLM');
+    await expect(row('Pays out to')).toContainText('GDAXKG…AP422W');
   });
 
   test('API health is public while /v1 is bearer-protected', async ({ request }) => {
@@ -157,4 +210,67 @@ test.describe('operator console', () => {
     expect(unauthorized.status()).toBe(401);
     expect(unauthorized.headers()['www-authenticate']).toBe('Bearer');
   });
+});
+
+test.describe('what the public can reach', { tag: '@public' }, () => {
+  test('pages run their own scripts and no others', async ({ page }) => {
+    const refused: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') {
+        refused.push(message.text());
+      }
+    });
+    const response = await page.goto('/');
+    expect(response?.headers()['content-security-policy']).toMatch(
+      /'nonce-[^']+' 'strict-dynamic'/,
+    );
+    // The form only works once the page's own scripts have run.
+    await page.getByLabel('Bill yourself something').fill('0');
+    await page.getByRole('button', { name: 'Create the invoice' }).click();
+    await expect(page.getByText('Enter an amount above 0 and up to 5000.')).toBeVisible();
+    expect(refused).toEqual([]);
+
+    await page.evaluate(`document.body.insertAdjacentHTML(
+      'beforeend', '<img src="data:," onerror="document.body.dataset.injected = 1">')`);
+    await expect.poll(() => refused.length).toBeGreaterThan(0);
+    await expect(page.locator('body')).not.toHaveAttribute('data-injected');
+  });
+
+  test('crawlers find the landing page and nothing private', async ({ page, request }) => {
+    expect(await (await request.get('/robots.txt')).text()).toContain('/sitemap.xml');
+    expect(await (await request.get('/sitemap.xml')).text()).toContain('<loc>');
+    await page.goto('/');
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'index, follow');
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+      'href',
+      'https://muxledger.example',
+    );
+    await page.goto('/pay/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
+  });
+
+  test('the health check covers the API', async ({ request }) => {
+    const health = await request.get('/api/health');
+    expect(health.status()).toBe(200);
+    expect(await health.json()).toEqual({ status: 'ok', worker: 'disabled' });
+  });
+});
+
+// One browser is enough: the delivery can be given up only once.
+test('a webhook that gave up can be sent again, but not from the demo', async ({
+  page,
+  browserName,
+}, testInfo) => {
+  test.skip(browserName !== 'chromium');
+  test.skip(testInfo.retry > 0, 'The delivery was sent again by the first try');
+  await page.goto('/demo?next=/books');
+  await expect(page.getByText('Gave up')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send again' })).toHaveCount(0);
+
+  await loginAsOperator(page);
+  await page.goto('/books?webhooks=failed');
+  await page.getByRole('button', { name: 'Send again' }).click();
+  await expect(page.getByText('No delivery has given up.')).toBeVisible();
+  await page.getByRole('link', { name: 'Show the latest deliveries' }).click();
+  await expect(page.getByText('Waiting to send')).toBeVisible();
 });

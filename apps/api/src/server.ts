@@ -4,6 +4,7 @@ import { buildApp } from './app.js';
 import { loadLocalEnvFile } from './config/load-dotenv.js';
 import { loadRuntimeConfigOrExit } from './config/load-runtime-config.js';
 import { createDatabase, type DatabaseClient } from './db/client.js';
+import { assertMigrated, resolveMigrationsFolder } from './db/migrate.js';
 import { createLogger, type Logger } from './lib/logger.js';
 
 function installShutdownHandlers(logger: Logger, app: ReturnType<typeof buildApp>): void {
@@ -48,6 +49,15 @@ async function main(): Promise<void> {
     database = createDatabase({ path: config.DATABASE_PATH });
   } catch (error) {
     logger.fatal({ err: error }, 'server.database_open_failed');
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    assertMigrated(database, resolveMigrationsFolder(import.meta.dirname));
+  } catch (error) {
+    logger.fatal({ err: error }, 'server.database_not_migrated');
+    database.close();
     process.exitCode = 1;
     return;
   }

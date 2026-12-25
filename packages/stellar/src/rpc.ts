@@ -7,6 +7,7 @@ import { Server } from '@stellar/stellar-sdk/rpc';
 
 import { isContractAddress } from './address.js';
 import type { StellarContractEvent } from './sac-events.js';
+import { decodeTreasuryTerms, type TreasuryTerms } from './treasury-terms.js';
 
 const MAX_U32 = 0xffffffff;
 const MAX_RPC_TIMEOUT_MS = 2_147_483_647;
@@ -62,19 +63,23 @@ export interface StellarTransactionResult {
   readonly ledger: number | null;
 }
 
-export interface StellarContractBalance {
-  readonly amountMinor: string;
+/** What the chain says about the treasury, all from one ledger. */
+export interface StellarTreasury {
+  /** How much of the asset the treasury holds. */
+  readonly balanceMinor: string;
   /** The ledger that last changed this balance, or `null` if it never held any. */
   readonly lastModifiedLedger: number | null;
   /** The ledger the RPC node had reached when it answered. */
   readonly asOfLedger: number;
+  /** `null` if the contract is not a MuxLedger treasury. */
+  readonly terms: TreasuryTerms | null;
 }
 
 export interface SorobanRpcClient {
   getHealth(): Promise<StellarRpcHealth>;
   getEvents(request: StellarEventsRequest): Promise<StellarEventsPage>;
   getTransaction(txHash: string): Promise<StellarTransactionResult>;
-  getContractBalance(assetContractId: string, holder: string): Promise<StellarContractBalance>;
+  getTreasury(assetContractId: string, treasuryContractId: string): Promise<StellarTreasury>;
 }
 
 export interface SorobanRpcClientOptions {
@@ -268,6 +273,16 @@ function mapEvent(raw: unknown): StellarContractEvent {
   return mapped;
 }
 
+function contractDataKey(contractId: string, key: ScVal): xdr.LedgerKey {
+  return xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(contractId).toScAddress(),
+      durability: xdr.ContractDataDurability.persistent,
+      key,
+    }),
+  );
+}
+
 /**
  * Creates the Soroban RPC client boundary. Raw SDK and transport errors become
  * safe errors that do not expose URLs, payloads, or arbitrary RPC text.
@@ -393,41 +408,49 @@ export function createSorobanRpcClient({
       );
     },
 
-    async getContractBalance(
+    async getTreasury(
       assetContractId: string,
-      holder: string,
-    ): Promise<StellarContractBalance> {
-      if (!isContractAddress(assetContractId) || !isContractAddress(holder)) {
+      treasuryContractId: string,
+    ): Promise<StellarTreasury> {
+      if (!isContractAddress(assetContractId) || !isContractAddress(treasuryContractId)) {
         throw new StellarRpcError('getLedgerEntries', 'Invalid contract address');
       }
 
-      const key = xdr.LedgerKey.contractData(
-        new xdr.LedgerKeyContractData({
-          contract: new Address(assetContractId).toScAddress(),
-          durability: xdr.ContractDataDurability.persistent,
-          key: nativeToScVal(['Balance', holder], { type: ['symbol', 'address'] }),
-        }),
+      const balanceKey = contractDataKey(
+        assetContractId,
+        nativeToScVal(['Balance', treasuryContractId], { type: ['symbol', 'address'] }),
+      );
+      const instanceKey = contractDataKey(
+        treasuryContractId,
+        xdr.ScVal.scvLedgerKeyContractInstance(),
       );
 
       try {
-        const { entries, latestLedger } = await server.getLedgerEntries(key);
+        const { entries, latestLedger } = await server.getLedgerEntries(balanceKey, instanceKey);
         const asOfLedger = parseLedgerValue(latestLedger, 'getLedgerEntries');
-        const entry = entries[0];
-        if (entry === undefined) {
-          return { amountMinor: '0', lastModifiedLedger: null, asOfLedger };
+        let balance = { balanceMinor: '0', lastModifiedLedger: null as number | null };
+        let terms: TreasuryTerms | null = null;
+
+        // An entry that does not exist is left out, so position says nothing.
+        for (const { val, lastModifiedLedgerSeq } of entries) {
+          if (val.type !== 'contractData') {
+            throw new TypeError('Unexpected ledger entry');
+          }
+          const data = val.value.val;
+          if (data.type === 'scvContractInstance') {
+            terms = decodeTreasuryTerms(data, assetContractId);
+            continue;
+          }
+          const { amount } = scValToNative(data) as { amount?: unknown };
+          if (typeof amount !== 'bigint') {
+            throw new TypeError('Unexpected balance entry');
+          }
+          balance = {
+            balanceMinor: formatNonNegativeInteger(amount),
+            lastModifiedLedger: parseLedgerValue(lastModifiedLedgerSeq, 'getLedgerEntries'),
+          };
         }
-        if (entry.val.type !== 'contractData') {
-          throw new TypeError('Unexpected ledger entry');
-        }
-        const balance = scValToNative(entry.val.value.val) as { amount?: unknown };
-        if (typeof balance.amount !== 'bigint') {
-          throw new TypeError('Unexpected balance entry');
-        }
-        return {
-          amountMinor: formatNonNegativeInteger(balance.amount),
-          lastModifiedLedger: parseLedgerValue(entry.lastModifiedLedgerSeq, 'getLedgerEntries'),
-          asOfLedger,
-        };
+        return { ...balance, asOfLedger, terms };
       } catch {
         throw new StellarRpcError('getLedgerEntries');
       }

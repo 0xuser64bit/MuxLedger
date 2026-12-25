@@ -16,7 +16,7 @@ import {
   makeTestEnv,
   migratedTestDatabase,
   testLogger,
-  emptyContractBalance,
+  emptyTreasury,
 } from './helpers.js';
 import type { DatabaseClient } from '../src/db/client.js';
 import { customers, destinations, ingestionCursors } from '../src/db/schema.js';
@@ -95,7 +95,7 @@ function makeFakeRpc(
   return {
     state,
     rpc: {
-      getContractBalance: emptyContractBalance,
+      getTreasury: emptyTreasury,
       async getHealth(): Promise<StellarRpcHealth> {
         state.healthCalls += 1;
         return { ...state.health };

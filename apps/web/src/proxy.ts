@@ -1,6 +1,9 @@
+import { randomBytes } from 'node:crypto';
+
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { loadOperatorEnv, type OperatorEnv } from './config/env';
+import { contentSecurityPolicy } from './lib/server/csp';
 import {
   CONSOLE_HOME,
   SESSION_COOKIE_NAME,
@@ -19,15 +22,29 @@ function redirectToLogin(request: NextRequest): NextResponse {
   return NextResponse.redirect(url);
 }
 
+const CONSOLE_PATH = /^\/(overview|invoices|customers|destinations|payments|books|network)(\/|$)/;
+
+/** Continues to the page. Next.js reads the nonce from the request header and adds it to its scripts. */
+function continueWithPolicy(request: NextRequest): NextResponse {
+  const nonce = randomBytes(16).toString('base64');
+  const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
+  const headers = new Headers(request.headers);
+  headers.set('content-security-policy', policy);
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set('content-security-policy', policy);
+  return response;
+}
+
 /**
- * Redirects unauthenticated console navigation to the login page while
- * preserving the requested path as a validated post-login destination.
- * Server actions and other non-document requests continue to be guarded by
- * the console layout/pages/actions themselves.
+ * Sets the script policy on every page, and redirects unauthenticated console
+ * navigation to the login page while preserving the requested path as a
+ * validated post-login destination. Server actions and other non-document
+ * requests are guarded by the console layout, pages and actions themselves.
  */
 export function proxy(request: NextRequest): NextResponse {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return NextResponse.next();
+  const isRead = request.method === 'GET' || request.method === 'HEAD';
+  if (!isRead || !CONSOLE_PATH.test(request.nextUrl.pathname)) {
+    return continueWithPolicy(request);
   }
 
   let env: OperatorEnv;
@@ -42,17 +59,10 @@ export function proxy(request: NextRequest): NextResponse {
     return redirectToLogin(request);
   }
 
-  return NextResponse.next();
+  return continueWithPolicy(request);
 }
 
 export const config = {
-  matcher: [
-    '/overview/:path*',
-    '/invoices/:path*',
-    '/customers/:path*',
-    '/destinations/:path*',
-    '/payments/:path*',
-    '/books/:path*',
-    '/network/:path*',
-  ],
+  // Everything but the build output, which is static and the same for everyone.
+  matcher: ['/((?!_next/static|_next/image).*)'],
 };

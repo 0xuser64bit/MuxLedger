@@ -46,6 +46,8 @@ export function buildApp({
     loggerInstance: logger,
     genReqId: () => randomUUID(),
     bodyLimit: 64 * 1024,
+    // Node waits forever by default; no request here takes more than moments.
+    requestTimeout: 30_000,
   });
 
   app.addHook('onRequest', async (request, reply) => {
@@ -96,7 +98,7 @@ export function buildApp({
     return reply.status(404).send(errorResponse('not_found', 'Route not found', request.id));
   });
 
-  void app.register(registerHealthRoutes, { database });
+  void app.register(registerHealthRoutes, { config, database, now: runtime?.now });
   void app.register(registerV1Routes, { config, database, runtime });
 
   return app;

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { Link } from '../../../components/app-link';
 import { CopyButton } from '../../../components/copy-button';
 import { CustomerFilter } from '../../../components/customer-filter';
+import { ExportLink } from '../../../components/export-link';
 import { TransactionLink } from '../../../components/explorer-link';
 import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
@@ -30,7 +31,7 @@ import {
   type SearchParams,
   totalPagesFor,
 } from '../../../lib/console';
-import { uuidParam } from '../../../lib/ids';
+import { parsePaymentFilters } from '../../../lib/list-filters';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -47,10 +48,6 @@ const TABS: readonly { readonly value: AttributionFilter; readonly label: string
   { value: 'unmatched', label: 'No owner' },
 ];
 
-function isAttributionFilter(value: string | undefined): value is AttributionKind {
-  return value === 'invoice' || value === 'customer' || value === 'unmatched';
-}
-
 export default async function PaymentsPage({
   searchParams,
 }: {
@@ -58,10 +55,10 @@ export default async function PaymentsPage({
 }) {
   const { api, asset } = await loadConsoleContext();
   const params = await searchParams;
-  const rawFilter = firstParam(params.attribution);
-  const filter: AttributionFilter = isAttributionFilter(rawFilter) ? rawFilter : 'all';
-  const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
-  const customerId = uuidParam(params.customerId);
+  const queryParams = parsePaymentFilters(params);
+  const { attribution, customerId } = queryParams;
+  const filter: AttributionFilter = attribution ?? 'all';
+  const query = queryParams.q ?? '';
   const requestedPage = parsePageParam(firstParam(params.page));
   const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
@@ -69,13 +66,7 @@ export default async function PaymentsPage({
   let customer;
   try {
     [data, customer] = await Promise.all([
-      api.getPaymentsPage({
-        ...(filter !== 'all' ? { attribution: filter } : {}),
-        customerId,
-        ...(query.length > 0 ? { q: query } : {}),
-        limit: CONSOLE_PAGE_SIZE,
-        offset,
-      }),
+      api.getPaymentsPage({ ...queryParams, limit: CONSOLE_PAGE_SIZE, offset }),
       customerId === undefined ? null : api.getCustomer(customerId),
     ]);
   } catch (caught) {
@@ -83,11 +74,6 @@ export default async function PaymentsPage({
   }
 
   const totalPages = totalPagesFor(data.total);
-  const queryParams = {
-    customerId,
-    attribution: filter !== 'all' ? filter : undefined,
-    q: query.length > 0 ? query : undefined,
-  };
   if (requestedPage > totalPages) {
     redirect(buildPageHref('/payments', queryParams, totalPages));
   }
@@ -102,7 +88,12 @@ export default async function PaymentsPage({
       <PageHeader
         title="Payments"
         description="Every transfer to an address of yours, read from Stellar and checked against its transaction."
-        actions={<RefreshButton />}
+        actions={
+          <>
+            <RefreshButton />
+            {data.total > 0 ? <ExportLink list="payments" query={queryParams} /> : null}
+          </>
+        }
       />
 
       <CustomerFilter
@@ -191,7 +182,11 @@ export default async function PaymentsPage({
                       <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
                         <div className={ui.cellStack}>
                           {formatAmount(payment.amountMinor, asset)}
-                          <span className={ui.cellSub}>Muxed ID {payment.muxedId}</span>
+                          <span className={ui.cellSub}>
+                            {payment.refundedAmountMinor === null
+                              ? `Muxed ID ${payment.muxedId}`
+                              : `${formatAmount(payment.refundedAmountMinor, asset)} refunded`}
+                          </span>
                         </div>
                       </td>
                       <td data-label="For">

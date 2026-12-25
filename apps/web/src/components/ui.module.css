@@ -854,6 +854,7 @@
   }
 
   .pageActions > * {
-    flex: 1;
+    /* Moves a button to the next row rather than breaking its label. */
+    flex: 1 0 auto;
   }
 }

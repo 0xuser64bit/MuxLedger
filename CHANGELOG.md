@@ -1,0 +1,52 @@
+# Changelog
+
+What users and operators will notice. MuxLedger runs on Stellar testnet only.
+
+## Unreleased
+
+**Operators:** back up, then update the API and worker and run migration `0008`
+before the web app. See [Release](docs/operations.md#release).
+
+### Added
+
+- The Books page shows who controls the treasury, where it pays out, its reserve,
+  and what can be settled now. The webhook `treasury.changed` reports a change.
+- Payments and invoices can be exported as CSV, with the filters on screen.
+- Webhooks that gave up can be listed and sent again.
+- `POST /v1/invoices` takes `issueAddress` and answers with the address to pay.
+- `/api/health`, `/health/worker` and `/v1/metrics` for monitoring, and a health
+  check for the worker container.
+- An [API reference](docs/openapi.json) and an
+  [operations guide](docs/operations.md).
+- `robots.txt`, a sitemap and a web app manifest. `SITE_URL` sets the public
+  address outside Vercel.
+
+### Changed
+
+- New invoices in the console get their address at once.
+- The API and worker refuse to start on a database that is not migrated.
+- Backups are checked before they are reported as done, and are one file.
+- Requests are logged with their route instead of their address, which contained
+  the ID that opens a checkout.
+- A checkout shows what was refunded.
+- The web server logs failed API requests and unhandled errors as JSON.
+
+### Fixed
+
+- Paying with a free test account no longer fails when the public testnet faucet
+  turns down one request.
+- `pnpm db:backup <file>` ignored the file name and wrote to a file called `--`.
+
+### Security
+
+- Pages run only scripts with a nonce made for each request.
+- Limits on sign-ins and test invoices can no longer be avoided with a forged
+  `X-Forwarded-For` header. So are the updates
+  a checkout page asks for.
+- Updated `axios`, `semver` and `esbuild` for known vulnerabilities.
+
+## 23 December 2026
+
+The first public version on testnet: an address for every invoice, a public
+checkout, an operator console, refunds, settling by anyone, signed webhooks, and
+books that are compared with the chain.

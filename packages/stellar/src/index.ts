@@ -7,11 +7,11 @@ export {
   type RpcOperation,
   type SorobanRpcClient,
   type SorobanRpcClientOptions,
-  type StellarContractBalance,
   type StellarEventsPage,
   type StellarEventsRequest,
   type StellarRpcHealth,
   type StellarTransactionResult,
+  type StellarTreasury,
 } from './rpc.js';
 export {
   SacEventError,
@@ -24,3 +24,4 @@ export {
   type StellarContractEvent,
 } from './sac-events.js';
 export { parseTreasuryRefundEvent, paymentRef, type TreasuryRefund } from './treasury-events.js';
+export { decodeTreasuryTerms, type TreasuryTerms } from './treasury-terms.js';

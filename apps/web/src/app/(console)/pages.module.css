@@ -706,6 +706,15 @@
   text-align: right;
 }
 
+.deliveryRetry {
+  display: inline-block;
+  margin-top: 0.5rem;
+}
+
+.treasuryTerms {
+  margin-bottom: 1.1rem;
+}
+
 .deliveryFailed {
   color: var(--danger);
   font-weight: 600;

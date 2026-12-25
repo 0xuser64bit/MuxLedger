@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -6,6 +6,8 @@ import process from 'node:process';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createDatabase } from '../src/db/client.js';
+import { resolveMigrationsFolder, runMigrations } from '../src/db/migrate.js';
 import { TEST_API_ACCESS_TOKEN, TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID } from './helpers.js';
 
 const directories: string[] = [];
@@ -21,6 +23,9 @@ describe('worker entry point', () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'muxledger-worker-main-'));
     directories.push(directory);
     const tsxBin = path.resolve(process.cwd(), '../../node_modules/.bin/tsx');
+    const database = createDatabase({ path: path.join(directory, 'worker.db') });
+    runMigrations(database, resolveMigrationsFolder(path.join(process.cwd(), 'src', 'db')));
+    database.close();
     const child = spawn(tsxBin, ['src/worker/main.ts'], {
       cwd: process.cwd(),
       env: {
@@ -96,4 +101,33 @@ describe('worker entry point', () => {
       }
     }
   }, 15000);
+
+  it.each(['src/server.ts', 'src/worker/main.ts'])(
+    '%s refuses to run on a database without its tables',
+    (entry) => {
+      const directory = mkdtempSync(path.join(tmpdir(), 'muxledger-unmigrated-'));
+      directories.push(directory);
+      const result = spawnSync(
+        path.resolve(process.cwd(), '../../node_modules/.bin/tsx'),
+        [entry],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            DATABASE_PATH: path.join(directory, 'empty.db'),
+            LOG_LEVEL: 'info',
+            API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
+            STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
+            STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+          },
+          encoding: 'utf8',
+          timeout: 8000,
+        },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stdout).toContain('database_not_migrated');
+      expect(result.stdout).toContain('db:migrate');
+    },
+    15000,
+  );
 });

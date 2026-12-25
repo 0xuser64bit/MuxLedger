@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 
 import { Link } from '../../../components/app-link';
 import { CustomerFilter } from '../../../components/customer-filter';
+import { ExportLink } from '../../../components/export-link';
 import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
 import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
@@ -28,7 +29,7 @@ import {
   type SearchParams,
   totalPagesFor,
 } from '../../../lib/console';
-import { uuidParam } from '../../../lib/ids';
+import { parseInvoiceFilters } from '../../../lib/list-filters';
 import { loadConsoleContext } from '../../../lib/server/console';
 import styles from '../pages.module.css';
 
@@ -47,10 +48,6 @@ const STATUS_TABS: readonly {
   { value: 'overpaid', label: 'Overpaid' },
 ];
 
-function isInvoiceStatus(value: string | undefined): value is InvoiceStatus {
-  return value === 'unpaid' || value === 'partial' || value === 'paid' || value === 'overpaid';
-}
-
 export default async function InvoicesPage({
   searchParams,
 }: {
@@ -58,10 +55,10 @@ export default async function InvoicesPage({
 }) {
   const { api, asset, readOnly } = await loadConsoleContext();
   const params = await searchParams;
-  const rawStatus = firstParam(params.status);
-  const statusFilter: InvoiceStatus | 'all' = isInvoiceStatus(rawStatus) ? rawStatus : 'all';
-  const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
-  const customerId = uuidParam(params.customerId);
+  const queryParams = parseInvoiceFilters(params);
+  const { customerId } = queryParams;
+  const statusFilter: InvoiceStatus | 'all' = queryParams.status ?? 'all';
+  const query = queryParams.q ?? '';
   const requestedPage = parsePageParam(firstParam(params.page));
   const offset = (requestedPage - 1) * CONSOLE_PAGE_SIZE;
 
@@ -69,13 +66,7 @@ export default async function InvoicesPage({
   let customer;
   try {
     [data, customer] = await Promise.all([
-      api.getInvoicesPage({
-        ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
-        customerId,
-        ...(query.length > 0 ? { q: query } : {}),
-        limit: CONSOLE_PAGE_SIZE,
-        offset,
-      }),
+      api.getInvoicesPage({ ...queryParams, limit: CONSOLE_PAGE_SIZE, offset }),
       customerId === undefined ? null : api.getCustomer(customerId),
     ]);
   } catch (caught) {
@@ -83,11 +74,6 @@ export default async function InvoicesPage({
   }
 
   const totalPages = totalPagesFor(data.total);
-  const queryParams = {
-    customerId,
-    status: statusFilter !== 'all' ? statusFilter : undefined,
-    q: query.length > 0 ? query : undefined,
-  };
   if (requestedPage > totalPages) {
     redirect(buildPageHref('/invoices', queryParams, totalPages));
   }
@@ -105,6 +91,7 @@ export default async function InvoicesPage({
         actions={
           <>
             <RefreshButton />
+            {data.total > 0 ? <ExportLink list="invoices" query={queryParams} /> : null}
             {readOnly ? null : (
               <Link href="/invoices/new" className={`${ui.btn} ${ui.btnPrimary}`}>
                 <PlusIcon size={16} />

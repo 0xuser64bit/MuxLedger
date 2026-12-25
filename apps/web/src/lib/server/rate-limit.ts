@@ -80,6 +80,15 @@ export class RateLimiter {
     this.entries.set(key, { count: 1, resetAt: nowMs + this.windowMs });
   }
 
+  /** Counts one use and says whether it fits. For limits on use rather than on failures. */
+  take(key: string, nowMs: number = Date.now()): RateLimitDecision {
+    const decision = this.check(key, nowMs);
+    if (decision.allowed) {
+      this.record(key, nowMs);
+    }
+    return decision;
+  }
+
   clear(key: string): void {
     this.entries.delete(key);
   }
@@ -87,11 +96,13 @@ export class RateLimiter {
 
 /**
  * Derives a privacy-preserving throttle key from proxy headers. The raw client
- * IP is hashed and never persisted or logged.
+ * IP is hashed and never persisted or logged. A proxy appends the address it saw
+ * to `X-Forwarded-For`, so only the last entry is not the client's own claim.
  */
 export function clientRateLimitKey(getHeader: (name: string) => string | null): string {
   const forwarded = getHeader('x-forwarded-for');
   const realIp = getHeader('x-real-ip');
-  const raw = (forwarded?.split(',')[0] ?? realIp ?? 'unknown').trim().slice(0, 128) || 'unknown';
+  const raw =
+    (forwarded?.split(',').at(-1) ?? realIp ?? 'unknown').trim().slice(0, 128) || 'unknown';
   return createHash('sha256').update(raw, 'utf8').digest('hex');
 }

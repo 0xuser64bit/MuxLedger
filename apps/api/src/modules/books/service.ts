@@ -4,6 +4,7 @@ import type { Env } from '../../config/env.js';
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, ingestionCursors, refunds, treasuryMovements } from '../../db/schema.js';
 import { ingestionStreamKey } from '../ingestion/stream-key.js';
+import { atLeastZero } from '../reconciliation/net-received.js';
 
 export type BooksStatus = 'balanced' | 'catching_up' | 'mismatch' | 'unchecked';
 
@@ -33,6 +34,14 @@ export interface Books {
     readonly balanceMinor: string;
     readonly lastModifiedLedger: number | null;
     readonly checkedAt: string;
+  } | null;
+  /** What the contract stores about itself, or `null` until it has been read. */
+  readonly treasury: {
+    readonly admin: string;
+    readonly settlementAddress: string;
+    readonly reserveMinor: string;
+    /** What `settle` would send now: the balance above the reserve. */
+    readonly availableToSettleMinor: string | null;
   } | null;
   /** Chain balance minus expected balance. Signed. */
   readonly differenceMinor: string | null;
@@ -174,9 +183,28 @@ export class BooksService {
         expectedBalanceMinor: expected.toString(),
       },
       chain,
+      treasury: readTerms(cursor),
       differenceMinor: difference?.toString() ?? null,
       verifiedThroughLedger: nextLedger === null ? null : nextLedger - 1,
       movements,
     };
   }
+}
+
+function readTerms(cursor: typeof ingestionCursors.$inferSelect | undefined): Books['treasury'] {
+  const admin = cursor?.treasuryAdmin;
+  const settlementAddress = cursor?.treasurySettlementAddress;
+  const reserveMinor = cursor?.treasuryReserveMinor;
+  if (admin == null || settlementAddress == null || reserveMinor == null) {
+    return null;
+  }
+  return {
+    admin,
+    settlementAddress,
+    reserveMinor,
+    availableToSettleMinor:
+      cursor?.balanceMinor == null
+        ? null
+        : atLeastZero(BigInt(cursor.balanceMinor) - BigInt(reserveMinor)).toString(),
+  };
 }

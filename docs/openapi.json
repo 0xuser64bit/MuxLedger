@@ -1,0 +1,3412 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MuxLedger API",
+    "version": "0.1.0",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "description": "Create invoices, get a Stellar address for each, and read what was paid.\n\nAmounts are strings of base units, never JSON numbers. The API never holds a Stellar key and never moves money.\n\nSend `Authorization: Bearer <API_ACCESS_TOKEN>` with every request under `/v1`. Webhooks are signed as described at https://www.standardwebhooks.com, with the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. The same event can arrive more than once, so remember the IDs you have handled.\n\nTo send a customer the checkout page, link to `/pay/{invoice id}` on the web app. The invoice needs an address first.\n\nAny route can also answer 500 `internal_error`, and a body over 64 KiB gets 413 `payload_too_large`. Both use the Error schema."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3001",
+      "description": "Local development"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "The process is up",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "service": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["status", "service"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "The database answers",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "object",
+                      "properties": {
+                        "database": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["database"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["status", "checks"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database does not answer"
+          }
+        }
+      }
+    },
+    "/health/worker": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "The worker keeps up with the chain",
+        "description": "For uptime monitors. `disabled` counts as healthy.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerHealth"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The worker is behind or keeps failing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/customers": {
+      "get": {
+        "tags": ["Customers"],
+        "summary": "List every customer",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Customer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Customers"],
+        "summary": "Create a customer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "externalRef": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`customer_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/customers/{id}": {
+      "get": {
+        "tags": ["Customers"],
+        "summary": "Get a customer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`customer_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices": {
+      "get": {
+        "tags": ["Invoices"],
+        "summary": "List every invoice",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InvoiceWithBalance"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Invoices"],
+        "summary": "Create an invoice",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["customerId", "reference", "amountMinor"],
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Unique."
+                  },
+                  "amountMinor": {
+                    "type": "string",
+                    "pattern": "^[1-9]\\d*$",
+                    "description": "Above zero, in base units."
+                  },
+                  "issueAddress": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Also issue the address to pay, in the same transaction."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewInvoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`customer_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`invoice_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invoices/{id}": {
+      "get": {
+        "tags": ["Invoices"],
+        "summary": "Get an invoice and what was paid",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceWithBalance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invoice_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/checkout/{id}": {
+      "get": {
+        "tags": ["Invoices"],
+        "summary": "What a payer may see of an invoice",
+        "description": "Leaves out the customer. The web app serves it to the public checkout page.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`invoice_not_found` or `checkout_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/destinations": {
+      "get": {
+        "tags": ["Addresses"],
+        "summary": "List every address",
+        "parameters": [
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Destination"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Addresses"],
+        "summary": "Issue an address",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "customerId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "invoiceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "description": "One of the two is required. With an invoice, the customer is the invoice’s."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Destination"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`customer_not_found` or `invoice_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`customer_invoice_mismatch`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/destinations/{id}": {
+      "get": {
+        "tags": ["Addresses"],
+        "summary": "Get an address",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Destination"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`destination_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments": {
+      "get": {
+        "tags": ["Payments"],
+        "summary": "List payments, in chain order",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "destinationId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "unmatched",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "description": "Needs `limit`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Payment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/books": {
+      "get": {
+        "tags": ["Treasury"],
+        "summary": "Compare the records with the balance on chain",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Books"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "tags": ["Treasury"],
+        "summary": "What the worker reads and how far it is",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/metrics": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Metrics in the Prometheus text format",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/deliveries": {
+      "get": {
+        "tags": ["Webhooks"],
+        "summary": "List the latest deliveries",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["pending", "delivered", "failed"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "integer"
+                        },
+                        "delivered": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": ["pending", "delivered", "failed"],
+                      "additionalProperties": false
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WebhookDelivery"
+                      }
+                    }
+                  },
+                  "required": ["enabled", "counts", "items"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/webhooks/deliveries/{id}/retry": {
+      "post": {
+        "tags": ["Webhooks"],
+        "summary": "Send a delivery again that gave up",
+        "description": "It keeps its ID and starts again with a full set of attempts.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDelivery"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`webhook_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`webhook_not_failed` or `webhooks_disabled`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/overview": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Counts, totals and what needs attention",
+        "description": "Made for the console. It may change along with it.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "customers": {
+                          "type": "integer"
+                        },
+                        "invoices": {
+                          "type": "integer"
+                        },
+                        "destinations": {
+                          "type": "integer"
+                        },
+                        "payments": {
+                          "type": "integer"
+                        },
+                        "unmatchedPayments": {
+                          "type": "integer"
+                        },
+                        "invoiceAttributedPayments": {
+                          "type": "integer"
+                        },
+                        "openInvoices": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "customers",
+                        "invoices",
+                        "destinations",
+                        "payments",
+                        "unmatchedPayments",
+                        "invoiceAttributedPayments",
+                        "openInvoices"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "expectedAmountMinor": {
+                          "$ref": "#/components/schemas/AmountMinor"
+                        },
+                        "collectedAmountMinor": {
+                          "$ref": "#/components/schemas/AmountMinor"
+                        },
+                        "outstandingAmountMinor": {
+                          "$ref": "#/components/schemas/AmountMinor"
+                        }
+                      },
+                      "required": [
+                        "expectedAmountMinor",
+                        "collectedAmountMinor",
+                        "outstandingAmountMinor"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "recentPayments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PaymentListItem"
+                      }
+                    },
+                    "attentionInvoices": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InvoiceListItem"
+                      }
+                    }
+                  },
+                  "required": ["counts", "totals", "recentPayments", "attentionInvoices"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/customers": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Search customers",
+        "description": "Made for the console. It may change along with it.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CustomerWithBalance"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "receivedAmountMinor": {
+                          "$ref": "#/components/schemas/AmountMinor"
+                        },
+                        "outstandingAmountMinor": {
+                          "$ref": "#/components/schemas/AmountMinor"
+                        }
+                      },
+                      "required": ["receivedAmountMinor", "outstandingAmountMinor"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["items", "total", "limit", "offset", "totals"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/customers/{id}": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Get a customer with balances",
+        "description": "Made for the console. It may change along with it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerWithBalance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`customer_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/invoices": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Search invoices",
+        "description": "Made for the console. It may change along with it.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["unpaid", "partial", "paid", "overpaid"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/invoices/export": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Every matching invoice, up to 10,000",
+        "description": "Made for the console. It may change along with it. If `total` is larger than the number of items, the list was cut off.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["unpaid", "partial", "paid", "overpaid"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/destinations": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Search addresses",
+        "description": "Made for the console. It may change along with it.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DestinationListItem"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "invoiceLinked": {
+                          "type": "integer"
+                        },
+                        "customerOnly": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": ["invoiceLinked", "customerOnly"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["items", "total", "limit", "offset", "counts"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/payments": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Search payments",
+        "description": "Made for the console. It may change along with it.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attribution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["invoice", "customer", "unmatched"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/operator/payments/export": {
+      "get": {
+        "tags": ["Console"],
+        "summary": "Every matching payment, up to 10,000",
+        "description": "Made for the console. It may change along with it. If `total` is larger than the number of items, the list was cut off.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Text to look for."
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "attribution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["invoice", "customer", "unmatched"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_error`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthorized`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "payment.received": {
+      "post": {
+        "summary": "A payment arrived at one of the treasury’s addresses",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "payment.received"
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string"
+                      },
+                      "customerId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "customerExternalRef": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "invoiceId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "invoiceReference": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "destinationId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "muxedId": {
+                        "type": "string"
+                      },
+                      "fromAddress": {
+                        "type": "string"
+                      },
+                      "amountMinor": {
+                        "$ref": "#/components/schemas/AmountMinor"
+                      },
+                      "assetContractId": {
+                        "type": "string"
+                      },
+                      "txHash": {
+                        "type": "string"
+                      },
+                      "ledger": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "eventId",
+                      "customerId",
+                      "customerExternalRef",
+                      "invoiceId",
+                      "invoiceReference",
+                      "destinationId",
+                      "muxedId",
+                      "fromAddress",
+                      "amountMinor",
+                      "assetContractId",
+                      "txHash",
+                      "ledger"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["type", "timestamp", "data"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Received. Any other answer, or none within 10 seconds, is tried again: 8 attempts over about 31 hours."
+          }
+        }
+      }
+    },
+    "invoice.paid": {
+      "post": {
+        "summary": "An invoice is paid in full",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "invoice.paid"
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "customerId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "customerExternalRef": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "amountMinor": {
+                        "$ref": "#/components/schemas/AmountMinor"
+                      },
+                      "paidAmountMinor": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/AmountMinor"
+                          }
+                        ],
+                        "description": "Received minus refunded."
+                      },
+                      "outstandingAmountMinor": {
+                        "$ref": "#/components/schemas/AmountMinor"
+                      },
+                      "status": {
+                        "$ref": "#/components/schemas/InvoiceStatus"
+                      }
+                    },
+                    "required": [
+                      "invoiceId",
+                      "reference",
+                      "customerId",
+                      "customerExternalRef",
+                      "amountMinor",
+                      "paidAmountMinor",
+                      "outstandingAmountMinor",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["type", "timestamp", "data"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Received. Any other answer, or none within 10 seconds, is tried again: 8 attempts over about 31 hours."
+          }
+        }
+      }
+    },
+    "payment.refunded": {
+      "post": {
+        "summary": "The treasury sent money back",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "payment.refunded"
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "paymentEventId": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "toAddress": {
+                        "type": "string"
+                      },
+                      "amountMinor": {
+                        "$ref": "#/components/schemas/AmountMinor"
+                      },
+                      "assetContractId": {
+                        "type": "string"
+                      },
+                      "txHash": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "paymentEventId",
+                      "toAddress",
+                      "amountMinor",
+                      "assetContractId",
+                      "txHash"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["type", "timestamp", "data"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Received. Any other answer, or none within 10 seconds, is tried again: 8 attempts over about 31 hours."
+          }
+        }
+      }
+    },
+    "treasury.changed": {
+      "post": {
+        "summary": "The contract’s admin, payout address or reserve changed",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "treasury.changed"
+                  },
+                  "timestamp": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "contractId": {
+                        "type": "string"
+                      },
+                      "previous": {
+                        "type": "object",
+                        "properties": {
+                          "admin": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "settlementAddress": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reserveMinor": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/AmountMinor"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["admin", "settlementAddress", "reserveMinor"],
+                        "additionalProperties": false
+                      },
+                      "current": {
+                        "type": "object",
+                        "properties": {
+                          "admin": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "settlementAddress": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reserveMinor": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/AmountMinor"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["admin", "settlementAddress", "reserveMinor"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["contractId", "previous", "current"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["type", "timestamp", "data"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Received. Any other answer, or none within 10 seconds, is tried again: 8 attempts over about 31 hours."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "AmountMinor": {
+        "type": "string",
+        "pattern": "^(0|[1-9]\\d*)$",
+        "description": "A whole number of base units, as a string. XLM has 7 decimals: \"125000000\" is 12.5 XLM.",
+        "examples": ["125000000"]
+      },
+      "SignedAmountMinor": {
+        "type": "string",
+        "pattern": "^(0|-?[1-9]\\d*)$",
+        "description": "As AmountMinor, but may be negative."
+      },
+      "InvoiceStatus": {
+        "type": "string",
+        "enum": ["unpaid", "partial", "paid", "overpaid"]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable. Branch on this, not on the message."
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string",
+                "description": "Also in the x-request-id header and in the server log."
+              }
+            },
+            "required": ["code", "message", "requestId"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false
+      },
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "externalRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your own identifier for the customer. Unique."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "name", "externalRef", "createdAt"],
+        "additionalProperties": false
+      },
+      "CustomerWithBalance": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "externalRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your own identifier for the customer. Unique."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceCount": {
+            "type": "integer"
+          },
+          "receivedAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "outstandingAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "externalRef",
+          "createdAt",
+          "invoiceCount",
+          "receivedAmountMinor",
+          "outstandingAmountMinor"
+        ],
+        "additionalProperties": false
+      },
+      "Invoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "customerId",
+          "reference",
+          "assetContractId",
+          "amountMinor",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "InvoiceWithBalance": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAmountMinor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AmountMinor"
+              }
+            ],
+            "description": "Received minus refunded."
+          },
+          "outstandingAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvoiceStatus"
+          }
+        },
+        "required": [
+          "id",
+          "customerId",
+          "reference",
+          "assetContractId",
+          "amountMinor",
+          "createdAt",
+          "paidAmountMinor",
+          "outstandingAmountMinor",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "InvoiceListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paidAmountMinor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AmountMinor"
+              }
+            ],
+            "description": "Received minus refunded."
+          },
+          "outstandingAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvoiceStatus"
+          },
+          "customerName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "customerId",
+          "reference",
+          "assetContractId",
+          "amountMinor",
+          "createdAt",
+          "paidAmountMinor",
+          "outstandingAmountMinor",
+          "status",
+          "customerName"
+        ],
+        "additionalProperties": false
+      },
+      "NewInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/Destination"
+          }
+        },
+        "required": [
+          "id",
+          "customerId",
+          "reference",
+          "assetContractId",
+          "amountMinor",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "description": "`destination` is present when the request asked for `issueAddress`."
+      },
+      "Destination": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "address": {
+            "type": "string",
+            "description": "The CAP-84 address (W…) to pay."
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "muxedId": {
+            "type": "string",
+            "description": "Unsigned 64-bit integer as a string. It does not fit a JavaScript number."
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "address",
+          "contractId",
+          "muxedId",
+          "customerId",
+          "invoiceId",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "DestinationListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "address": {
+            "type": "string",
+            "description": "The CAP-84 address (W…) to pay."
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "muxedId": {
+            "type": "string",
+            "description": "Unsigned 64-bit integer as a string. It does not fit a JavaScript number."
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "invoiceReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "address",
+          "contractId",
+          "muxedId",
+          "customerId",
+          "invoiceId",
+          "createdAt",
+          "customerName",
+          "invoiceReference"
+        ],
+        "additionalProperties": false
+      },
+      "Payment": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "description": "Unique per payment. Use it to ignore duplicates."
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "muxedId": {
+            "type": "string"
+          },
+          "destinationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fromAddress": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "transactionIndex": {
+            "type": "integer"
+          },
+          "operationIndex": {
+            "type": "integer"
+          },
+          "eventLedgerClosedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ingestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "paymentRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the treasury contract names this payment when refunding it."
+          },
+          "refundedAmountMinor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "contractId",
+          "assetContractId",
+          "muxedId",
+          "destinationId",
+          "invoiceId",
+          "customerId",
+          "fromAddress",
+          "amountMinor",
+          "txHash",
+          "ledger",
+          "transactionIndex",
+          "operationIndex",
+          "eventLedgerClosedAt",
+          "ingestedAt",
+          "paymentRef",
+          "refundedAmountMinor"
+        ],
+        "additionalProperties": false
+      },
+      "PaymentListItem": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "description": "Unique per payment. Use it to ignore duplicates."
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "muxedId": {
+            "type": "string"
+          },
+          "destinationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customerId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fromAddress": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "transactionIndex": {
+            "type": "integer"
+          },
+          "operationIndex": {
+            "type": "integer"
+          },
+          "eventLedgerClosedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ingestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "customerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoiceReference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refundedAmountMinor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "eventId",
+          "contractId",
+          "assetContractId",
+          "muxedId",
+          "destinationId",
+          "invoiceId",
+          "customerId",
+          "fromAddress",
+          "amountMinor",
+          "txHash",
+          "ledger",
+          "transactionIndex",
+          "operationIndex",
+          "eventLedgerClosedAt",
+          "ingestedAt",
+          "customerName",
+          "invoiceReference",
+          "refundedAmountMinor"
+        ],
+        "additionalProperties": false
+      },
+      "Checkout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "paidAmountMinor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AmountMinor"
+              }
+            ],
+            "description": "Received minus refunded."
+          },
+          "outstandingAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InvoiceStatus"
+          },
+          "address": {
+            "type": "string"
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "txHash": {
+                  "type": "string"
+                },
+                "fromAddress": {
+                  "type": "string"
+                },
+                "amountMinor": {
+                  "$ref": "#/components/schemas/AmountMinor"
+                },
+                "refundedAmountMinor": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AmountMinor"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ledger": {
+                  "type": "integer"
+                },
+                "eventLedgerClosedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "txHash",
+                "fromAddress",
+                "amountMinor",
+                "refundedAmountMinor",
+                "ledger",
+                "eventLedgerClosedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "assetContractId",
+          "amountMinor",
+          "paidAmountMinor",
+          "outstandingAmountMinor",
+          "status",
+          "address",
+          "payments"
+        ],
+        "additionalProperties": false
+      },
+      "InvoicePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceListItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "unpaid": {
+                "type": "integer"
+              },
+              "partial": {
+                "type": "integer"
+              },
+              "paid": {
+                "type": "integer"
+              },
+              "overpaid": {
+                "type": "integer"
+              }
+            },
+            "required": ["all", "unpaid", "partial", "paid", "overpaid"],
+            "additionalProperties": false
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "expectedAmountMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              "receivedAmountMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              "outstandingAmountMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              }
+            },
+            "required": ["expectedAmountMinor", "receivedAmountMinor", "outstandingAmountMinor"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["items", "total", "limit", "offset", "counts", "totals"],
+        "additionalProperties": false
+      },
+      "PaymentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentListItem"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "invoice": {
+                "type": "integer"
+              },
+              "customer": {
+                "type": "integer"
+              },
+              "unmatched": {
+                "type": "integer"
+              }
+            },
+            "required": ["all", "invoice", "customer", "unmatched"],
+            "additionalProperties": false
+          },
+          "filteredAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          }
+        },
+        "required": ["items", "total", "limit", "offset", "counts", "filteredAmountMinor"],
+        "additionalProperties": false
+      },
+      "Books": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["balanced", "mismatch", "catching_up", "unchecked"],
+            "description": "`mismatch` means the chain holds more or less than the records explain."
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "object",
+            "properties": {
+              "paymentsMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              "untaggedDepositsMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              "settledMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              "refundedMinor": {
+                "$ref": "#/components/schemas/AmountMinor"
+              },
+              "expectedBalanceMinor": {
+                "$ref": "#/components/schemas/SignedAmountMinor"
+              }
+            },
+            "required": [
+              "paymentsMinor",
+              "untaggedDepositsMinor",
+              "settledMinor",
+              "refundedMinor",
+              "expectedBalanceMinor"
+            ],
+            "additionalProperties": false
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "balanceMinor": {
+                    "$ref": "#/components/schemas/AmountMinor"
+                  },
+                  "lastModifiedLedger": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "checkedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": ["balanceMinor", "lastModifiedLedger", "checkedAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "treasury": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "admin": {
+                    "type": "string"
+                  },
+                  "settlementAddress": {
+                    "type": "string"
+                  },
+                  "reserveMinor": {
+                    "$ref": "#/components/schemas/AmountMinor"
+                  },
+                  "availableToSettleMinor": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AmountMinor"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "admin",
+                  "settlementAddress",
+                  "reserveMinor",
+                  "availableToSettleMinor"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "differenceMinor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignedAmountMinor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedThroughLedger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "eventId": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["settlement", "refund", "untagged_deposit"]
+                },
+                "counterparty": {
+                  "type": "string"
+                },
+                "amountMinor": {
+                  "$ref": "#/components/schemas/AmountMinor"
+                },
+                "txHash": {
+                  "type": "string"
+                },
+                "ledger": {
+                  "type": "integer"
+                },
+                "eventLedgerClosedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "eventId",
+                "kind",
+                "counterparty",
+                "amountMinor",
+                "txHash",
+                "ledger",
+                "eventLedgerClosedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "status",
+          "contractId",
+          "assetContractId",
+          "ledger",
+          "chain",
+          "treasury",
+          "differenceMinor",
+          "verifiedThroughLedger",
+          "movements"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string"
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "assetContractId": {
+            "type": "string"
+          },
+          "rpcUrl": {
+            "type": "string"
+          },
+          "ingestion": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "pollIntervalMs": {
+                "type": "integer"
+              },
+              "confirmationLag": {
+                "type": "integer"
+              },
+              "streamKey": {
+                "type": "string"
+              },
+              "cursor": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "streamKey": {
+                        "type": "string"
+                      },
+                      "nextLedger": {
+                        "type": "integer"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "lastPolledAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lastStatus": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lastErrorCode": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "latestLedger": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "oldestLedger": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "streamKey",
+                      "nextLedger",
+                      "updatedAt",
+                      "lastPolledAt",
+                      "lastStatus",
+                      "lastErrorCode",
+                      "latestLedger",
+                      "oldestLedger"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["enabled", "pollIntervalMs", "confirmationLag", "streamKey", "cursor"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["network", "contractId", "assetContractId", "rpcUrl", "ingestion"],
+        "additionalProperties": false
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "delivered", "failed"]
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "lastResponse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HTTP status of the last answer, or why there was none."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "eventType",
+          "status",
+          "attempts",
+          "lastResponse",
+          "createdAt",
+          "deliveredAt"
+        ],
+        "additionalProperties": false
+      },
+      "WorkerHealth": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok", "disabled", "starting", "stalled", "failing"]
+          }
+        },
+        "required": ["status"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

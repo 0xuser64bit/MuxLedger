@@ -6,10 +6,13 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   transpilePackages: ['@muxledger/stellar'],
   agentRules: false,
+  // The default is 'security', which makes `next dev` write an AGENTS.md.
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {
         source: '/:path*',
+        // The Content-Security-Policy differs per request, so src/proxy.ts sets it.
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },
@@ -17,12 +20,6 @@ const nextConfig: NextConfig = {
           {
             key: 'Strict-Transport-Security',
             value: 'max-age=63072000; includeSubDomains',
-          },
-          {
-            key: 'Content-Security-Policy',
-            // Browsers may talk to this site and to Stellar testnet, nothing else.
-            value:
-              "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; connect-src 'self' https://soroban-testnet.stellar.org https://friendbot.stellar.org",
           },
           {
             key: 'Permissions-Policy',

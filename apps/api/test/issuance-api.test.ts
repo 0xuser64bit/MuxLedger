@@ -135,6 +135,58 @@ describe('POST /v1/customers and GET /v1/customers/:id', () => {
   });
 });
 
+describe('POST /v1/invoices with issueAddress', () => {
+  const post = (app: ReturnType<typeof buildApp>, payload: object) =>
+    app.inject({ method: 'POST', url: '/v1/invoices', headers: AUTH_HEADERS, payload });
+
+  it('creates the invoice and its address in one request', async () => {
+    const app = makeProductApp();
+    const customerId = (await createCustomer(app)).json<{ id: string }>().id;
+    const response = await post(app, {
+      customerId,
+      reference: 'INV-001',
+      amountMinor: '1000',
+      issueAddress: true,
+    });
+
+    expect(response.statusCode).toBe(201);
+    const { id, destination } = response.json<{ id: string; destination: { id: string } }>();
+    expect(destination).toMatchObject({ invoiceId: id, customerId, address: W_SEVEN });
+    const stored = await app.inject({
+      url: `/v1/destinations/${destination.id}`,
+      headers: AUTH_HEADERS,
+    });
+    expect(stored.json()).toEqual(destination);
+  });
+
+  it('keeps nothing when no address can be issued', async () => {
+    // The generator only ever returns 7, which the first invoice takes.
+    const app = makeProductApp();
+    const customerId = (await createCustomer(app)).json<{ id: string }>().id;
+    const input = { customerId, amountMinor: '1000', issueAddress: true };
+    expect((await post(app, { ...input, reference: 'INV-001' })).statusCode).toBe(201);
+
+    const failed = await post(app, { ...input, reference: 'INV-002' });
+    expect(failed.statusCode).toBe(500);
+    expect(failed.json()).toMatchObject({ error: { code: 'destination_allocation_failed' } });
+    const retried = await post(app, { ...input, reference: 'INV-002', issueAddress: false });
+    expect(retried.statusCode).toBe(201);
+    expect(retried.json()).not.toHaveProperty('destination');
+  });
+
+  it('rejects a flag that is not a boolean', async () => {
+    const app = makeProductApp();
+    const customerId = (await createCustomer(app)).json<{ id: string }>().id;
+    const response = await post(app, {
+      customerId,
+      reference: 'INV-001',
+      amountMinor: '1',
+      issueAddress: 'yes',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+});
+
 describe('POST /v1/invoices and GET /v1/invoices/:id', () => {
   it('creates and retrieves an invoice with the configured asset and exact amount strings', async () => {
     const app = makeProductApp();

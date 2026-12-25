@@ -69,7 +69,7 @@ export default async function NewInvoicePage({
       <BackLink href="/invoices">Invoices</BackLink>
       <PageHeader
         title="New invoice"
-        description="It is marked paid when the money arrives, never by hand."
+        description="It gets its own payment address, and is marked paid when the money arrives."
       />
 
       <div className={formStyles.layout}>

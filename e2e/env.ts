@@ -13,6 +13,9 @@ export const E2E_ASSET_CONTRACT_ID = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2
 
 export const E2E_OPERATOR_PASSWORD = 'e2e-operator-password-123';
 
+/** Seeded as given up, so the console has something to send again. */
+export const E2E_FAILED_DELIVERY = 'msg_10000000-0000-4000-8000-000000000001';
+
 /** Shared server-side environment for the hermetic E2E stack. */
 export const E2E_ENV = {
   NODE_ENV: 'development',
@@ -27,9 +30,13 @@ export const E2E_ENV = {
   INGESTION_ENABLED: 'false',
   INGESTION_POLL_INTERVAL_MS: '5000',
   INGESTION_CONFIRMATION_LAG: '1',
+  // No worker runs here, so nothing is ever sent to it.
+  WEBHOOK_URL: 'https://webhooks.example.test/',
+  WEBHOOK_SECRET: 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
   ASSET_CODE: 'XLM',
   ASSET_DECIMALS: '7',
   DEMO_READ_ONLY_ENABLED: 'true',
   SANDBOX_ENABLED: 'true',
+  SITE_URL: 'https://muxledger.example',
   API_BASE_URL: `http://127.0.0.1:${E2E_API_PORT}`,
 } as const;

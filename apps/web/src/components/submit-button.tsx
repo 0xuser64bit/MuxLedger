@@ -10,15 +10,17 @@ import ui from './ui.module.css';
 export function SubmitButton({
   children,
   pendingText,
+  variant = 'primary',
 }: {
   readonly children: ReactNode;
   readonly pendingText: string;
+  readonly variant?: 'primary' | 'secondary';
 }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      className={`${ui.btn} ${ui.btnPrimary}`}
+      className={`${ui.btn} ${variant === 'primary' ? ui.btnPrimary : ui.btnSecondary}`}
       aria-disabled={pending}
       onClick={(event) => {
         if (pending) {

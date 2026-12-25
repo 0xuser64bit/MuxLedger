@@ -224,6 +224,7 @@ describe('createApiClient writes', () => {
       assetContractId: INVOICE.assetContractId,
       amountMinor: INVOICE.amountMinor,
       createdAt: INVOICE.createdAt,
+      destination: { address: DESTINATION.address },
     };
     nextBody = createdInvoice;
     await expect(
@@ -233,6 +234,8 @@ describe('createApiClient writes', () => {
         amountMinor: '10000000',
       }),
     ).resolves.toEqual(createdInvoice);
+    // Without its address nobody could pay it.
+    expect(JSON.parse(String(calls[1]?.init?.body))).toMatchObject({ issueAddress: true });
 
     nextBody = DESTINATION;
     await expect(client.createDestination({ invoiceId: INVOICE.id })).resolves.toEqual(DESTINATION);
@@ -376,6 +379,7 @@ describe('createApiClient operator views', () => {
     invoiceReference: INVOICE.reference,
   };
   const PAYMENT_ITEM = {
+    refundedAmountMinor: null,
     ...PAYMENT,
     customerName: 'Acme',
     invoiceReference: INVOICE.reference,
@@ -480,6 +484,8 @@ describe('createApiClient operator views', () => {
     await client.getInvoicesPage({ customerId, limit: 10 });
     await client.getDestinationsPage({ customerId });
     await client.getPaymentsPage({ customerId });
+    await client.exportPayments({ q: 'tx', customerId, attribution: 'invoice' });
+    await client.exportInvoices({ status: 'partial' });
 
     expect(calls).toEqual([
       'https://api.example.test/v1/operator/overview',
@@ -491,7 +497,47 @@ describe('createApiClient operator views', () => {
       `https://api.example.test/v1/operator/invoices?customerId=${customerId}&limit=10`,
       `https://api.example.test/v1/operator/destinations?customerId=${customerId}`,
       `https://api.example.test/v1/operator/payments?customerId=${customerId}`,
+      `https://api.example.test/v1/operator/payments/export?q=tx&customerId=${customerId}&attribution=invoice`,
+      'https://api.example.test/v1/operator/invoices/export?status=partial',
     ]);
+  });
+
+  it('lists failed webhooks and sends one again without a body', async () => {
+    const calls: { url: string; init?: RequestInit | undefined }[] = [];
+    const delivery = {
+      id: 'msg_1',
+      eventType: 'invoice.paid',
+      status: 'pending',
+      attempts: 0,
+      lastResponse: '500',
+      createdAt: '2026-12-16T00:00:00.000Z',
+      deliveredAt: null,
+    };
+    const client = createApiClient({
+      baseUrl: 'https://api.example.test',
+      token: 'secret-token-value',
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return url.endsWith('/retry')
+          ? jsonResponse(delivery)
+          : jsonResponse({
+              enabled: true,
+              counts: { pending: 0, delivered: 0, failed: 1 },
+              items: [{ ...delivery, status: 'failed', attempts: 8 }],
+            });
+      },
+    });
+
+    await expect(
+      client.getWebhookDeliveries({ status: 'failed', limit: 100 }),
+    ).resolves.toMatchObject({ counts: { failed: 1 } });
+    await expect(client.retryWebhookDelivery('msg_1')).resolves.toEqual(delivery);
+    expect(calls.map(({ url }) => url)).toEqual([
+      'https://api.example.test/v1/webhooks/deliveries?status=failed&limit=100',
+      'https://api.example.test/v1/webhooks/deliveries/msg_1/retry',
+    ]);
+    // A JSON content type with no body is an invalid request to the API.
+    expect(calls[1]?.init?.headers).not.toHaveProperty('content-type');
   });
 
   it('rejects malformed operator payloads', async () => {
