@@ -3,7 +3,6 @@
 **Give every invoice its own Stellar address, and prove the books match the chain.**
 
 [Try it live](https://muxledger-sigma.vercel.app) (no wallet, no signup) ·
-[57-second video](https://muxledger-sigma.vercel.app/demo.mp4) ·
 [Run it yourself](#run-it-yourself) ·
 [Proof on testnet](#proof-on-testnet) ·
 [Limits](#limits)
@@ -118,8 +117,26 @@ pnpm dev            # API on 3001, web on 3000
 pnpm dev:worker     # reads the chain when INGESTION_ENABLED=true
 ```
 
-For servers, `docker-compose.deploy.yml` runs the API and worker. Run
-`node dist/db/migrate-cli.js` in the API image before the first start.
+### Deploy the API and worker
+
+`docker-compose.deploy.yml` runs the API and worker against `./data`. Copy
+`.env.example` to `.env`, set real secrets, then:
+
+```bash
+docker compose -f docker-compose.deploy.yml build
+docker compose -f docker-compose.deploy.yml run --rm api node dist/db/migrate-cli.js
+docker compose -f docker-compose.deploy.yml up -d
+```
+
+`apps/web` is a standard Next.js app. Build it with
+`pnpm --filter @muxledger/web build` and start it with
+`pnpm --filter @muxledger/web start`, using the variables in
+[`apps/web/.env.example`](apps/web/.env.example).
+
+### Working on the code
+
+The invariants that are easy to break are listed in
+[Architecture](docs/architecture.md#working-rules).
 
 ## Proof on testnet
 
@@ -161,30 +178,32 @@ Delivery is at least once. Use the `webhook-id` header to ignore repeats.
 Every `/v1` route needs `Authorization: Bearer <API_ACCESS_TOKEN>`. Amounts are
 strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 
-| Route                                     | What it does                                               |
-| ----------------------------------------- | ---------------------------------------------------------- |
-| `POST /v1/customers`, `GET /v1/customers` | Create and list customers                                  |
-| `POST /v1/invoices`, `GET /v1/invoices`   | Create and list invoices with paid and outstanding amounts |
-| `POST /v1/destinations`                   | Issue an address for an invoice or a customer              |
-| `GET /v1/payments`                        | List payments. Filter by invoice, customer or `unmatched`  |
-| `GET /v1/books`                           | Compare the ledger with the chain                          |
-| `GET /v1/webhooks/deliveries`             | List webhook attempts                                      |
-| `GET /v1/status`                          | Show how far the chain has been read                       |
-| `GET /health`, `GET /ready`               | Public probes                                              |
+| Route                                                                       | What it does                                                       |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/:id`          | Create, list and show customers                                    |
+| `POST /v1/invoices`, `GET /v1/invoices`, `GET /v1/invoices/:id`             | Create and list invoices with paid and outstanding amounts         |
+| `POST /v1/destinations`, `GET /v1/destinations`, `GET /v1/destinations/:id` | Issue, list and show address for an invoice or customer            |
+| `GET /v1/payments`                                                          | List payments. Filter by invoice, customer, address or `unmatched` |
+| `GET /v1/checkout/:id`                                                      | Checkout data for an invoice, used by the web server               |
+| `GET /v1/books`                                                             | Compare the ledger with the chain                                  |
+| `GET /v1/webhooks/deliveries`                                               | List webhook attempts                                              |
+| `GET /v1/status`                                                            | Show how far the chain has been read                               |
+| `GET /v1/operator/*`                                                        | Paginated, searchable console read models                          |
+| `GET /health`, `GET /ready`                                                 | Public probes                                                      |
 
 ## Code
 
 | Path                                   | What is there                                                       |
 | -------------------------------------- | ------------------------------------------------------------------- |
-| [`contracts`](contracts)               | The treasury contract in Rust, with tests                           |
+| [`contracts`](contracts)               | The treasury contract in Rust, with tests and deployment notes      |
 | [`packages/stellar`](packages/stellar) | Everything that touches the Stellar SDK: addresses, events, signing |
 | [`packages/domain`](packages/domain)   | Exact amounts and invoice status                                    |
 | [`apps/api`](apps/api)                 | API, chain reader and webhook sender on SQLite                      |
 | [`apps/web`](apps/web)                 | Landing page, checkout and operator console                         |
 | [`scripts/demo.ts`](scripts/demo.ts)   | `pnpm demo` and `pnpm demo:check`                                   |
 
-[docs/architecture.md](docs/architecture.md) explains the decisions.
-[AGENTS.md](AGENTS.md) is the short version for coding agents.
+[Architecture](docs/architecture.md) explains the design decisions.
+[Security](SECURITY.md) covers the threat model and invariants.
 
 ## Limits
 

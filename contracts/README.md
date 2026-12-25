@@ -31,10 +31,15 @@ pnpm contracts:check   # format, clippy, tests, WASM build
 ```
 
 The build that `pnpm demo` deploys is committed at
-`artifacts/muxledger_treasury.wasm`. Its SHA-256 is
-`2be877d264a1692b1931b6460474aa90e7a0e3203b4f58a363eac570a3d603e1`.
+[`contracts/artifacts/muxledger_treasury.wasm`](artifacts/muxledger_treasury.wasm).
+Its SHA-256 is `2be877d264a1692b1931b6460474aa90e7a0e3203b4f58a363eac570a3d603e1`.
+After changing the contract, run `pnpm contracts:build`, copy
+`contracts/target/wasm32v1-none/release/muxledger_treasury.wasm` to
+`contracts/artifacts/muxledger_treasury.wasm`, and run `pnpm demo:check`.
 
 ## Deploy your own
+
+From the repository root:
 
 ```bash
 stellar contract deploy \
@@ -49,6 +54,3 @@ stellar contract deploy \
 - Code upload: `d212f0e76c52ef98f42ec79f09736333b7e4427e89241ee068b3c90c6bb508a7`
 - Deployment: `d877041cd2fb680dfbfdb5e3f727e6f13cd6549be02ba8e19c163f4d527f9e34`
 - Reserve of 5 XLM: `8917c7584b370d5c9c07e11578b92877bd806b1ba963b7008449fc8275060073`
-
-An earlier contract, `CANKXLP3PULIC7SXF5QD6ANZZOVCW2LM6ADK6UQSEZFMWRRGMBY77BAW`,
-could receive money and not pay it out. This one replaced it.

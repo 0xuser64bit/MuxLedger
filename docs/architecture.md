@@ -45,6 +45,9 @@ up events, so it does not check that the payment exists or that the refund is
 smaller. It guarantees only that one reference is used once. The console limits
 the amount to what was paid.
 
+Contract error codes, build steps and deployment details are in
+[`contracts/README.md`](../contracts/README.md).
+
 ## Reading the chain
 
 The worker is the only process that writes payments.
@@ -116,6 +119,21 @@ cookie, or nothing at all on public pages.
   kept in the tab's session storage. The server never sees a Stellar key.
 - **Read-only demo** (`/demo`): every server action that writes rejects this
   session. Settling still works, because it needs no permission from anyone.
+
+## Working rules
+
+- Money is a canonical decimal string of base units or a `bigint`, never a
+  `number`. The `u64` in an address is a decimal string too.
+- Only `packages/stellar` imports `@stellar/stellar-sdk`. Browser code uses
+  `@muxledger/stellar/client`.
+- The server holds no Stellar keys. Payments, settlements and refunds are signed
+  in the browser.
+- The worker may stop but never skip. Advance the cursor only after every event
+  in the range is recorded.
+- A payment, its effect on an invoice and its webhook are written in one
+  transaction.
+- In the web app, yellow (`--money`) means money confirmed on Stellar and nothing
+  else.
 
 ## Choices worth knowing
 
