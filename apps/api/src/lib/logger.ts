@@ -12,6 +12,17 @@ export type { Logger } from 'pino';
 
 type LoggerConfig = Pick<Env, 'NODE_ENV' | 'LOG_LEVEL'>;
 
+/**
+ * Logs the route, not the address: the ID in a checkout address is what opens
+ * it, and searches contain customer names.
+ */
+function serializeRequest(request: {
+  readonly method?: string;
+  readonly routeOptions?: { readonly url?: string | undefined };
+}): Record<string, unknown> {
+  return { method: request.method, route: request.routeOptions?.url ?? 'unknown' };
+}
+
 const REDACT_PATHS = [
   'authorization',
   'cookie',
@@ -49,6 +60,7 @@ export function createLogger(config: LoggerConfig, destination?: DestinationStre
       env: config.NODE_ENV,
     },
     timestamp: stdTimeFunctions.isoTime,
+    serializers: { req: serializeRequest },
     redact: {
       paths: REDACT_PATHS,
       censor: '[REDACTED]',
