@@ -4,18 +4,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { loginAsOperator } from './session';
 
 /** Seeded: INV-2106 is unpaid, INV-2102 is paid with a partial refund. */
-const UNPAID_REFERENCE = 'INV-2106';
+const UNPAID_CHECKOUT = '/pay/d57f9ddf-ea08-4132-a863-04f969ff36e1';
 const PAID_INVOICE = '/invoices/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30';
 
 async function openUnpaidCheckout(page: Page): Promise<string> {
-  await page.goto('/demo?next=/invoices');
-  await page.getByRole('link', { name: UNPAID_REFERENCE, exact: true }).click();
-  const checkout = await page.getByRole('link', { name: 'Open checkout' }).getAttribute('href');
   // The page polls every few seconds; the tests move its clock instead of waiting.
   await page.clock.install();
-  await page.goto(checkout ?? '');
+  await page.goto(UNPAID_CHECKOUT);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/18\.00 XLM\s*to pay/);
-  return (checkout ?? '').replace('/pay/', '/api/checkout/');
+  return UNPAID_CHECKOUT.replace('/pay/', '/api/checkout/');
 }
 
 /**
@@ -34,7 +31,7 @@ async function pollUntil(page: Page, assertion: () => Promise<void>): Promise<vo
   }).toPass({ timeout: 15_000 });
 }
 
-test.describe('checkout under a bad network', () => {
+test.describe('checkout under a bad network', { tag: '@public' }, () => {
   test('ignores broken updates and shows the next good one', async ({ page }) => {
     const api = await openUnpaidCheckout(page);
     const unpaid = (await (await page.request.get(api)).json()) as object;
@@ -208,11 +205,26 @@ test.describe('console frame', () => {
   });
 });
 
-test('every page passes axe and fits its window, on a phone and a desktop', async ({ page }) => {
-  test.setTimeout(120_000);
-  await loginAsOperator(page);
-  const paths = [
-    '/',
+test.describe('every page passes axe and fits its window, on a phone and a desktop', () => {
+  const check = async (page: Page, path: string): Promise<void> => {
+    for (const width of [320, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      // Half faded in, text has too little contrast.
+      await settleAnimations(page);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect.soft(violations, `${path} at ${width}px`).toEqual([]);
+      const overflow = await page.evaluate<number>(
+        'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+      );
+      expect.soft(overflow, `${path} scrolls sideways at ${width}px`).toBe(0);
+    }
+  };
+
+  for (const path of ['/', '/login', '/nowhere', UNPAID_CHECKOUT]) {
+    test(path, { tag: '@public' }, ({ page }) => check(page, path));
+  }
+  for (const path of [
     '/overview',
     '/invoices',
     PAID_INVOICE,
@@ -225,19 +237,10 @@ test('every page passes axe and fits its window, on a phone and a desktop', asyn
     '/customers/new',
     '/destinations/new',
     PAID_INVOICE.replace('/invoices/', '/pay/'),
-  ];
-  for (const width of [320, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const path of paths) {
-      await page.goto(path);
-      // Half faded in, text has too little contrast.
-      await settleAnimations(page);
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      expect.soft(violations, `${path} at ${width}px`).toEqual([]);
-      const overflow = await page.evaluate<number>(
-        'document.documentElement.scrollWidth - document.documentElement.clientWidth',
-      );
-      expect.soft(overflow, `${path} scrolls sideways at ${width}px`).toBe(0);
-    }
+  ]) {
+    test(path, async ({ page }) => {
+      await loginAsOperator(page);
+      await check(page, path);
+    });
   }
 });

@@ -1,12 +1,13 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
-import { E2E_API_PORT, E2E_DB_PATH, E2E_ENV, E2E_OPERATOR_PASSWORD, E2E_WEB_PORT } from './e2e/env';
+import { E2E_API_PORT, E2E_DB_PATH, E2E_ENV, E2E_WEB_PORT } from './e2e/env';
 
+/** Runs against the production builds, so `pnpm build` has to come first. */
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.ts',
-  fullyParallel: false,
-  workers: 1,
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
   retries: process.env.CI ? 1 : 0,
   timeout: 45_000,
   expect: { timeout: 10_000 },
@@ -15,9 +16,16 @@ export default defineConfig({
     baseURL: `http://localhost:${E2E_WEB_PORT}`,
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'chromium', use: devices['Desktop Chrome'] },
+    { name: 'firefox', use: devices['Desktop Firefox'] },
+    // Safari refuses the Secure session cookie over plain HTTP, even on localhost,
+    // so it covers what the public sees: the landing page and the checkout.
+    { name: 'webkit', use: devices['Desktop Safari'], grep: /@public/ },
+  ],
   webServer: [
     {
-      command: 'pnpm exec tsx apps/api/src/server.ts',
+      command: 'node apps/api/dist/server.js',
       url: `http://127.0.0.1:${E2E_API_PORT}/ready`,
       timeout: 60_000,
       reuseExistingServer: false,
@@ -29,16 +37,11 @@ export default defineConfig({
       },
     },
     {
-      command: `pnpm --filter @muxledger/web dev`,
+      command: 'pnpm --filter @muxledger/web start',
       url: `http://localhost:${E2E_WEB_PORT}/login`,
-      timeout: 120_000,
+      timeout: 60_000,
       reuseExistingServer: false,
-      env: {
-        ...E2E_ENV,
-        PORT: String(E2E_WEB_PORT),
-      },
+      env: { ...E2E_ENV, NODE_ENV: 'production' },
     },
   ],
 });
-
-export { E2E_OPERATOR_PASSWORD };
