@@ -120,7 +120,15 @@ pnpm dev:worker     # reads the chain when INGESTION_ENABLED=true
 ### Deploy the API and worker
 
 `docker-compose.deploy.yml` runs the API and worker against `./data`. Copy
-`.env.example` to `.env`, set real secrets, then:
+`.env.example` to `.env` in this directory and set:
+
+- `API_ACCESS_TOKEN` to a secret of your own
+- `STELLAR_CONTRACT_ID` to [your own treasury](contracts/README.md#deploy-your-own).
+  The example names ours, and money sent there is not yours
+- `INGESTION_ENABLED=true` and `INGESTION_START_LEDGER` to the ledger of its
+  deployment, or no payment is ever read
+
+Then:
 
 ```bash
 docker compose -f docker-compose.deploy.yml build
@@ -189,8 +197,10 @@ curl -X POST "$API/v1/invoices" \
   -d '{"customerId":"…","reference":"INV-1","amountMinor":"125000000","issueAddress":true}'
 ```
 
-[`docs/openapi.json`](docs/openapi.json) describes every route, error and webhook
-in the OpenAPI format. A test compares it with what the API really sends.
+Send your customer `<web app>/pay/<invoice id>`, or put the address in your own page.
+
+[`docs/openapi.json`](docs/openapi.json) describes the routes and webhooks in the
+OpenAPI format. A test compares it with what the API really sends.
 
 Every `/v1` route needs `Authorization: Bearer <API_ACCESS_TOKEN>`. Amounts are
 strings of base units (1 XLM is `"10000000"`), so nothing is rounded.

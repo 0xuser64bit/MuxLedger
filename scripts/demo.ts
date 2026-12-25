@@ -241,12 +241,12 @@ async function takePayments(api: ApiCall, treasuryId: string): Promise<Map<strin
   );
 
   const stranger = keypairSigner(await stellar.createTestAccount());
-  await stellar.transfer(stranger, {
+  const stray = await stellar.transfer(stranger, {
     assetContractId: XLM,
     to: formatMuxedContractAddress(treasuryId, '424242'),
     amountMinor: xlm(3),
   });
-  say('  3 XLM to an address nobody issued, which should show up as unmatched');
+  say(`  3 XLM to an address nobody issued, so it has no owner  ${txLink(stray)}`);
   return new Map(entries);
 }
 
@@ -408,6 +408,7 @@ MuxLedger is running on Stellar testnet.
   Try it as a payer     http://localhost:3000
   Operator console      http://localhost:3000/login
   Operator password     ${state.password}
+  Admin key, to refund  "adminSecret" in .demo/state.json (import it into a wallet)
 
 Press Ctrl+C to stop. Your treasury and data stay in .demo/ for next time.`);
 }

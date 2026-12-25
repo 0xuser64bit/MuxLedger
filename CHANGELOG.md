@@ -25,14 +25,22 @@ before the web app. See [Release](docs/operations.md#release).
 
 - New invoices in the console get their address at once.
 - The API and worker refuse to start on a database that is not migrated.
-- Backups are checked before they are reported as done.
+- Backups are checked before they are reported as done, and are one file.
+- Requests are logged with their route instead of their address, which contained
+  the ID that opens a checkout.
+- A checkout shows what was refunded.
 - The web server logs failed API requests and unhandled errors as JSON.
+
+### Fixed
+
+- `pnpm db:backup <file>` ignored the file name and wrote to a file called `--`.
 
 ### Security
 
 - Pages run only scripts with a nonce made for each request.
 - Limits on sign-ins and test invoices can no longer be avoided with a forged
-  `X-Forwarded-For` header. Checkout requests are limited too.
+  `X-Forwarded-For` header. So are the updates
+  a checkout page asks for.
 - Updated `axios`, `semver` and `esbuild` for known vulnerabilities.
 
 ## 23 December 2026

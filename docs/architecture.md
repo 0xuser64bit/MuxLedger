@@ -154,7 +154,7 @@ it is behind, so a release cannot half work.
 
 - **SQLite, one worker.** Enough for one business, and `pnpm demo` needs no
   database server. Several workers would need a lock on the cursor.
-- **Polling.** The RPC has no push. A poll every two seconds adds little to the
-  five seconds a ledger takes.
+- **Polling.** The RPC has no push. A poll every five seconds is about as often
+  as a ledger closes.
 - **A new contract instead of upgrades.** The treasury has no upgrade function,
   so its rules cannot change under a payer. Moving means a new address base.

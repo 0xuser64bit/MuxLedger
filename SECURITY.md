@@ -79,8 +79,8 @@ payers a false address, so protect the web server as you would a payment page.
   Redirects after sign-in stay on the site. Every page and action checks the
   session again.
 - **Public pages.** Checkout shows no customer data. Sandbox invoices are limited
-  per visitor and in total, and belong to one separate customer. Checkout requests
-  are limited per visitor. Read-only
+  per visitor and in total, and belong to one separate customer. The updates an
+  open checkout asks for are limited per visitor. Read-only
   sessions are rejected by every action that writes.
 - **Browser signing.** Throwaway testnet keys stay in the tab's session storage.
   Wallet keys never leave the wallet. The content security policy runs only

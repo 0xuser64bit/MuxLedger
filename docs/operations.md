@@ -102,12 +102,13 @@ dc exec api node dist/db/backup-cli.js "/app/data/backup-$(date -u +%Y%m%dT%H%M%
 
 This makes a consistent copy while everything runs, opens it, and checks its
 integrity. It exits with 1 if any of that fails. Outside Docker, use
-`pnpm db:backup <file>`.
+`pnpm db:backup <file>` with an absolute path.
 
-Nothing schedules backups for you. A line for `crontab -e` that keeps two weeks:
+Nothing schedules backups for you. A line for the crontab of root, who may
+delete the container's files, that keeps two weeks (adjust the path):
 
 ```text
-15 3 * * * cd ~/muxledger && docker compose -f docker-compose.deploy.yml exec -T api node dist/db/backup-cli.js "/app/data/backup-$(date -u +\%Y\%m\%d).db" && find data -name 'backup-*.db' -mtime +14 -delete
+15 3 * * * cd /srv/muxledger && docker compose -f docker-compose.deploy.yml exec -T api node dist/db/backup-cli.js "/app/data/backup-$(date -u +\%Y\%m\%d).db" && find data -name 'backup-*.db' -mtime +14 -delete
 ```
 
 Copy the files to another machine as well. The chain can give back payments, but
@@ -117,8 +118,8 @@ To restore:
 
 ```bash
 dc stop
-mkdir -p data/broken && mv data/muxledger.db* data/broken/
-cp data/backup-20261225.db data/muxledger.db
+sudo mkdir -p data/broken && sudo mv data/muxledger.db* data/broken/
+sudo cp data/backup-20261225.db data/muxledger.db
 sudo chown 1000:1000 data/muxledger.db
 dc run --rm api node dist/db/migrate-cli.js
 dc up -d --wait
@@ -157,7 +158,7 @@ Alerts worth having:
 Logs are one JSON object per line on standard output, from all three programs.
 `requestId` in an error answer, `x-request-id` in its headers, `reqId` in the API
 log and `apiRequestId` in the web log are the same value. Tokens and checkout
-links are not logged.
+links are not logged; requests appear with their route, such as `/v1/checkout/:id`.
 
 ```bash
 dc logs --since 1h worker | grep '"level":[56]0'
@@ -169,15 +170,17 @@ Start with `dc ps`, then `GET /v1/status`. `lastErrorCode` there, or on the
 Network page of the console, says why the worker is not moving. The worker never
 skips a ledger it cannot read, so it stays where it is until the cause is gone.
 
-| `lastErrorCode`                           | Cause and what to do                                                                                            |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| RPC errors, timeouts                      | The RPC is down or slow. The worker keeps trying. If it lasts, set another `STELLAR_RPC_URL` and run `dc up -d` |
-| `INGESTION_RETENTION_GAP`                 | See [below](#ingestion_retention_gap)                                                                           |
-| `INGESTION_START_LEDGER_OUT_OF_RETENTION` | `INGESTION_START_LEDGER` is older than what the RPC keeps. Use an RPC with a longer history once                |
-| `INGESTION_CURSOR_AHEAD`                  | The RPC is behind what was already read, or testnet was [reset](#testnet-was-reset)                             |
-| `INGESTION_TRANSACTION_UNVERIFIED`        | The RPC cannot show the transaction of an event yet. If it lasts, set another RPC                               |
-| `INGESTION_TRANSACTION_MISMATCH`          | Event and transaction disagree. Do not work around it. Compare with another RPC and an explorer                 |
-| `INGESTION_NO_PROGRESS`, `…_UNEXPECTED_…` | The RPC sent something it should not. Set another RPC. If it stays, open an issue with the log line             |
+| `lastErrorCode`                           | Cause and what to do                                                                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STELLAR_RPC_ERROR`                       | The RPC is down or slow. The worker keeps trying. If it lasts, set another `STELLAR_RPC_URL` and run `dc up -d`                                   |
+| `INGESTION_RETENTION_GAP`                 | See [below](#ingestion_retention_gap)                                                                                                             |
+| `INGESTION_START_LEDGER_OUT_OF_RETENTION` | `INGESTION_START_LEDGER` is older than what the RPC keeps. Use an RPC with a longer history once                                                  |
+| `INGESTION_CURSOR_AHEAD`                  | The RPC is behind what was already read, or testnet was [reset](#testnet-was-reset)                                                               |
+| `INGESTION_TRANSACTION_UNVERIFIED`        | The RPC cannot show the transaction of an event yet. If it lasts, set another RPC                                                                 |
+| `INGESTION_TRANSACTION_MISMATCH`          | Event and transaction disagree. Do not work around it. Compare with another RPC and an explorer                                                   |
+| `INVALID_SAC_EVENT`                       | A transfer or treasury event does not have the expected shape. Look it up on an explorer and open an issue. Stellar or the asset may have changed |
+| `INGESTION_INVALID_CURSOR`                | The stored position is damaged. Restore the latest backup                                                                                         |
+| `INGESTION_NO_PROGRESS`, `…_UNEXPECTED_…` | The RPC sent something it should not. Set another RPC. If it stays, open an issue with the log line                                               |
 
 ### `INGESTION_RETENTION_GAP`
 
@@ -228,7 +231,7 @@ and `INGESTION_START_LEDGER`, and follow
 | `API_ACCESS_TOKEN`               | Change it in `.env`, run `dc up -d`, then change it in the web app and redeploy. The console and checkout show errors until both match   |
 | `DASHBOARD_PASSWORD`             | Change it in the web app and redeploy. Sessions that are open stay valid for up to 12 hours; change `SESSION_SECRET` too to end them now |
 | `SESSION_SECRET`                 | Change it in the web app and redeploy. Everyone has to sign in again                                                                     |
-| `WEBHOOK_SECRET`                 | Change it in `.env` and in your receiver. Deliveries your receiver rejects in between are tried again                                    |
+| `WEBHOOK_SECRET`                 | Change it in `.env`, run `dc up -d`, and change it in your receiver. Deliveries your receiver rejects in between are tried again         |
 | Treasury admin or payout account | See the next section                                                                                                                     |
 
 ## Manage the contract
