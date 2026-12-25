@@ -5,7 +5,7 @@ import { GET as getCheckout } from '../src/app/api/checkout/[id]/route.js';
 import { GET as getHealth } from '../src/app/api/health/route.js';
 import robots from '../src/app/robots.js';
 import sitemap from '../src/app/sitemap.js';
-import { siteUrl } from '../src/config/site.js';
+import { publicSiteUrl, siteUrl } from '../src/config/site.js';
 import { createOperatorApiClient } from '../src/lib/server/operator-api.js';
 import { signSessionToken } from '../src/lib/server/session.js';
 import { proxy } from '../src/proxy.js';
@@ -106,6 +106,14 @@ describe('GET /api/health', () => {
     ]);
   });
 
+  it('keeps the path of an API that is not at the root of its host', async () => {
+    vi.stubEnv('API_BASE_URL', 'https://host.example/muxledger/');
+    await check(async () => json({ status: 'ok' }));
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe(
+      'https://host.example/muxledger/health/worker',
+    );
+  });
+
   it('reports a bad configuration without naming it', async () => {
     vi.stubEnv('SESSION_SECRET', 'short');
     expect(await check(async () => json({ status: 'ok' }))).toEqual([
@@ -181,6 +189,7 @@ describe('site address', () => {
     expect(siteUrl({ SITE_URL: '', ...vercel }).href).toBe('https://muxledger.example/');
     expect(siteUrl({ SITE_URL: 'javascript:alert(1)' }).href).toBe('http://localhost:3000/');
     expect(siteUrl({}).href).toBe('http://localhost:3000/');
+    expect(publicSiteUrl({ SITE_URL: 'pay.example' })).toBeNull();
   });
 
   it('is used by robots.txt and the sitemap', () => {

@@ -41,7 +41,7 @@ const EXPLANATIONS: Readonly<Record<Books['status'], string>> = {
   balanced:
     'Every payment recorded here, less what was settled and refunded, equals the balance the chain reports for the contract.',
   catching_up:
-    'The balance changed in a ledger that has not been read yet. This usually clears in a few seconds.',
+    'The balance changed in a ledger that has not been read yet. After a payment this clears in a few seconds, and after a break once the worker has caught up.',
   mismatch:
     'The chain reports a different balance than the recorded transfers add up to. Check that ingestion started at or before the ledger the contract was deployed in.',
   unchecked: 'The worker has not reported a balance yet. Check that it is running.',

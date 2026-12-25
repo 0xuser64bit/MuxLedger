@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { publicSiteUrl } from '../../config/site';
 import { MuxedAddress } from '../../components/address';
 import { Link } from '../../components/app-link';
 import { BooksBars, BooksVerdict } from '../../components/books-bars';
@@ -16,7 +17,8 @@ import styles from '../landing.module.css';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  alternates: { canonical: '/' },
+  // Without a known address there is none: a wrong one would hide the page from search.
+  ...(publicSiteUrl() ? { alternates: { canonical: '/' } } : {}),
   robots: { index: true, follow: true },
 };
 
@@ -206,8 +208,8 @@ export default async function LandingPage() {
                 <h3>Settle</h3>
                 <p>
                   Sends the balance to your payout address, which is stored in the contract. Anyone
-                  may trigger it, because nobody can change where it goes. You can run it from a
-                  scheduler that holds no valuable key.
+                  may trigger it, because whoever does cannot choose where it goes. You can run it
+                  from a scheduler that holds no valuable key.
                 </p>
               </div>
               <div>

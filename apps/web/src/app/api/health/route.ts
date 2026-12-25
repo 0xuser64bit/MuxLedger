@@ -32,7 +32,7 @@ export async function GET(request: Request): Promise<NextResponse<Health>> {
     return answer(503, { status: 'misconfigured' });
   }
   try {
-    const response = await fetch(new URL('/health/worker', baseUrl), {
+    const response = await fetch(`${baseUrl.replace(/\/$/, '')}/health/worker`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

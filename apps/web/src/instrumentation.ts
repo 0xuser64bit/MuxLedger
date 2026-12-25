@@ -1,6 +1,7 @@
 import type { Instrumentation } from 'next';
 
 import { WebEnvValidationError, loadOperatorEnv } from './config/env';
+import { publicSiteUrl } from './config/site';
 import { log } from './lib/server/log';
 
 /** Runs once when the server starts, so a bad setting shows in the log before a visitor finds it. */
@@ -8,6 +9,9 @@ export function register(): void {
   try {
     loadOperatorEnv();
     log('info', 'web.started');
+    if (process.env.NODE_ENV === 'production' && publicSiteUrl() === null) {
+      log('warn', 'web.site_url_missing');
+    }
   } catch (error) {
     log('error', 'web.misconfigured', {
       variables: error instanceof WebEnvValidationError ? error.variables.join(', ') : 'unknown',
