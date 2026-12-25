@@ -71,7 +71,7 @@ export async function registerV1Routes(
     async (scoped) => {
       registerBearerAuth(scoped, config.API_ACCESS_TOKEN);
       registerCustomerRoutes(scoped, customerService);
-      registerInvoiceRoutes(scoped, invoiceService);
+      registerInvoiceRoutes(scoped, database, invoiceService, destinationService);
       registerDestinationRoutes(scoped, destinationService);
       registerReconciliationRoutes(scoped, reconciliationService);
       registerOperatorViewRoutes(scoped, operatorViewService);
