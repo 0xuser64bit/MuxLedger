@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   transpilePackages: ['@muxledger/stellar'],
   agentRules: false,
+  // The default is 'security', which makes `next dev` write an AGENTS.md.
+  experimental: { agentUpgrade: false },
   async headers() {
     return [
       {
