@@ -106,15 +106,45 @@ describe('StellarClient.transfer', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('explains a contract error in words', async () => {
+  const refuseWith = (code: number) =>
     vi.spyOn(Server.prototype, 'simulateTransaction').mockResolvedValue({
-      error: 'HostError: Error(Contract, #10)',
+      error: `HostError: Error(Contract, #${code})`,
     } as unknown as Api.SimulateTransactionResponse);
 
+  it('explains a contract error in words', async () => {
+    refuseWith(10);
     expect((await pay()).error).toMatchObject({
       code: 'NOT_FUNDED',
       message: 'This account does not hold enough to pay that amount.',
     });
+  });
+
+  it('says who has not accepted the asset yet', async () => {
+    const send = vi.spyOn(Server.prototype, 'sendTransaction');
+    refuseWith(13);
+    const client = new StellarClient();
+    const treasury = { treasuryId: ASSET, assetContractId: ASSET };
+
+    expect((await pay()).error).toMatchObject({
+      code: 'NOT_FUNDED',
+      message: expect.stringContaining('This account does not hold the asset'),
+    });
+    await expect(client.settle(signer, treasury)).rejects.toMatchObject({
+      code: 'REJECTED',
+      message: expect.stringContaining('The payout account has not accepted this asset'),
+    });
+    await expect(
+      client.refund(signer, {
+        ...treasury,
+        to: signer.address,
+        amountMinor: '1',
+        paymentRef: '00'.repeat(32),
+      }),
+    ).rejects.toMatchObject({
+      code: 'REJECTED',
+      message: expect.stringContaining('That account does not accept this asset'),
+    });
+    expect(send).not.toHaveBeenCalled();
   });
 });
 
