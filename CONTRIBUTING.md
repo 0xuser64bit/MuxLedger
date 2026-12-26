@@ -19,12 +19,12 @@ The parts can also run by themselves; see
 
 ## Before you open a pull request
 
-| Command                | When                                                                    |
-| ---------------------- | ----------------------------------------------------------------------- |
-| `pnpm verify`          | Always. Format, lint, types, unit tests, builds                         |
-| `pnpm test:e2e`        | Changes to the web app or API. First run `pnpm exec playwright install` |
-| `pnpm demo:check`      | Changes to the worker, `packages/stellar` or the contract. Uses testnet |
-| `pnpm contracts:check` | Changes to the contract. Needs Rust 1.99.1 and Stellar CLI 30.1.0       |
+| Command                | When                                                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `pnpm verify`          | Always. Format, lint, types, unit tests, builds                                                                 |
+| `pnpm test:e2e`        | Changes to the web app or API. First run `pnpm exec playwright install`                                         |
+| `pnpm demo:check`      | Changes to the worker, `packages/stellar` or the contract. Uses testnet. Add `--stablecoin` for an issued asset |
+| `pnpm contracts:check` | Changes to the contract. Needs Rust 1.99.1 and Stellar CLI 30.1.0                                               |
 
 ## Rules
 

@@ -48,6 +48,10 @@ stellar contract deploy \
   -- --admin <G...> --settlement_address <G...>
 ```
 
+For any asset other than XLM, such as USDC, the settlement address must hold a
+trustline for it. The treasury itself needs none. Without the trustline `settle`
+fails with the asset's error `13`, and the money stays in the treasury.
+
 ## Public testnet deployment
 
 - Contract: `CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2`

@@ -95,6 +95,10 @@ This runs against testnet with a fresh contract and checks that:
 - a stranger can settle, and the money goes to the stored address
 - every webhook arrives once with a valid signature
 
+`pnpm demo:check --stablecoin` does the same in a dollar it issues for the run. Set
+`USDC_FUNDER_SECRET` to a testnet account that holds a few USDC from
+[Circle's faucet](https://faucet.circle.com) to run it in USDC.
+
 The offline checks:
 
 ```bash
@@ -164,6 +168,18 @@ The live site uses this treasury. Every hash opens on Stellar Expert.
 | Refund of the extra 11.50    | [`4394ed53…2fc2`](https://stellar.expert/explorer/testnet/tx/4394ed5389d2460bd1a308eab665f58d1f615358bfe9f7fa7988b0c0701c2fc2)                                          |
 | Settlement by a stranger     | [`7af312c3…5bea`](https://stellar.expert/explorer/testnet/tx/7af312c37064f3d4b18a2c2e4e0ac6a42c9cbeb742644eb63f82e00688755bea)                                          |
 | Payment to an unknown number | [`5e63bbaa…5311`](https://stellar.expert/explorer/testnet/tx/5e63bbaab9699711a25532e464202c7c31ddcc45242d9961a256ab18cc125311)                                          |
+
+The same flow in Circle's testnet USDC, on a treasury of its own:
+
+| What                         | Where                                                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Treasury contract            | [`CCQ3QBT3…XHLWZ`](https://stellar.expert/explorer/testnet/contract/CCQ3QBT3CBJ3SCNMK56NWUAIKNADQEJ2WLSMD7PNKHJCEFJ4US7XHLWZ)   |
+| INV-2101, 1.20 USDC, paid    | [`edeb47a6…3a0e`](https://stellar.expert/explorer/testnet/tx/edeb47a6fef28d2b6e41d0f97c840a75361e52d6363b1c095cfc969431553a0e)  |
+| INV-2102, 0.60 of 0.485 USDC | [`20318955…4574`](https://stellar.expert/explorer/testnet/tx/20318955c49b62649bba9f0cee502c315f8899466a1f4c0fb174c4647ce34574)  |
+| Refund of the extra 0.115    | [`f8a785e3…22b4e`](https://stellar.expert/explorer/testnet/tx/f8a785e33a6a5747fe4b56d7c9127534393e8fbabf5afc0eff0f4bfb0dc22b4e) |
+| Settlement by a stranger     | [`0eaea9a7…0968`](https://stellar.expert/explorer/testnet/tx/0eaea9a749d6cf50c9e66d8a10ed58e4a30206de88ca40a6601b438d15810968)  |
+
+![The Books page of another USDC run: 7 received, 2 settled, 5 refunded, and the books match the chain.](assets/books-usdc.png)
 
 The customer names are made up. The payments are ours, sent from test accounts to
 show the product. The contract's code hash is
@@ -236,8 +252,9 @@ strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 - One business, one contract and one asset per deployment. There is one operator
   password and there are no user roles.
 - The payer's wallet must support `W...` addresses. Many do not yet.
-- Every test and payment so far used XLM. Stablecoins go through the same Stellar
-  asset contract, but have not been tried end to end.
+- The live site takes XLM. USDC works the same way and was tested on testnet, but
+  the payout account must add a trustline for it first. Until then settling is
+  refused and the money stays in the contract.
 - Paying and refunding with the Varial wallet (formerly Freighter) was tested on
   testnet with a stand-in that speaks its message format, not with the extension
   itself.
