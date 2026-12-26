@@ -33,6 +33,9 @@ type Progress =
 
 const SLOW_MATCH_MS = 30_000;
 
+/** Testnet XLM. The faucet hands out nothing else, so a test account can only pay in it. */
+const XLM_CONTRACT_ID = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
+
 const HEADLINES: Readonly<Record<Checkout['status'], string>> = {
   unpaid: 'to pay',
   partial: 'still to pay',
@@ -81,6 +84,7 @@ export function CheckoutView({
   const slow = useDelayed(matching, SLOW_MATCH_MS);
   const failure =
     progress.step === 'failed' && (progress.hash === null || awaiting) ? progress : null;
+  const testAccountCanPay = checkout.assetContractId === XLM_CONTRACT_ID;
   const busy = progress.step === 'preparing' || progress.step === 'paying' || matching;
 
   // The pay buttons disappear once paid, so move keyboard focus to the receipt.
@@ -196,17 +200,19 @@ export function CheckoutView({
             </fieldset>
 
             <div className={styles.actions}>
+              {testAccountCanPay ? (
+                <button
+                  type="button"
+                  className={`${ui.btn} ${ui.btnPrimary} ${styles.payButton}`}
+                  aria-disabled={busy}
+                  onClick={() => void pay('test')}
+                >
+                  Pay with a free test account
+                </button>
+              ) : null}
               <button
                 type="button"
-                className={`${ui.btn} ${ui.btnPrimary} ${styles.payButton}`}
-                aria-disabled={busy}
-                onClick={() => void pay('test')}
-              >
-                Pay with a free test account
-              </button>
-              <button
-                type="button"
-                className={`${ui.btn} ${ui.btnSecondary} ${styles.payButton}`}
+                className={`${ui.btn} ${testAccountCanPay ? ui.btnSecondary : ui.btnPrimary} ${styles.payButton}`}
                 aria-disabled={busy}
                 onClick={() => void pay('varial')}
               >
@@ -216,8 +222,10 @@ export function CheckoutView({
 
             <div aria-live="polite" className={styles.outcome}>
               <p className={`${styles.hint} ${status || failure ? styles.hintHidden : ''}`}>
-                The test account lives in this tab and needs no wallet. Nothing here is worth real
-                money.
+                {testAccountCanPay
+                  ? 'The test account lives in this tab and needs no wallet. '
+                  : null}
+                Nothing here is worth real money.
               </p>
               {status ? (
                 <p className={styles.working}>
