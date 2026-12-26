@@ -4,6 +4,18 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
 ## Unreleased
 
+### Added
+
+- `pnpm demo:check --stablecoin` runs the testnet check in an issued dollar, or in
+  Circle's testnet USDC.
+
+### Fixed
+
+- When the payout account, or the account to refund, has no trustline for the
+  asset, the message says so and where the money is. It was a bare error code.
+- The checkout offers the free test account only for invoices in XLM, the one
+  asset it can hold.
+
 ### Changed
 
 - The landing page draws four real testnet payments as 34,525 grains of 0.01 XLM

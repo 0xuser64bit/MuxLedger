@@ -1,6 +1,7 @@
 import {
   Account,
   Address,
+  Asset,
   BASE_FEE,
   Contract,
   Keypair,
@@ -62,20 +63,29 @@ export class StellarTransactionError extends Error {
   }
 }
 
-/** What the numbered errors of a contract call mean. */
+/**
+ * What the numbered errors of a contract call mean. From 10 on they come from the
+ * asset: 10 is too little balance, 13 an account that never accepted the asset.
+ */
 type ContractErrors = Readonly<
   Record<number, readonly [code: StellarTransactionErrorCode, message: string]>
 >;
 
 const TRANSFER_ERRORS: ContractErrors = {
   10: ['NOT_FUNDED', 'This account does not hold enough to pay that amount.'],
+  13: ['NOT_FUNDED', 'This account does not hold the asset this payment is made in.'],
 };
 const SETTLE_ERRORS: ContractErrors = {
   2: ['REJECTED', 'There is nothing above the reserve to settle right now.'],
+  13: [
+    'REJECTED',
+    'The payout account has not accepted this asset yet. The money stays in the treasury until its owner adds a trustline for it.',
+  ],
 };
 const REFUND_ERRORS: ContractErrors = {
   3: ['REJECTED', 'This payment was already refunded.'],
   10: ['REJECTED', 'The treasury does not hold enough for this refund.'],
+  13: ['REJECTED', 'That account does not accept this asset, so it cannot be refunded there.'],
 };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -222,6 +232,24 @@ export class StellarClient {
       }),
     );
     return create.returnValue as string;
+  }
+
+  /**
+   * Accepts an asset, so the signer can hold it. Every account needs this once
+   * for every asset except XLM. The treasury does not, because it is a contract.
+   */
+  trust(signer: Signer, assetContractId: string): Promise<SubmittedTransaction> {
+    return this.submit(
+      signer,
+      new Contract(assetContractId).call('trust', new Address(signer.address).toScVal()),
+    );
+  }
+
+  /** Creates an asset issued by the signer, and returns its `C...` ID. */
+  async deployAsset(signer: Signer, code: string): Promise<string> {
+    const asset = new Asset(code, signer.address);
+    await this.submit(signer, Operation.createStellarAssetContract({ asset }));
+    return asset.contractId(TESTNET_PASSPHRASE);
   }
 
   async latestLedger(): Promise<number> {

@@ -12,14 +12,15 @@ Nothing is marked done without a check that can be repeated.
 
 What the audit ran before anything changed.
 
-| Check                                | Result                                                           |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| `pnpm verify`                        | Passed, with a warning that `metadataBase` is not set            |
-| `pnpm contracts:check`               | Passed, 11 tests; the rebuilt WASM hash equals the committed one |
-| `pnpm test:e2e`                      | Passed, 17 tests, against the development server                 |
-| `gitleaks` on the full history       | No leaks                                                         |
-| `pnpm audit`                         | 4 advisories: 1 high, 3 moderate                                 |
-| `/robots.txt`, `/sitemap.xml` (live) | 404                                                              |
+| Check                                                       | Result                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm verify`                                               | Passed, with a warning that `metadataBase` is not set                                                                                                                                                                                                                                               |
+| `pnpm demo:check --stablecoin` on testnet, 26 December 2026 | Passed, 8 of 8, in an issued dollar and in Circle's testnet USDC. A USDC invoice was also paid, refunded and settled in Chromium, with a stand-in for the wallet extension ([payment](https://stellar.expert/explorer/testnet/tx/d5b5d82bf6aaa6489b5b990559e29203a7db3b88f5166195b44581002480c16f)) |
+| `pnpm contracts:check`                                      | Passed, 11 tests; the rebuilt WASM hash equals the committed one                                                                                                                                                                                                                                    |
+| `pnpm test:e2e`                                             | Passed, 17 tests, against the development server                                                                                                                                                                                                                                                    |
+| `gitleaks` on the full history                              | No leaks                                                                                                                                                                                                                                                                                            |
+| `pnpm audit`                                                | 4 advisories: 1 high, 3 moderate                                                                                                                                                                                                                                                                    |
+| `/robots.txt`, `/sitemap.xml` (live)                        | 404                                                                                                                                                                                                                                                                                                 |
 
 ## Backlog
 
@@ -127,6 +128,5 @@ Run on 25 December 2026 on macOS, on the code of this branch.
 | ------------------------------------------------------------------ | ------------------------------------------------------------ |
 | An audit of the contract                                           | Nobody independent has read it                               |
 | A multi-signature admin and a delay on changing the payout address | One key can redirect every settlement at once                |
-| Stablecoins end to end                                             | Only XLM was tried                                           |
 | A test with the real wallet extension                              | It was tested with a stand-in that speaks its message format |
 | User accounts and roles                                            | There is one operator password                               |

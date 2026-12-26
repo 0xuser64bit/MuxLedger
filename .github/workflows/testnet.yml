@@ -40,3 +40,6 @@ jobs:
       - name: Check the claims against testnet
         # The public faucet turns requests down now and then, so one failure is not news.
         run: pnpm demo:check || { echo 'First try failed, see above. Trying once more.'; sleep 60; pnpm demo:check; }
+
+      - name: Check them again in a stablecoin
+        run: pnpm demo:check --stablecoin || { echo 'First try failed, see above. Trying once more.'; sleep 60; pnpm demo:check --stablecoin; }
