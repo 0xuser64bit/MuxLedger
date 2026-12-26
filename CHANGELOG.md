@@ -2,6 +2,16 @@
 
 What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
+## Unreleased
+
+### Changed
+
+- The landing page draws four real testnet payments as 34,525 grains of 0.01 XLM
+  that move through every section: they pour through one contract, sort into
+  invoices, balance the books, spell out an address, leave as the real settlement
+  and refund, and fill the window at the end. Without WebGL, or with reduced
+  motion, the page holds still.
+
 ## 25 December 2026
 
 **Operators:** back up, then update the API and worker and run migration `0008`
