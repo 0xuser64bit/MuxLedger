@@ -5,6 +5,10 @@
  *                     leaves the app running
  *   pnpm demo:check   does the same without the web app, also settles, refunds
  *                     and receives webhooks, checks every result, and exits
+ *   pnpm demo:check --stablecoin
+ *                     the same in a dollar issued for this run, or in Circle's
+ *                     testnet USDC when USDC_FUNDER_SECRET is an account that
+ *                     holds at least 2.73 of it
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -21,12 +25,15 @@ import {
   StellarClient,
   TESTNET_RPC_URL,
   keypairSigner,
+  type Signer,
   type SubmittedTransaction,
 } from '@muxledger/stellar/client';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
+const USDC = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
 const CHECK = process.argv.includes('--check');
+const STABLECOIN = CHECK && process.argv.includes('--stablecoin');
 const API_PORT = CHECK ? 3101 : 3001;
 const WEBHOOK_PORT = 3102;
 const DIRECTORY = CHECK
@@ -59,14 +66,23 @@ interface Books {
 }
 
 const stellar = new StellarClient();
+/** What this run is paid in. */
+let asset = { code: 'XLM', contractId: XLM };
+/** Hands out the stablecoin. XLM comes from the public faucet instead. */
+let funder: Signer | null = null;
 const children: ChildProcess[] = [];
 
 function say(message: string): void {
   process.stdout.write(`${message}\n`);
 }
 
-function xlm(amount: number): string {
-  return String(BigInt(Math.round(amount * 100)) * 100_000n);
+/** Base units. Stablecoin runs use a hundredth, because Circle's faucet gives little. */
+function units(amount: number): string {
+  return String(BigInt(Math.round(amount * 100)) * (STABLECOIN ? 1_000n : 100_000n));
+}
+
+function money(amount: number): string {
+  return `${Number(units(amount)) / 1e7} ${asset.code}`;
 }
 
 function txLink({ hash }: SubmittedTransaction): string {
@@ -131,7 +147,37 @@ async function run(args: readonly string[], env: Record<string, string>): Promis
   await new Promise((resolve) => child.once('close', resolve));
 }
 
-async function setUp(): Promise<{ state: State; isNew: boolean }> {
+async function chooseStablecoin(): Promise<void> {
+  const secret = process.env['USDC_FUNDER_SECRET'];
+  if (secret) {
+    funder = keypairSigner(Keypair.fromSecret(secret));
+    asset = { code: 'USDC', contractId: USDC };
+  } else {
+    funder = keypairSigner(await stellar.createTestAccount());
+    asset = { code: 'TUSD', contractId: await stellar.deployAsset(funder, 'TUSD') };
+  }
+  say(`Paying in ${asset.code}, ${asset.contractId}`);
+}
+
+/** Makes accounts that hold these amounts. One at a time, as one account pays them all. */
+async function createPayers(amounts: readonly number[]): Promise<Signer[]> {
+  const payers = await Promise.all(
+    amounts.map(async () => keypairSigner(await stellar.createTestAccount())),
+  );
+  if (funder !== null) {
+    await Promise.all(payers.map((payer) => stellar.trust(payer, asset.contractId)));
+    for (const [index, payer] of payers.entries()) {
+      await stellar.transfer(funder, {
+        assetContractId: asset.contractId,
+        to: payer.address,
+        amountMinor: units(amounts[index] ?? 0),
+      });
+    }
+  }
+  return payers;
+}
+
+async function setUp(): Promise<{ state: State; isNew: boolean; settlement?: Signer }> {
   if (existsSync(STATE_PATH)) {
     return { state: JSON.parse(readFileSync(STATE_PATH, 'utf8')) as State, isNew: false };
   }
@@ -161,7 +207,7 @@ async function setUp(): Promise<{ state: State; isNew: boolean }> {
   };
   mkdirSync(DIRECTORY, { recursive: true });
   writeFileSync(STATE_PATH, JSON.stringify(state, null, 2), { mode: 0o600 });
-  return { state, isNew: true };
+  return { state, isNew: true, settlement: keypairSigner(settlement) };
 }
 
 function apiEnv(state: State): Record<string, string> {
@@ -174,7 +220,7 @@ function apiEnv(state: State): Record<string, string> {
     API_ACCESS_TOKEN: state.apiToken,
     STELLAR_RPC_URL: TESTNET_RPC_URL,
     STELLAR_CONTRACT_ID: state.treasuryId,
-    STELLAR_ASSET_CONTRACT_ID: XLM,
+    STELLAR_ASSET_CONTRACT_ID: asset.contractId,
     INGESTION_ENABLED: 'true',
     INGESTION_POLL_INTERVAL_MS: '2000',
     INGESTION_CONFIRMATION_LAG: '0',
@@ -213,6 +259,8 @@ const SAMPLE = [
 /** Creates sample invoices and pays them on testnet from separate accounts. */
 async function takePayments(api: ApiCall, treasuryId: string): Promise<Map<string, Invoice>> {
   say('Creating invoices and paying them on testnet...');
+  const paying = SAMPLE.filter(({ pays }) => pays > 0);
+  const [stranger, ...payers] = await createPayers([3, ...paying.map(({ pays }) => pays)]);
   const entries = await Promise.all(
     SAMPLE.map(async (sample) => {
       const customer = await api<{ id: string }>('/customers', {
@@ -222,31 +270,32 @@ async function takePayments(api: ApiCall, treasuryId: string): Promise<Map<strin
       const invoice = await api<Invoice>('/invoices', {
         customerId: customer.id,
         reference: sample.invoice,
-        amountMinor: xlm(sample.amount),
+        amountMinor: units(sample.amount),
       });
       const { address } = await api<{ address: string }>('/destinations', {
         invoiceId: invoice.id,
       });
-      if (sample.pays > 0) {
-        const payer = keypairSigner(await stellar.createTestAccount());
+      const payer = payers[paying.findIndex(({ invoice }) => invoice === sample.invoice)];
+      if (payer) {
         const payment = await stellar.transfer(payer, {
-          assetContractId: XLM,
+          assetContractId: asset.contractId,
           to: address,
-          amountMinor: xlm(sample.pays),
+          amountMinor: units(sample.pays),
         });
-        say(`  ${sample.invoice}: ${sample.pays} of ${sample.amount} XLM  ${txLink(payment)}`);
+        say(
+          `  ${sample.invoice}: ${money(sample.pays)} of ${money(sample.amount)}  ${txLink(payment)}`,
+        );
       }
       return [sample.invoice, invoice] as const;
     }),
   );
 
-  const stranger = keypairSigner(await stellar.createTestAccount());
-  const stray = await stellar.transfer(stranger, {
-    assetContractId: XLM,
+  const stray = await stellar.transfer(stranger as Signer, {
+    assetContractId: asset.contractId,
     to: formatMuxedContractAddress(treasuryId, '424242'),
-    amountMinor: xlm(3),
+    amountMinor: units(3),
   });
-  say(`  3 XLM to an address nobody issued, so it has no owner  ${txLink(stray)}`);
+  say(`  ${money(3)} to an address nobody issued, so it has no owner  ${txLink(stray)}`);
   return new Map(entries);
 }
 
@@ -259,7 +308,12 @@ async function balancedBooks(api: ApiCall, expectedMinor: string): Promise<Books
   });
 }
 
-async function check(state: State, api: ApiCall, invoices: Map<string, Invoice>): Promise<void> {
+async function check(
+  state: State,
+  api: ApiCall,
+  invoices: Map<string, Invoice>,
+  settlement: Signer,
+): Promise<void> {
   const results: [string, boolean][] = [];
   const record = (label: string, passed: boolean): void => {
     results.push([label, passed]);
@@ -269,8 +323,8 @@ async function check(state: State, api: ApiCall, invoices: Map<string, Invoice>)
     (await api<Invoice>(`/invoices/${invoices.get(reference)?.id ?? ''}`)).status;
 
   say('\nChecking against the chain');
-  await balancedBooks(api, xlm(273));
-  record('273 XLM received, and the ledger matches the on-chain balance', true);
+  await balancedBooks(api, units(273));
+  record(`${money(273)} received, and the ledger matches the on-chain balance`, true);
   record(
     'invoices are paid, overpaid, partial and unpaid as expected',
     (await Promise.all(SAMPLE.map(({ invoice }) => status(invoice)))).join() ===
@@ -287,15 +341,15 @@ async function check(state: State, api: ApiCall, invoices: Map<string, Invoice>)
   const admin = keypairSigner(Keypair.fromSecret(state.adminSecret));
   const refund = {
     treasuryId: state.treasuryId,
-    assetContractId: XLM,
+    assetContractId: asset.contractId,
     to: overpayment.fromAddress,
-    amountMinor: xlm(11.5),
+    amountMinor: units(11.5),
     paymentRef: paymentRef(overpayment.eventId),
   };
   say(`  refund      ${txLink(await stellar.refund(admin, refund))}`);
-  await balancedBooks(api, xlm(261.5));
+  await balancedBooks(api, units(261.5));
   record(
-    'refunding 11.5 XLM turns the overpaid invoice into a paid one',
+    `refunding ${money(11.5)} turns the overpaid invoice into a paid one`,
     (await status('INV-2102')) === 'paid',
   );
   record(
@@ -314,15 +368,26 @@ async function check(state: State, api: ApiCall, invoices: Map<string, Invoice>)
       () => true,
     ),
   );
-  const sweep = await stellar.settle(stranger, {
-    treasuryId: state.treasuryId,
-    assetContractId: XLM,
-  });
+  const sweepArgs = { treasuryId: state.treasuryId, assetContractId: asset.contractId };
+  if (STABLECOIN) {
+    const refusal = await stellar.settle(stranger, sweepArgs).then(
+      () => '',
+      (error: unknown) => String(error),
+    );
+    say(`  ${refusal}`);
+    record(
+      'settling waits, with a reason, until the settlement address accepts the asset',
+      refusal.includes('has not accepted this asset'),
+    );
+    await balancedBooks(api, units(261.5));
+    await stellar.trust(settlement, asset.contractId);
+  }
+  const sweep = await stellar.settle(stranger, sweepArgs);
   say(`  settlement  ${txLink(sweep)}`);
   const books = await balancedBooks(api, '0');
   record(
-    'a stranger can settle, and all 261.5 XLM go to the settlement address',
-    sweep.returnValue === BigInt(xlm(261.5)) && books.ledger.settledMinor === xlm(261.5),
+    `a stranger can settle, and all ${money(261.5)} go to the settlement address`,
+    sweep.returnValue === BigInt(units(261.5)) && books.ledger.settledMinor === units(261.5),
   );
 
   const expected = {
@@ -369,7 +434,10 @@ function receiveWebhooks(secret: string): ReturnType<typeof createServer> {
 }
 
 async function main(): Promise<void> {
-  const { state, isNew } = await setUp();
+  const [{ state, isNew, settlement }] = await Promise.all([
+    setUp(),
+    STABLECOIN ? chooseStablecoin() : undefined,
+  ]);
   const env = apiEnv(state);
   const api = apiClient(state);
   const receiver = CHECK ? receiveWebhooks(state.webhookSecret) : null;
@@ -379,8 +447,8 @@ async function main(): Promise<void> {
   start('Worker', ['--filter', '@muxledger/api', 'exec', 'tsx', 'src/worker/main.ts'], env);
   await until('the API', () => api('/status'));
 
-  if (CHECK) {
-    await check(state, api, await takePayments(api, state.treasuryId));
+  if (CHECK && settlement) {
+    await check(state, api, await takePayments(api, state.treasuryId), settlement);
     receiver?.close();
     stopAll();
     return;

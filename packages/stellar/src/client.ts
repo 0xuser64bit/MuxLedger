@@ -1,6 +1,7 @@
 import {
   Account,
   Address,
+  Asset,
   BASE_FEE,
   Contract,
   Keypair,
@@ -231,6 +232,24 @@ export class StellarClient {
       }),
     );
     return create.returnValue as string;
+  }
+
+  /**
+   * Accepts an asset, so the signer can hold it. Every account needs this once
+   * for every asset except XLM. The treasury does not, because it is a contract.
+   */
+  trust(signer: Signer, assetContractId: string): Promise<SubmittedTransaction> {
+    return this.submit(
+      signer,
+      new Contract(assetContractId).call('trust', new Address(signer.address).toScVal()),
+    );
+  }
+
+  /** Creates an asset issued by the signer, and returns its `C...` ID. */
+  async deployAsset(signer: Signer, code: string): Promise<string> {
+    const asset = new Asset(code, signer.address);
+    await this.submit(signer, Operation.createStellarAssetContract({ asset }));
+    return asset.contractId(TESTNET_PASSPHRASE);
   }
 
   async latestLedger(): Promise<number> {
