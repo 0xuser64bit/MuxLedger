@@ -27,6 +27,36 @@ test.describe('landing page and checkout', { tag: '@public' }, () => {
     await expect(page.getByText('Sandbox visitors')).toHaveCount(0);
   });
 
+  test('the landing page sorts real payments, and leads back to the form', async ({ page }) => {
+    await page.goto('/');
+    const partial = page.getByRole('link', { name: /INV-2103/ });
+    await expect(partial).toContainText('210.00 XLM still to pay');
+    await expect(partial).toHaveAttribute('href', /\/testnet\/tx\/f98f1d8a[0-9a-f]{56}$/);
+    await expect(page.getByRole('link', { name: /INV-2102/ })).toContainText(
+      'Overpaid by 11.50 XLM',
+    );
+
+    await expect(page.getByRole('link', { name: /See this refund/ })).toHaveAttribute(
+      'href',
+      /\/testnet\/tx\/4394ed53[0-9a-f]{56}$/,
+    );
+
+    await page.getByRole('link', { name: 'Create a test invoice' }).click();
+    await expect(page.getByLabel('Bill yourself something')).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+  });
+
+  test('without WebGL the landing page still shows where the money went', async ({ page }) => {
+    await page.addInitScript('HTMLCanvasElement.prototype.getContext = () => null;');
+    await page.goto('/');
+    await expect(page.locator('[data-state="still"]')).toBeVisible();
+    const bars = page.locator('[data-grains="bar"]');
+    await expect(bars).toHaveCount(4);
+    for (const bar of await bars.all()) {
+      await expect(bar).toHaveCSS('background-color', 'rgb(253, 218, 36)');
+    }
+  });
+
   test('a refunded payer sees what was sent back', async ({ page }) => {
     await page.goto('/pay/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
     await expect(page.getByRole('listitem').filter({ hasText: '60.00 XLM' })).toContainText(
