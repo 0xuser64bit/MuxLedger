@@ -1,0 +1,98 @@
+.scene {
+  position: relative;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* Above the words, because the money flies across them, but never in the way. */
+.layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.canvas {
+  position: sticky;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+}
+
+.scene:not([data-state='drawn']) .canvas {
+  visibility: hidden;
+}
+
+/* The canvas draws these itself. */
+.scene[data-state='drawn'] [data-grains] {
+  background: transparent;
+}
+
+.scene[data-state='drawn'] [data-grains='address'] > * {
+  color: transparent;
+}
+
+.scene[data-state='drawn']:not([data-full]) [data-grains='full'] {
+  background: var(--money);
+}
+
+/* Without WebGL the stream is one flat shape. */
+.scene[data-state='still'] [data-grains='pour']::before {
+  position: absolute;
+  inset: 0;
+  background: var(--money);
+  clip-path: polygon(
+    8% 0,
+    92% 0,
+    55% 48%,
+    55% 56%,
+    88% 80%,
+    88% 100%,
+    72% 100%,
+    72% 82%,
+    69% 82%,
+    69% 100%,
+    51% 100%,
+    51% 82%,
+    48% 82%,
+    48% 100%,
+    37% 100%,
+    37% 82%,
+    34% 82%,
+    34% 100%,
+    12% 100%,
+    12% 80%,
+    45% 56%,
+    45% 48%
+  );
+  content: '';
+}
+
+/* Yellow from the splash until the first drawn sheet, with no dark flash between. */
+.veil {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 100vh;
+  background: var(--money);
+  pointer-events: none;
+  /* If scripts never run, lift anyway. */
+  animation: lift 1ms linear 5s forwards;
+}
+
+.scene[data-state='drawn'] .veil {
+  display: none;
+}
+
+.scene[data-state='still'] .veil {
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+
+@keyframes lift {
+  to {
+    visibility: hidden;
+  }
+}
