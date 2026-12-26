@@ -33,7 +33,9 @@ export function SandboxForm({ assetCode }: { readonly assetCode: string }) {
           />
           <span aria-hidden="true">{assetCode}</span>
         </div>
-        <SubmitButton pendingText="Creating…">Create the invoice</SubmitButton>
+        <SubmitButton variant="secondary" pendingText="Creating…">
+          Create the invoice
+        </SubmitButton>
       </div>
       {failed ? (
         <p id="sandbox-note" className={styles.sandboxNote} role="alert">

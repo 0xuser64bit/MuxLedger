@@ -9,6 +9,8 @@ import styles from './initial-splash.module.css';
 const HOLD_MS = 850;
 const HOLD_REDUCED_MS = 350;
 const FADE_MS = 260;
+/** From hydration until the page can be seen. */
+export const SPLASH_MS = HOLD_MS + FADE_MS;
 
 type Phase = 'shown' | 'leaving' | 'gone';
 
