@@ -4,6 +4,10 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
 ## Unreleased
 
+**Operators:** update the API and worker before the web app. There is no migration.
+Transfers that an older worker passed over are not read again. If you bill in an
+asset whose issuer paid you, the books stay at `mismatch` by that amount.
+
 ### Added
 
 - `pnpm demo:check --stablecoin` runs the testnet check in an issued dollar, or in
@@ -83,8 +87,7 @@ before the web app. See [Release](docs/operations.md#release).
 
 - Pages run only scripts with a nonce made for each request.
 - Limits on sign-ins and test invoices can no longer be avoided with a forged
-  `X-Forwarded-For` header. So are the updates
-  a checkout page asks for.
+  `X-Forwarded-For` header. The updates a checkout page asks for are limited too.
 - Updated `axios`, `semver` and `esbuild` for known vulnerabilities.
 
 ## 23 December 2026

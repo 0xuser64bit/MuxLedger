@@ -74,14 +74,15 @@ payers a false address, so protect the web server as you would a payment page.
   limit, 30 second request limit, `no-store` responses. Production refuses to
   start with example secrets.
 - **Console.** `HttpOnly`, `SameSite=Lax`, `Secure` session cookie signed with
-  HMAC-SHA256, valid for 12 hours. Failed sign-ins are limited per client,
-  by the address the nearest proxy reports.
-  Redirects after sign-in stay on the site. Every page and action checks the
-  session again.
+  HMAC-SHA256, valid for 12 hours. Failed sign-ins are limited per client, by the
+  address the nearest proxy reports. Redirects after sign-in stay on the site.
+  Every page and action checks the session again.
 - **Public pages.** Checkout shows no customer data. Sandbox invoices are limited
   per visitor and in total, and belong to one separate customer. The updates an
-  open checkout asks for are limited per visitor. Read-only
-  sessions are rejected by every action that writes.
+  open checkout asks for are limited per visitor. Read-only sessions are rejected
+  by every action that writes.
+- **Refunds.** The console refuses, before the wallet is asked, a refund to the
+  treasury's own addresses and one signed by an account that is not the admin.
 - **Browser signing.** Throwaway testnet keys stay in the tab's session storage.
   Wallet keys never leave the wallet. The content security policy runs only
   scripts that carry a nonce made for that request, and lists the Stellar testnet
