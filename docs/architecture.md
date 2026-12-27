@@ -61,7 +61,8 @@ The worker is the only process that writes payments.
 3. Decode strictly. A transfer that involves the treasury and does not have the
    expected shape stops the scan. Zero-value transfers are valid and carry no
    money, so they are skipped. Anyone can send one, and it must not stop the
-   worker.
+   worker. A transfer from the asset's issuer is announced as `mint` and one to
+   the issuer as `burn`; both are read like any other transfer.
 4. Check with `getTransaction` that the transaction succeeded in that ledger.
 5. In one database transaction, write the payment, its webhook, and an
    `invoice.paid` webhook if this payment completed the invoice. The event ID is

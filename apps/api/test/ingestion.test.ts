@@ -469,7 +469,7 @@ describe('IngestionService verification and idempotency', () => {
         assetContractId: TEST_CONTRACT_ID,
       }),
       makeTestSacTransferEvent({ id: 'system', ledger: 99, type: 'system' }),
-      makeTestSacTransferEvent({ id: 'mint', ledger: 99, eventName: 'mint' }),
+      makeTestSacTransferEvent({ id: 'approval', ledger: 99, eventName: 'approve' }),
       makeTestSacTransferEvent({
         id: 'unsuccessful',
         ledger: 99,

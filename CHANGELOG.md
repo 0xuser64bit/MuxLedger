@@ -11,6 +11,10 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
 ### Fixed
 
+- A payment sent by the asset's own issuer is credited to its invoice, and a
+  settlement or refund to the issuer is recorded. The asset contract announces
+  both under other names (`mint`, `burn`), which the worker did not ask for, so
+  the invoice stayed unpaid and the books stopped matching.
 - When the payout account, or the account to refund, has no trustline for the
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one

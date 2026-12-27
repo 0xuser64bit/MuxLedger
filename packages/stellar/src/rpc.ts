@@ -175,7 +175,7 @@ function validateEventRequest(request: StellarEventsRequest): void {
  * has dozens of transfers per ledger, and nearly all of them are someone else's.
  */
 function treasuryEventFilters({ assetContractId, treasuryContractId }: StellarEventsRequest) {
-  const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXDR('base64');
+  const named = (event: string) => nativeToScVal(event, { type: 'symbol' }).toXDR('base64');
   const treasury = new Address(treasuryContractId).toScVal().toXDR('base64');
   return [
     {
@@ -184,8 +184,11 @@ function treasuryEventFilters({ assetContractId, treasuryContractId }: StellarEv
       // `**` matches any further topics, so an unexpected shape still arrives
       // and stops the scan instead of being filtered out unseen.
       topics: [
-        [transfer, '*', treasury, '**'],
-        [transfer, treasury, '**'],
+        [named('transfer'), '*', treasury, '**'],
+        [named('transfer'), treasury, '**'],
+        // What a transfer from, and to, the asset's issuer is announced as.
+        [named('mint'), treasury, '**'],
+        [named('burn'), treasury, '**'],
       ],
     },
     { type: 'contract' as const, contractIds: [treasuryContractId] },

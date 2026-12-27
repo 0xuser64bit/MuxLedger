@@ -128,6 +128,9 @@ describe('Soroban RPC event validation', () => {
           topics: [
             [transfer, '*', treasury, '**'],
             [transfer, treasury, '**'],
+            // What a transfer from, and to, the asset's issuer is announced as.
+            ['AAAADwAAAARtaW50', treasury, '**'],
+            ['AAAADwAAAARidXJu', treasury, '**'],
           ],
         },
         { contractIds: [CONTRACT] },

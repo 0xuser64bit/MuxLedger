@@ -224,6 +224,38 @@ describe('books', () => {
     ]);
   });
 
+  it('counts payments from the asset issuer, and settlements to it', async () => {
+    const chain = new FakeChain();
+    chain.add(
+      makeTestSacTransferEvent({
+        id: 'm1',
+        txHash: 'tx-m1',
+        eventName: 'mint',
+        amount: 100n,
+        ledger: 20,
+        muxedId: 42n,
+      }),
+      makeTestSacTransferEvent({
+        id: 'b1',
+        txHash: 'tx-b1',
+        eventName: 'burn',
+        amount: 60n,
+        ledger: 21,
+        muxedId: null,
+        fromAddress: TEST_CONTRACT_ID,
+      }),
+    );
+    chain.balance = { balanceMinor: '40', lastModifiedLedger: 21, asOfLedger: 100, terms: null };
+    await ingestion(chain, true).pollOnce();
+
+    expect(await get('/books')).toMatchObject({
+      status: 'balanced',
+      ledger: { paymentsMinor: '100', settledMinor: '60', expectedBalanceMinor: '40' },
+    });
+    expect(await get(`/invoices/${INVOICE_ID}`)).toMatchObject({ status: 'paid' });
+    expect(queuedEvents().map(({ type }) => type)).toEqual(['payment.received', 'invoice.paid']);
+  });
+
   it('reports a mismatch with its exact size', async () => {
     const chain = new FakeChain();
     chain.add(payment('p1', 100n, 20));
