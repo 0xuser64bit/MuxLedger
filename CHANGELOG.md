@@ -23,6 +23,8 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
 - Refunding from a wallet account that is not the admin is refused before signing,
   with the reason. It used to fail on Stellar, which cost a fee and explained
   nothing.
+- A payment never counts toward an invoice in another asset. It did, unit for unit,
+  if a deployment was pointed at another asset and kept its database.
 - When the payout account, or the account to refund, has no trustline for the
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one

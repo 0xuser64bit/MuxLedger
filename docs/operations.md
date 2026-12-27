@@ -16,6 +16,7 @@ alias dc='docker compose -f docker-compose.deploy.yml'
 - [Back up and restore](#back-up-and-restore)
 - [Monitoring](#monitoring)
 - [When something is wrong](#when-something-is-wrong)
+- [Use another contract or asset](#use-another-contract-or-asset)
 - [Change a secret](#change-a-secret)
 - [Manage the contract](#manage-the-contract)
 
@@ -229,6 +230,13 @@ gone, and ledgers count from the start. The old records describe a chain that no
 longer exists, so begin again: move `data/` away, deploy a new contract, set its ID
 and `INGESTION_START_LEDGER`, and follow
 [First deployment](#first-deployment).
+
+## Use another contract or asset
+
+Start with an empty database, as after a testnet reset. Addresses belong to the
+contract they were issued for, and invoices to their asset. With the old database,
+the worker no longer sees payments to old addresses, and a payment in the new
+asset to an old invoice is kept without an owner.
 
 ## Change a secret
 

@@ -606,6 +606,19 @@ describe('refunds', () => {
   });
 });
 
+describe('an invoice in another asset', () => {
+  it('is not paid by the same number of units of this one', async () => {
+    database.db.update(invoices).set({ assetContractId: 'ANOTHER-ASSET' }).run();
+    const chain = new FakeChain();
+    chain.add(payment('p1', 100n, 20));
+    await ingestion(chain, true).pollOnce();
+
+    expect(await get(`/invoices/${INVOICE_ID}`)).toMatchObject({ status: 'unpaid' });
+    expect(await get('/payments?unmatched=true')).toMatchObject([{ eventId: 'p1' }]);
+    expect(queuedEvents().map((event) => event.type)).toEqual(['payment.received']);
+  });
+});
+
 describe('webhook events', () => {
   it('announce each payment, and an invoice only when it becomes paid', async () => {
     const chain = new FakeChain();

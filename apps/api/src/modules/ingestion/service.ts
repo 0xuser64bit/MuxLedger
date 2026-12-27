@@ -16,7 +16,7 @@ import {
   type TreasuryTerms,
 } from '@muxledger/stellar';
 import { calculateInvoiceBalanceFromPaidTotal } from '@muxledger/domain';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import {
@@ -765,6 +765,9 @@ export class IngestionService {
           and(
             eq(destinations.contractId, payment.contractId),
             eq(destinations.muxedId, payment.muxedId),
+            // Units of one asset say nothing about a bill in another. This happens
+            // when a deployment is pointed at another asset with its old database.
+            or(isNull(invoices.id), eq(invoices.assetContractId, payment.assetContractId)),
           ),
         )
         .get();
