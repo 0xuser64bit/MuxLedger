@@ -8,6 +8,7 @@ import {
   Networks,
   Operation,
   TransactionBuilder,
+  extractBaseAddress,
   nativeToScVal,
   scValToNative,
   xdr,
@@ -187,7 +188,10 @@ export class StellarClient {
     );
   }
 
-  /** Returns a payment. The treasury admin must sign. */
+  /**
+   * Returns a payment. The treasury admin must sign. The contract would also
+   * "refund" to itself, which moves nothing and uses up the payment's only refund.
+   */
   async refund(
     signer: Signer,
     args: {
@@ -198,16 +202,24 @@ export class StellarClient {
       paymentRef: string;
     },
   ): Promise<SubmittedTransaction> {
+    const to = addressArgument(args.to);
+    if (extractBaseAddress(args.to) === args.treasuryId) {
+      throw new StellarTransactionError(
+        'REJECTED',
+        'That address belongs to the treasury itself, so the payer would get nothing. Enter an address of theirs.',
+      );
+    }
     return this.submit(
       signer,
       new Contract(args.treasuryId).call(
         'refund',
         new Address(args.assetContractId).toScVal(),
-        addressArgument(args.to),
+        to,
         nativeToScVal(args.amountMinor, { type: 'i128' }),
         nativeToScVal(Buffer.from(args.paymentRef, 'hex'), { type: 'bytes' }),
       ),
       REFUND_ERRORS,
+      "Only the treasury's admin account can refund. Switch to it in your wallet and try again.",
     );
   }
 
@@ -270,6 +282,7 @@ export class StellarClient {
     signer: Signer,
     operation: xdr.Operation,
     contractErrors: ContractErrors = {},
+    wrongSigner = 'Another account has to approve this transaction.',
   ): Promise<SubmittedTransaction> {
     const source = await reach(this.loadAccount(signer.address));
     if (source === null) {
@@ -297,6 +310,15 @@ export class StellarClient {
         `The network would reject this transaction. ${simulation.error.split('\n')[0] ?? ''}`.trim(),
       ];
       throw new StellarTransactionError(code, message);
+    }
+    // Simulation passes without the approval of other accounts and only lists it.
+    // Sent without one, the transaction fails and still costs a fee.
+    if (
+      simulation.result?.auth.some(
+        ({ credentials }) => credentials.type !== 'sorobanCredentialsSourceAccount',
+      )
+    ) {
+      throw new StellarTransactionError('REJECTED', wrongSigner);
     }
 
     const signed = await signer.sign(assembleTransaction(transaction, simulation).build().toXDR());

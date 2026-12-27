@@ -17,6 +17,12 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
   settlement or refund to the issuer is recorded. The asset contract announces
   both under other names (`mint`, `burn`), which the worker did not ask for, so
   the invoice stayed unpaid and the books stopped matching.
+- A refund to one of the treasury's own addresses is refused before signing. The
+  contract accepts it, the payer gets nothing, and the payment cannot be refunded
+  again.
+- Refunding from a wallet account that is not the admin is refused before signing,
+  with the reason. It used to fail on Stellar, which cost a fee and explained
+  nothing.
 - When the payout account, or the account to refund, has no trustline for the
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one

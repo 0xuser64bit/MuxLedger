@@ -361,11 +361,12 @@ async function check(
   );
 
   const stranger = keypairSigner(await stellar.createTestAccount());
+  // The deployed contract lists the approvals it needs, and the client reads that.
   record(
     'a stranger cannot refund',
     await stellar.refund(stranger, { ...refund, paymentRef: paymentRef('another') }).then(
       () => false,
-      () => true,
+      (error: unknown) => String(error).includes("Only the treasury's admin account can refund"),
     ),
   );
   const sweepArgs = { treasuryId: state.treasuryId, assetContractId: asset.contractId };
