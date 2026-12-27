@@ -39,7 +39,7 @@ export const metadata = { title: 'Books' };
 
 const EXPLANATIONS: Readonly<Record<Books['status'], string>> = {
   balanced:
-    'Every payment recorded here, less what was settled and refunded, equals the balance the chain reports for the contract.',
+    'Every payment recorded here, less everything that left the contract, equals the balance the chain reports for it.',
   catching_up:
     'The balance changed in a ledger that has not been read yet. After a payment this clears in a few seconds, and after a break once the worker has caught up.',
   mismatch:
