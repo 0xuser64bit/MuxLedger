@@ -154,7 +154,8 @@ export class WebhookDispatcher {
         redirect: 'manual',
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
-      await response.body?.cancel();
+      // Only the status counts, so a connection that breaks now changes nothing.
+      await response.body?.cancel().catch(() => undefined);
       return String(response.status);
     } catch {
       return timeout.aborted ? 'timeout' : 'network_error';

@@ -27,6 +27,8 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
   nothing.
 - A payment never counts toward an invoice in another asset. It did, unit for unit,
   if a deployment was pointed at another asset and kept its database.
+- A webhook that the receiver accepted is not sent again when the connection breaks
+  right after its answer.
 - When the payout account, or the account to refund, has no trustline for the
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one
