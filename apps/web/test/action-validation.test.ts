@@ -85,6 +85,14 @@ describe('parseInvoiceForm', () => {
       fieldErrors: { amount: 'Enter a positive amount with up to 7 decimal places.' },
     });
 
+    // "1,5" is one and a half in half of the world, so it is asked and not guessed.
+    for (const amount of ['1,000', '1,000.50', '1,5']) {
+      expect(parseInvoiceForm(makeForm(amount), 7)).toMatchObject({
+        ok: false,
+        fieldErrors: { amount: 'Write the amount without commas, like 1250.50.' },
+      });
+    }
+
     expect(parseInvoiceForm(makeForm('0'), 7)).toMatchObject({
       ok: false,
       fieldErrors: { amount: 'Amount must be greater than zero.' },

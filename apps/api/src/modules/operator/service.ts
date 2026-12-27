@@ -18,6 +18,7 @@ import { chainPayments, customers, destinations, invoices, refunds } from '../..
 import { AppError } from '../../lib/errors.js';
 import type { CustomerRecord } from '../customers/service.js';
 import type { DestinationRecord } from '../destinations/service.js';
+import { isRefundOfPayment } from '../reconciliation/net-received.js';
 import type { PaymentRecord, ReconciledInvoice } from '../reconciliation/service.js';
 import {
   ATTRIBUTIONS,
@@ -554,13 +555,7 @@ function selectPayments(
       refundedAmountMinor: refunds.amountMinor,
     })
     .from(chainPayments)
-    .leftJoin(
-      refunds,
-      and(
-        eq(refunds.paymentRef, chainPayments.paymentRef),
-        eq(refunds.contractId, chainPayments.contractId),
-      ),
-    )
+    .leftJoin(refunds, isRefundOfPayment)
     .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
     .leftJoin(invoices, eq(destinations.invoiceId, invoices.id))
     .leftJoin(customers, eq(destinations.customerId, customers.id))

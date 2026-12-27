@@ -221,6 +221,8 @@ const booksSchema = z.object({
     untaggedDepositsMinor: canonicalAmountSchema,
     settledMinor: canonicalAmountSchema,
     refundedMinor: canonicalAmountSchema,
+    // An API from before clawbacks were recorded leaves it out.
+    clawedBackMinor: canonicalAmountSchema.default('0'),
     expectedBalanceMinor: signedAmountSchema,
   }),
   chain: z
@@ -243,7 +245,7 @@ const booksSchema = z.object({
   movements: z.array(
     z.object({
       eventId: z.string().min(1),
-      kind: z.enum(['settlement', 'refund', 'untagged_deposit']),
+      kind: z.enum(['settlement', 'refund', 'untagged_deposit', 'clawback']),
       counterparty: z.string().min(1),
       amountMinor: positiveAmountSchema,
       txHash: z.string().min(1),

@@ -24,6 +24,8 @@ export interface TestSacTransferEventOptions {
   readonly inSuccessfulContractCall?: boolean;
   readonly type?: 'contract' | 'system';
   readonly eventName?: string;
+  /** Who issues the asset. Named by the events of transfers the issuer is part of. */
+  readonly issuer?: string;
 }
 
 const DEFAULT_ASSET_CONTRACT_ID = 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526';
@@ -40,12 +42,19 @@ export function makeTestSacTransferEvent(
   const eventName = options.eventName ?? 'transfer';
   const muxedId = options.muxedId === undefined ? 42n : options.muxedId;
 
-  const topics = [
-    xdr.ScVal.scvSymbol(eventName),
-    new Address(fromAddress).toScVal(),
-    new Address(destinationContractId).toScVal(),
-    ...(options.includeAssetTopic === false ? [] : [xdr.ScVal.scvString('native')]),
-  ];
+  const issuerIsParty = ['mint', 'burn', 'clawback'].includes(eventName);
+  const topics = issuerIsParty
+    ? [
+        xdr.ScVal.scvSymbol(eventName),
+        new Address(eventName === 'mint' ? destinationContractId : fromAddress).toScVal(),
+        xdr.ScVal.scvString(`TUSD:${options.issuer ?? DEFAULT_FROM_ACCOUNT}`),
+      ]
+    : [
+        xdr.ScVal.scvSymbol(eventName),
+        new Address(fromAddress).toScVal(),
+        new Address(destinationContractId).toScVal(),
+        ...(options.includeAssetTopic === false ? [] : [xdr.ScVal.scvString('native')]),
+      ];
 
   let value;
   if (muxedId === null) {

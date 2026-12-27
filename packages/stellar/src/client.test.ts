@@ -2,6 +2,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { type Api, Server } from '@stellar/stellar-sdk/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { formatMuxedContractAddress } from './address.js';
 import { StellarClient, keypairSigner } from './client.js';
 
 const ASSET = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
@@ -145,6 +146,63 @@ describe('StellarClient.transfer', () => {
       message: expect.stringContaining('That account does not accept this asset'),
     });
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('StellarClient.refund', () => {
+  const OTHER = 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526';
+  const sign = vi.fn(signer.sign);
+  const refund = (to: string) =>
+    new StellarClient().refund(
+      { ...signer, sign },
+      {
+        treasuryId: ASSET,
+        assetContractId: OTHER,
+        to,
+        amountMinor: '1',
+        paymentRef: '00'.repeat(32),
+      },
+    );
+
+  beforeEach(() => {
+    sign.mockClear();
+    vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue({
+      latestLedger: 1,
+      entries: [{ val: { type: 'account', value: { seqNum: 1n } } }],
+    } as unknown as Api.GetLedgerEntriesResponse);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // The contract accepts it, and the payment could never be refunded again.
+  // Testnet tx 078e78b6c89a051db7870ac03a92a6a00ec7308e4b9c1ca05ed066229e2e2f10
+  it.each([
+    ['its own address', ASSET],
+    ['one of its deposit addresses', formatMuxedContractAddress(ASSET, '78')],
+  ])('does not send money back to the treasury, at %s', async (_label, to) => {
+    const simulate = vi.spyOn(Server.prototype, 'simulateTransaction');
+    await expect(refund(to)).rejects.toMatchObject({
+      code: 'REJECTED',
+      message: expect.stringContaining('belongs to the treasury itself'),
+    });
+    expect(simulate).not.toHaveBeenCalled();
+  });
+
+  // Testnet tx 1c93f757eb88eb54b0d464283d728943a6b98df0fa85dd3af9469ed9fca3247c
+  it('does not ask an account to sign what only the admin can', async () => {
+    vi.spyOn(Server.prototype, 'simulateTransaction').mockResolvedValue({
+      _parsed: true,
+      minResourceFee: '1',
+      transactionData: { build: () => undefined },
+      result: { auth: [{ credentials: { type: 'sorobanCredentialsAddress' } }] },
+    } as unknown as Api.SimulateTransactionResponse);
+    await expect(refund(signer.address)).rejects.toMatchObject({
+      code: 'REJECTED',
+      message: expect.stringContaining("Only the treasury's admin account can refund"),
+    });
+    expect(sign).not.toHaveBeenCalled();
   });
 });
 

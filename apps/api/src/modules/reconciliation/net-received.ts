@@ -10,6 +10,12 @@ export function atLeastZero(amount: bigint): bigint {
   return amount > 0n ? amount : 0n;
 }
 
+/** A contract refunds only what it received, so the reference alone is not enough. */
+export const isRefundOfPayment = and(
+  eq(refunds.paymentRef, chainPayments.paymentRef),
+  eq(refunds.contractId, chainPayments.contractId),
+);
+
 /** Verified payments minus their refunds, per invoice. */
 export function netReceivedByInvoice(
   db: Reader,
@@ -35,7 +41,7 @@ export function netReceivedByInvoice(
   const refunded = db
     .select({ id: column, total: sql<string>`muxledger_sum_amounts(${refunds.amountMinor})` })
     .from(refunds)
-    .innerJoin(chainPayments, eq(refunds.paymentRef, chainPayments.paymentRef))
+    .innerJoin(chainPayments, isRefundOfPayment)
     .innerJoin(destinations, eq(chainPayments.destinationId, destinations.id))
     .where(condition)
     .groupBy(column)

@@ -57,8 +57,11 @@ export interface SacMovement {
   readonly txHash: string;
   readonly assetContractId: string;
   readonly contractId: string;
-  /** `in` is a deposit to the bare `C...` address; `out` left the contract. */
-  readonly direction: 'in' | 'out';
+  /**
+   * `in` is a deposit to the bare `C...` address, `out` was sent by the contract,
+   * and `clawback` was taken from it by the asset's issuer.
+   */
+  readonly direction: 'in' | 'out' | 'clawback';
   readonly counterparty: string;
   readonly amountMinor: I128Amount;
 }
@@ -116,6 +119,72 @@ function decodeInteger(value: ScVal, type: 'scvI128' | 'scvU64', detail: string)
     malformed(detail);
   }
   return native;
+}
+
+/** The issuer's account, from the SEP-11 name of an issued asset: `USDC:G...`. */
+function decodeIssuer(topic: ScVal): string {
+  if (topic.type !== 'scvString') {
+    malformed('asset topic is not a string');
+  }
+  const issuer = topic.str.toString().split(':')[1] ?? '';
+  try {
+    return new Address(issuer).toString();
+  } catch {
+    malformed('asset topic does not name an issuer');
+  }
+}
+
+interface SacParties {
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * Reads who sent and who received. The asset contract has a name of its own for
+ * a transfer that involves the asset's issuer, who creates what it sends and
+ * destroys what it receives or claws back: `mint`, `burn` and `clawback` name
+ * only the other side.
+ */
+function decodeParties(
+  eventName: string,
+  topics: readonly ScVal[],
+  treasury: string,
+): SacParties | SacIgnoredReason {
+  const party = (index: number, detail: string) =>
+    decodeAddress(topics[index] as ScVal, detail).toString();
+
+  if (eventName === 'mint' || eventName === 'burn' || eventName === 'clawback') {
+    if (topics.length !== 3) {
+      malformed('unexpected number of topics');
+    }
+    const holder = party(1, 'holder topic is not an address');
+    if (holder !== treasury) {
+      return 'other_parties';
+    }
+    const issuer = decodeIssuer(topics[2] as ScVal);
+    return eventName === 'mint' ? { from: issuer, to: holder } : { from: holder, to: issuer };
+  }
+
+  if (eventName !== 'transfer') {
+    return 'not_transfer';
+  }
+  if (topics.length < 3 || topics.length > 4) {
+    malformed('unexpected number of topics');
+  }
+  const from = party(1, 'source topic is not an address');
+  const to = party(2, 'destination topic is not an address');
+  if (from !== treasury && to !== treasury) {
+    return 'other_parties';
+  }
+  if (from === to) {
+    return 'self_transfer';
+  }
+  // Current SAC events append a SEP-11 asset string as a fourth topic; the
+  // three-topic CAP-84 form is also accepted.
+  if (topics.length === 4 && (topics[3] as ScVal).type !== 'scvString') {
+    malformed('asset topic is not a string');
+  }
+  return { from, to };
 }
 
 /**
@@ -186,31 +255,11 @@ export function parseSacTransferEvent(
   }
 
   const eventName = decodeSymbol(event.topics[0] as ScVal, 'event name is not a symbol');
-  if (eventName !== 'transfer') {
-    return { kind: 'ignored', reason: 'not_transfer' };
+  const parties = decodeParties(eventName, event.topics, expected.destinationContractId);
+  if (typeof parties === 'string') {
+    return { kind: 'ignored', reason: parties };
   }
-
-  if (event.topics.length < 3 || event.topics.length > 4) {
-    malformed('unexpected number of topics');
-  }
-
-  const from = decodeAddress(event.topics[1] as ScVal, 'source topic is not an address');
-  const to = decodeAddress(event.topics[2] as ScVal, 'destination topic is not an address');
-
-  const incoming = to.toString() === expected.destinationContractId;
-  const outgoing = from.toString() === expected.destinationContractId;
-  if (!incoming && !outgoing) {
-    return { kind: 'ignored', reason: 'other_parties' };
-  }
-  if (incoming && outgoing) {
-    return { kind: 'ignored', reason: 'self_transfer' };
-  }
-
-  // Current SAC events append a SEP-11 asset string as a fourth topic; the
-  // three-topic CAP-84 form is also accepted.
-  if (event.topics.length === 4 && (event.topics[3] as ScVal).type !== 'scvString') {
-    malformed('asset topic is not a string');
-  }
+  const { from, to } = parties;
 
   const { amount, muxedId } = decodeTransferData(event.value);
 
@@ -237,17 +286,12 @@ export function parseSacTransferEvent(
     amountMinor,
   };
 
-  if (outgoing) {
-    return {
-      kind: 'movement',
-      movement: { ...shared, direction: 'out', counterparty: to.toString() },
-    };
+  if (from === expected.destinationContractId) {
+    const direction = eventName === 'clawback' ? 'clawback' : 'out';
+    return { kind: 'movement', movement: { ...shared, direction, counterparty: to } };
   }
   if (muxedId === null) {
-    return {
-      kind: 'movement',
-      movement: { ...shared, direction: 'in', counterparty: from.toString() },
-    };
+    return { kind: 'movement', movement: { ...shared, direction: 'in', counterparty: from } };
   }
 
   return {
@@ -256,7 +300,7 @@ export function parseSacTransferEvent(
       ...shared,
       transactionIndex: event.transactionIndex,
       operationIndex: event.operationIndex,
-      fromAddress: from.toString(),
+      fromAddress: from,
       muxedId: parseUint64(muxedId.toString()),
     },
   };

@@ -258,8 +258,8 @@ strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 - Paying and refunding with the Varial wallet (formerly Freighter) was tested on
   testnet with a stand-in that speaks its message format, not with the extension
   itself.
-- The books cover transfers. An asset whose issuer can mint straight to the
-  contract or claw funds back would show up as a mismatch.
+- Some assets let their issuer claw funds back, also from this contract. The books
+  record it, but nothing prevents it.
 - Changing the payout address takes effect at once. A production version should
   add a delay and a multi-signature admin.
 - Stellar's public RPC keeps events for about seven days. A worker that is

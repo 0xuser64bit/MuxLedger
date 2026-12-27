@@ -61,7 +61,9 @@ The worker is the only process that writes payments.
 3. Decode strictly. A transfer that involves the treasury and does not have the
    expected shape stops the scan. Zero-value transfers are valid and carry no
    money, so they are skipped. Anyone can send one, and it must not stop the
-   worker.
+   worker. A transfer from the asset's issuer is announced as `mint` and one to
+   the issuer as `burn`; both are read like any other transfer. A `clawback` is
+   recorded as a movement of its own.
 4. Check with `getTransaction` that the transaction succeeded in that ledger.
 5. In one database transaction, write the payment, its webhook, and an
    `invoice.paid` webhook if this payment completed the invoice. The event ID is
@@ -77,7 +79,7 @@ that leave the treasury, or arrive without a number, are kept as movements.
 ## Books that prove themselves
 
 ```text
-payments + deposits without a number − settled − refunded = balance on chain
+payments + deposits without a number − settled − refunded − clawed back = balance on chain
 ```
 
 A balance changes while the worker is reading, so comparing the two at any moment

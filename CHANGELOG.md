@@ -4,13 +4,37 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
 ## Unreleased
 
+**Operators:** update the API and worker before the web app. There is no migration.
+Transfers that an older worker passed over are not read again. If you bill in an
+asset whose issuer paid you, the books stay at `mismatch` by that amount.
+
 ### Added
 
 - `pnpm demo:check --stablecoin` runs the testnet check in an issued dollar, or in
   Circle's testnet USDC.
+- The books record money that the asset's issuer claws back, as `clawedBackMinor`
+  and the movement kind `clawback` in `GET /v1/books`. It was a mismatch before.
+- `GET /v1/customers`, `/v1/invoices` and `/v1/destinations` take `limit` and
+  `offset`, as `/v1/payments` does. Without them they still return everything.
 
 ### Fixed
 
+- A payment sent by the asset's own issuer is credited to its invoice, and a
+  settlement or refund to the issuer is recorded. The asset contract announces
+  both under other names (`mint`, `burn`), which the worker did not ask for, so
+  the invoice stayed unpaid and the books stopped matching.
+- A refund to one of the treasury's own addresses is refused before signing. The
+  contract accepts it, the payer gets nothing, and the payment cannot be refunded
+  again.
+- Refunding from a wallet account that is not the admin is refused before signing,
+  with the reason. It used to fail on Stellar, which cost a fee and explained
+  nothing.
+- A payment never counts toward an invoice in another asset. It did, unit for unit,
+  if a deployment was pointed at another asset and kept its database.
+- A webhook that the receiver accepted is not sent again when the connection breaks
+  right after its answer.
+- An amount with a comma, like 1,000, is answered with how to write it. The message
+  was about decimal places.
 - When the payout account, or the account to refund, has no trustline for the
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one
@@ -63,8 +87,7 @@ before the web app. See [Release](docs/operations.md#release).
 
 - Pages run only scripts with a nonce made for each request.
 - Limits on sign-ins and test invoices can no longer be avoided with a forged
-  `X-Forwarded-For` header. So are the updates
-  a checkout page asks for.
+  `X-Forwarded-For` header. The updates a checkout page asks for are limited too.
 - Updated `axios`, `semver` and `esbuild` for known vulnerabilities.
 
 ## 23 December 2026

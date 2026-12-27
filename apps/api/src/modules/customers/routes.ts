@@ -1,10 +1,15 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 
+import { offsetNeedsLimit, pageFields } from '../../lib/paging.js';
+import { parseInput } from '../../lib/validation.js';
 import type { CustomerService } from './service.js';
 
+const customerListQuerySchema = offsetNeedsLimit(z.object(pageFields));
+
 export function registerCustomerRoutes(app: FastifyInstance, service: CustomerService): void {
-  app.get('/customers', async () => {
-    return service.list();
+  app.get('/customers', async (request) => {
+    return service.list(parseInput(customerListQuerySchema, request.query ?? {}));
   });
 
   app.post('/customers', async (request, reply) => {

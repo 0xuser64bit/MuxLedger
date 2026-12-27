@@ -147,8 +147,10 @@ describe('parseSacTransferEvent', () => {
       reason: 'not_contract_event',
     });
 
-    const mint = makeEvent({ topics: [symbolTopic('mint'), addressTopic(DESTINATION_CONTRACT)] });
-    expect(parseSacTransferEvent(mint, expected)).toEqual({
+    const approval = makeEvent({
+      topics: [symbolTopic('approve'), addressTopic(DESTINATION_CONTRACT)],
+    });
+    expect(parseSacTransferEvent(approval, expected)).toEqual({
       kind: 'ignored',
       reason: 'not_transfer',
     });
@@ -193,6 +195,67 @@ describe('parseSacTransferEvent', () => {
         movement: { direction: 'out', counterparty: FROM_ACCOUNT, amountMinor: '75' },
       });
     }
+  });
+
+  describe('when the asset issuer is one side of the transfer', () => {
+    const ISSUER = 'GCF4FPA474NMGHSW7LSYOYRXAOGHOD7MWIPXV4Q5R326AMCVYNOBYDB4';
+    const asset = xdr.ScVal.scvString(`TUSD:${ISSUER}`);
+    const amount = nativeToScVal(100n, { type: 'i128' });
+    const event = (name: string, party: string, value: ScVal, assetTopic: ScVal = asset) =>
+      parseSacTransferEvent(
+        makeEvent({ topics: [symbolTopic(name), addressTopic(party), assetTopic], value }),
+        expected,
+      );
+
+    // The asset contract announces these as `mint` and `burn`, not as `transfer`.
+    // Testnet tx cd8b0ff6d68999c84cf0c5e3578fdfb1679e7b48d791fe720b4cbc38920203c5
+    it('credits a payment by the issuer', () => {
+      expect(event('mint', DESTINATION_CONTRACT, transferValue(5_000_000n, 77n))).toMatchObject({
+        kind: 'transfer',
+        payment: { fromAddress: ISSUER, amountMinor: '5000000', muxedId: '77' },
+      });
+    });
+
+    it('reports a deposit by the issuer without a muxed id as untagged', () => {
+      expect(event('mint', DESTINATION_CONTRACT, amount)).toMatchObject({
+        kind: 'movement',
+        movement: { direction: 'in', counterparty: ISSUER, amountMinor: '100' },
+      });
+    });
+
+    // Testnet tx f51515c04acba45689fd129430588cc7b67023edd57ce6d12112e7ad019b2f51
+    it('reports money sent to the issuer as outgoing', () => {
+      expect(event('burn', DESTINATION_CONTRACT, amount)).toMatchObject({
+        kind: 'movement',
+        movement: { direction: 'out', counterparty: ISSUER, amountMinor: '100' },
+      });
+    });
+
+    // Testnet tx 701aeae8cae22cd252e6b46b68d7a2da1b74741fa843e710a56afca44abd1185
+    it('reports money the issuer took back as a clawback', () => {
+      expect(event('clawback', DESTINATION_CONTRACT, amount)).toMatchObject({
+        kind: 'movement',
+        movement: { direction: 'clawback', counterparty: ISSUER, amountMinor: '100' },
+      });
+    });
+
+    it('ignores what the issuer does with others', () => {
+      for (const name of ['mint', 'burn', 'clawback']) {
+        expect(event(name, OTHER_CONTRACT, amount)).toEqual({
+          kind: 'ignored',
+          reason: 'other_parties',
+        });
+      }
+    });
+
+    it('stops when it cannot tell who the issuer is', () => {
+      for (const topic of [xdr.ScVal.scvString('native'), symbolTopic('TUSD')]) {
+        expect(() => event('mint', DESTINATION_CONTRACT, amount, topic)).toThrow(SacEventError);
+      }
+      expectMalformed(
+        makeEvent({ topics: [symbolTopic('mint'), addressTopic(DESTINATION_CONTRACT)] }),
+      );
+    });
   });
 
   it('ignores self transfers and unsuccessful contract calls', () => {

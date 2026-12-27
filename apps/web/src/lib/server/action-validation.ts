@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { parseAmountToMinor } from '../amount';
+import { COMMA_MESSAGE, parseAmountToMinor } from '../amount';
 
 type FieldErrors = Readonly<Record<string, string>>;
 
@@ -89,6 +89,8 @@ export function parseInvoiceForm(
       fieldErrors.amount = 'Amount must be greater than zero.';
     } else if (amountResult.reason === 'overflow') {
       fieldErrors.amount = 'Amount exceeds the maximum supported i128 value.';
+    } else if (amountResult.reason === 'comma') {
+      fieldErrors.amount = COMMA_MESSAGE;
     } else if (decimals === undefined) {
       fieldErrors.amount = 'Enter a positive whole number of base units.';
     } else {

@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 
 import { loadOperatorEnv } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
-import { compareDecimalStrings, parseAmountToMinor } from '../../lib/amount';
+import { COMMA_MESSAGE, compareDecimalStrings, parseAmountToMinor } from '../../lib/amount';
 import { safeActionError } from '../../lib/server/console';
 import { sandboxRateLimiter } from '../../lib/server/limiters';
 import { createOperatorApiClient } from '../../lib/server/operator-api';
@@ -28,6 +28,9 @@ export async function createSandboxInvoiceAction(
   const raw = formData.get('amount');
   const amount = parseAmountToMinor(typeof raw === 'string' ? raw : '', decimals);
   const limit = `${MAX_AMOUNT}${'0'.repeat(decimals)}`;
+  if (!amount.ok && amount.reason === 'comma') {
+    return { status: 'error', message: COMMA_MESSAGE };
+  }
   if (!amount.ok || compareDecimalStrings(amount.amountMinor, limit) > 0) {
     return { status: 'error', message: `Enter an amount above 0 and up to ${MAX_AMOUNT}.` };
   }

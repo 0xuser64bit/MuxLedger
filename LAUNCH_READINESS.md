@@ -6,7 +6,116 @@ Nothing is marked done without a check that can be repeated.
 - **Scope:** testnet product, ready to be judged, self-hosted and extended.
 - **Audit baseline:** `main` at `5f22523`, 25 December 2026.
 - **Status:** released on testnet on 25 December 2026, `main` at `8a2c1c1`. Not ready for
-  real money, and not meant to be; see [Open](#open).
+  real money, and not meant to be; see [Open](#open). The second pass below is finished on
+  its branch and not released yet.
+
+## Second pass
+
+Started on 27 December 2026 from `main` at `cfe4e85`, on the branch `launch-pass-2`. The
+sections after this one are the record of the first pass.
+
+### Profile
+
+| Question    | Answer                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Product     | Gives every invoice its own Stellar address inside one treasury contract, and matches payments to it. For people who bill in Stellar assets            |
+| Surfaces    | Public landing and checkout pages, operator console, HTTP API, chain-reading worker, outgoing webhooks, SQLite, a Soroban contract                     |
+| Not present | AI features, Solana code, user accounts, server-side keys                                                                                              |
+| Stack       | TypeScript, Next.js, Fastify, Drizzle on SQLite, Rust. [Architecture](docs/architecture.md) was compared with the code and is current                  |
+| Delivery    | Five required CI checks, Vercel for the web, a VM with Docker Compose for API and worker                                                               |
+| Maturity    | Released on testnet                                                                                                                                    |
+| Top risks   | Money attributed or counted wrongly, a list that outgrows a request, an operator refunding to the wrong place, one admin key, backups on the same disk |
+
+### Commands
+
+| Command                      | Decision | Reason                                                                       |
+| ---------------------------- | -------- | ---------------------------------------------------------------------------- |
+| `/map`                       | Ran      | `docs/architecture.md` already is the map, so no second file is added        |
+| `/spec`                      | Skipped  | Nothing is half built                                                        |
+| `/solana-audit`              | Run      | No Solana code. Its method is applied to the Soroban contract                |
+| `/qa`                        | Run      | Always                                                                       |
+| `/backend-audit`             | Run      | API, worker, webhooks                                                        |
+| `/db-audit`                  | Run      | SQLite holds the ledger                                                      |
+| `/frontend-audit`            | Run      | Console and public pages                                                     |
+| `/ai-audit`                  | Skipped  | No model is called anywhere                                                  |
+| `/refactor`                  | Run      | Only what the audits point at                                                |
+| `/test-gap`                  | Run      | After the audits                                                             |
+| `/deps`, `/ci`               | Run      | Always                                                                       |
+| `/tech-debt`                 | Run      | Survey, then the safe items                                                  |
+| `/ux-flows`, `/a11y`, `/seo` | Run      | Paying, billing and refunding happen in a UI, and the landing page is public |
+| `/copy`                      | Run      | With the flows, for texts that mislead                                       |
+| `/logo-loader`, `/redesign`  | Skipped  | The browser review found no broken design language                           |
+| `/incident`                  | Skipped  | No live symptoms                                                             |
+| `/docs-refresh`              | Run      | Last, when the code is stable                                                |
+| `/ship`                      | Run      | The final gate                                                               |
+
+### Order and acceptance
+
+| Phase                        | Accepted when                                                                       | Status |
+| ---------------------------- | ----------------------------------------------------------------------------------- | ------ |
+| 1. Baseline                  | Every gate has run on the untouched code                                            | Done   |
+| 2. QA and audits             | Each suspicion is reproduced or dropped, with the command or test that decided it   | Done   |
+| 3. Fixes                     | Each defect has a test that failed before its fix, and a commit of its own          | Done   |
+| 4. Test gaps, deps, CI, debt | Critical paths that no test would notice breaking are covered; safe updates are in  | Done   |
+| 5. Flows, a11y, SEO, copy    | Every critical journey was walked in a real browser, on a phone and a desktop width | Done   |
+| 6. Docs                      | Claims and commands touched by this pass were executed again                        | Done   |
+| 7. Second look and ship gate | All gates pass on the final commit                                                  | Done   |
+
+### Baseline of this pass
+
+| Check                                        | Result                                            |
+| -------------------------------------------- | ------------------------------------------------- |
+| `pnpm verify`                                | Passed, 500 unit and integration tests            |
+| E2E on the production build                  | Passed, 57 tests in Chromium and WebKit           |
+| `pnpm contracts:check`                       | Passed                                            |
+| `pnpm audit`, `gitleaks` on the full history | No known vulnerabilities, no leaks in 156 commits |
+
+### Found and fixed
+
+Each was reproduced first, and has a test that failed before its fix.
+
+| P   | Finding                                                                                                                 | Proof                                                                                                                                                                                                                                                                                                              |
+| --- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1  | A payment from the asset's own issuer was never seen. The invoice stayed unpaid and the books stopped matching for good | Testnet: [mint](https://stellar.expert/explorer/testnet/tx/cd8b0ff6d68999c84cf0c5e3578fdfb1679e7b48d791fe720b4cbc38920203c5), [burn](https://stellar.expert/explorer/testnet/tx/f51515c04acba45689fd129430588cc7b67023edd57ce6d12112e7ad019b2f51). The daily `pnpm demo:check --stablecoin` now has the issuer pay |
+| P1  | A refund to one of the treasury's own addresses moved nothing and used up the only refund a payment has                 | Testnet: [accepted by the contract](https://stellar.expert/explorer/testnet/tx/078e78b6c89a051db7870ac03a92a6a00ec7308e4b9c1ca05ed066229e2e2f10). Now refused before signing, `client.test.ts`                                                                                                                     |
+| P2  | Money clawed back by the issuer was a mismatch without an explanation                                                   | Testnet: [clawback](https://stellar.expert/explorer/testnet/tx/701aeae8cae22cd252e6b46b68d7a2da1b74741fa843e710a56afca44abd1185). The worker read it and the books balanced. `books.test.ts`                                                                                                                       |
+| P2  | Refunding from an account that is not the admin failed on Stellar, for a fee, and the message did not say why           | Testnet: [the failure](https://stellar.expert/explorer/testnet/tx/1c93f757eb88eb54b0d464283d728943a6b98df0fa85dd3af9469ed9fca3247c). `client.test.ts`, `pnpm demo:check`                                                                                                                                           |
+| P2  | A deployment pointed at another asset with its old database counted the new units toward old invoices                   | `books.test.ts`                                                                                                                                                                                                                                                                                                    |
+| P2  | Customers, invoices and addresses could only be read whole, 16 MB for 50,000 invoices                                   | `operator-api.test.ts`                                                                                                                                                                                                                                                                                             |
+| P3  | Balances and the payment list matched refunds to payments by different rules                                            | `books.test.ts`                                                                                                                                                                                                                                                                                                    |
+| P3  | A webhook the receiver accepted was sent again if the connection broke after its answer                                 | `webhooks.test.ts`                                                                                                                                                                                                                                                                                                 |
+| P3  | An amount like 1,000 was answered with a note about decimal places                                                      | `action-validation.test.ts`, seen in Chromium                                                                                                                                                                                                                                                                      |
+
+Looked at and left alone:
+
+- **Scale.** With 10,000 customers, 50,000 invoices and 100,000 payments in memory, every
+  console and checkout request took under 0.3 s.
+- **Dependencies.** No advisories. `typescript-eslint` 8.77 was two days old and only
+  lints. TypeScript 7 is not supported by it yet. The font packages have a new major
+  version and no fix we need.
+- **CI.** Actions are pinned, permissions are read-only, the contract is compared byte by
+  byte.
+- **Contract.** Unchanged, because its hash is published. The refund to itself is stopped
+  in the client; someone using the Stellar CLI with the admin key can still make it.
+
+### Gates at the end of this pass
+
+Run on 27 December 2026 on macOS, on the code of `launch-pass-2`.
+
+| Check                                        | Result                                                                           |
+| -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `pnpm verify`                                | Passed, 516 unit and integration tests                                           |
+| E2E on the production build                  | Passed, 57 tests in Chromium and WebKit. Firefox does not start here; CI runs it |
+| `pnpm demo:check` on testnet                 | Passed, 7 of 7                                                                   |
+| `pnpm demo:check --stablecoin` on testnet    | Passed, 9 of 9, in an issued dollar                                              |
+| `pnpm contracts:check`                       | Passed, 11 tests; the WASM equals the committed one                              |
+| `.github/smoke.sh` in a fresh clone          | Passed: build, refuse without tables, migrate, start, back up, restore           |
+| `pnpm audit`, `gitleaks` on the full history | No known vulnerabilities, no leaks                                               |
+
+### Debt
+
+- `webhook_deliveries` is never cleaned up. It grows by one or two rows per payment.
+- `/v1/invoices` works out every balance even when it returns one page.
 
 ## Baseline
 

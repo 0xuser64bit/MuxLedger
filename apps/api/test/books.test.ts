@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
 import { createDatabase, type DatabaseClient } from '../src/db/client.js';
-import { customers, destinations, invoices } from '../src/db/schema.js';
+import { customers, destinations, invoices, refunds } from '../src/db/schema.js';
 import type { Books } from '../src/modules/books/service.js';
 import { IngestionService } from '../src/modules/ingestion/service.js';
 import {
@@ -222,6 +222,63 @@ describe('books', () => {
       'settlement',
       'untagged_deposit',
     ]);
+  });
+
+  it('counts payments from the asset issuer, and settlements to it', async () => {
+    const chain = new FakeChain();
+    chain.add(
+      makeTestSacTransferEvent({
+        id: 'm1',
+        txHash: 'tx-m1',
+        eventName: 'mint',
+        amount: 100n,
+        ledger: 20,
+        muxedId: 42n,
+      }),
+      makeTestSacTransferEvent({
+        id: 'b1',
+        txHash: 'tx-b1',
+        eventName: 'burn',
+        amount: 60n,
+        ledger: 21,
+        muxedId: null,
+        fromAddress: TEST_CONTRACT_ID,
+      }),
+    );
+    chain.balance = { balanceMinor: '40', lastModifiedLedger: 21, asOfLedger: 100, terms: null };
+    await ingestion(chain, true).pollOnce();
+
+    expect(await get('/books')).toMatchObject({
+      status: 'balanced',
+      ledger: { paymentsMinor: '100', settledMinor: '60', expectedBalanceMinor: '40' },
+    });
+    expect(await get(`/invoices/${INVOICE_ID}`)).toMatchObject({ status: 'paid' });
+    expect(queuedEvents().map(({ type }) => type)).toEqual(['payment.received', 'invoice.paid']);
+  });
+
+  it('shows money the issuer clawed back as that, not as a settlement', async () => {
+    const chain = new FakeChain();
+    chain.add(
+      payment('p1', 100n, 20),
+      makeTestSacTransferEvent({
+        id: 'c1',
+        txHash: 'tx-c1',
+        eventName: 'clawback',
+        amount: 30n,
+        ledger: 21,
+        muxedId: null,
+        fromAddress: TEST_CONTRACT_ID,
+      }),
+    );
+    chain.balance = { balanceMinor: '70', lastModifiedLedger: 21, asOfLedger: 100, terms: null };
+    await ingestion(chain).pollOnce();
+
+    const books = await get<Books>('/books');
+    expect(books).toMatchObject({
+      status: 'balanced',
+      ledger: { settledMinor: '0', clawedBackMinor: '30', expectedBalanceMinor: '70' },
+    });
+    expect(books.movements).toMatchObject([{ kind: 'clawback', amountMinor: '30' }]);
   });
 
   it('reports a mismatch with its exact size', async () => {
@@ -518,6 +575,47 @@ describe('refunds', () => {
     expect(await get(`/payments?invoiceId=${INVOICE_ID}`)).toMatchObject([
       { amountMinor: '130', refundedAmountMinor: '30', paymentRef: paymentRef('p1') },
     ]);
+  });
+
+  it('count only when they come from the contract that was paid', async () => {
+    const chain = new FakeChain();
+    chain.add(payment('p1', 100n, 20));
+    await ingestion(chain).pollOnce();
+    database.db
+      .insert(refunds)
+      .values({
+        eventId: 'r1',
+        contractId: SETTLEMENT,
+        assetContractId: TEST_ASSET_CONTRACT_ID,
+        paymentRef: paymentRef('p1'),
+        toAddress: SETTLEMENT,
+        amountMinor: '100',
+        txHash: 'tx-r1',
+        ledger: 21,
+        eventLedgerClosedAt: CREATED_AT,
+        ingestedAt: CREATED_AT,
+      })
+      .run();
+
+    const expected = { status: 'paid', paidAmountMinor: '100' };
+    expect(await get(`/invoices/${INVOICE_ID}`)).toMatchObject(expected);
+    expect(await get('/operator/invoices')).toMatchObject({ items: [expected] });
+    expect(await get(`/payments?invoiceId=${INVOICE_ID}`)).toMatchObject([
+      { refundedAmountMinor: null },
+    ]);
+  });
+});
+
+describe('an invoice in another asset', () => {
+  it('is not paid by the same number of units of this one', async () => {
+    database.db.update(invoices).set({ assetContractId: 'ANOTHER-ASSET' }).run();
+    const chain = new FakeChain();
+    chain.add(payment('p1', 100n, 20));
+    await ingestion(chain, true).pollOnce();
+
+    expect(await get(`/invoices/${INVOICE_ID}`)).toMatchObject({ status: 'unpaid' });
+    expect(await get('/payments?unmatched=true')).toMatchObject([{ eventId: 'p1' }]);
+    expect(queuedEvents().map((event) => event.type)).toEqual(['payment.received']);
   });
 });
 

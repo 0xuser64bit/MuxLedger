@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import { offsetNeedsLimit, pageFields } from '../../lib/paging.js';
 import { parseInput } from '../../lib/validation.js';
 import type { ReconciliationService } from './service.js';
 
-const paymentsQuerySchema = z
-  .object({
+const paymentsQuerySchema = offsetNeedsLimit(
+  z.object({
     invoiceId: z.uuid().optional(),
     customerId: z.uuid().optional(),
     destinationId: z.uuid().optional(),
@@ -13,16 +14,16 @@ const paymentsQuerySchema = z
       .enum(['true', 'false'])
       .transform((value) => value === 'true')
       .optional(),
-    limit: z.coerce.number().int().min(1).max(1000).optional(),
-    offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
-  })
-  .refine((query) => query.offset === undefined || query.limit !== undefined, {
-    path: ['limit'],
-  });
+    ...pageFields,
+  }),
+);
 
-const invoiceListQuerySchema = z.object({
-  customerId: z.uuid().optional(),
-});
+const invoiceListQuerySchema = offsetNeedsLimit(
+  z.object({
+    customerId: z.uuid().optional(),
+    ...pageFields,
+  }),
+);
 
 export function registerReconciliationRoutes(
   app: FastifyInstance,

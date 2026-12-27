@@ -9,6 +9,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { isUniqueConstraintError } from '../../db/errors.js';
 import { chainPayments, customers, destinations, invoices } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
+import { limitAndOffset, type PageQuery } from '../../lib/paging.js';
 import { parseInput, validationError } from '../../lib/validation.js';
 
 const MAX_ALLOCATION_ATTEMPTS = 5;
@@ -36,7 +37,7 @@ export interface DestinationServiceDeps {
   readonly now?: () => Date;
 }
 
-export interface DestinationListFilters {
+export interface DestinationListFilters extends PageQuery {
   readonly customerId?: string | undefined;
   readonly invoiceId?: string | undefined;
 }
@@ -166,6 +167,7 @@ export class DestinationService {
       conditions.push(eq(destinations.invoiceId, filters.invoiceId));
     }
 
+    const { limit, offset } = limitAndOffset(filters);
     return this.db
       .select({
         id: destinations.id,
@@ -179,6 +181,8 @@ export class DestinationService {
       .from(destinations)
       .where(and(...conditions))
       .orderBy(asc(destinations.createdAt), asc(destinations.id))
+      .limit(limit)
+      .offset(offset)
       .all();
   }
 

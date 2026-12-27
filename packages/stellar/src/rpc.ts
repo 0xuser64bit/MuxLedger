@@ -175,7 +175,7 @@ function validateEventRequest(request: StellarEventsRequest): void {
  * has dozens of transfers per ledger, and nearly all of them are someone else's.
  */
 function treasuryEventFilters({ assetContractId, treasuryContractId }: StellarEventsRequest) {
-  const transfer = nativeToScVal('transfer', { type: 'symbol' }).toXDR('base64');
+  const named = (event: string) => nativeToScVal(event, { type: 'symbol' }).toXDR('base64');
   const treasury = new Address(treasuryContractId).toScVal().toXDR('base64');
   return [
     {
@@ -184,8 +184,13 @@ function treasuryEventFilters({ assetContractId, treasuryContractId }: StellarEv
       // `**` matches any further topics, so an unexpected shape still arrives
       // and stops the scan instead of being filtered out unseen.
       topics: [
-        [transfer, '*', treasury, '**'],
-        [transfer, treasury, '**'],
+        [named('transfer'), '*', treasury, '**'],
+        [named('transfer'), treasury, '**'],
+        // Transfers from and to the asset's issuer, and what it takes back. The RPC
+        // allows five patterns, so another one needs a filter of its own.
+        [named('mint'), treasury, '**'],
+        [named('burn'), treasury, '**'],
+        [named('clawback'), treasury, '**'],
       ],
     },
     { type: 'contract' as const, contractIds: [treasuryContractId] },

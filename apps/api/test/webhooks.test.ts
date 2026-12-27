@@ -125,6 +125,19 @@ describe('WebhookDispatcher', () => {
     expect(listWebhookDeliveries(database)).toMatchObject([{ status: 'delivered', attempts: 2 }]);
   });
 
+  it('believes the status even if the connection breaks after it', async () => {
+    const body = new ReadableStream({
+      cancel: () => {
+        throw new TypeError('terminated');
+      },
+    });
+    respond = async () => new Response(body, { status: 200 });
+    await dispatcher.deliverDue();
+    expect(listWebhookDeliveries(database)).toMatchObject([
+      { status: 'delivered', lastResponse: '200' },
+    ]);
+  });
+
   it('gives up after the last retry', async () => {
     respond = async () => {
       throw new TypeError('connection refused');

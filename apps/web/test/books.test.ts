@@ -13,6 +13,7 @@ function books(overrides: Partial<Books['ledger']>, balanceMinor = '0'): Books {
       untaggedDepositsMinor: '0',
       settledMinor: '0',
       refundedMinor: '0',
+      clawedBackMinor: '0',
       expectedBalanceMinor: balanceMinor,
       ...overrides,
     },
@@ -39,6 +40,19 @@ describe('summarizeBooks', () => {
     );
     expect(summarizeBooks(value).receivedMinor).toBe('100');
     expect(percents(value)).toEqual([60, 15, 25]);
+  });
+
+  it('names what the issuer clawed back only when there is any', () => {
+    const labels = (value: Books) => summarizeBooks(value).parts.map(({ label }) => label);
+    expect(labels(books({}))).toEqual(['Settled', 'Refunded', 'In the contract']);
+    const clawedBack = books({ paymentsMinor: '100', clawedBackMinor: '40' }, '60');
+    expect(labels(clawedBack)).toEqual([
+      'Settled',
+      'Refunded',
+      'Clawed back by the issuer',
+      'In the contract',
+    ]);
+    expect(percents(clawedBack)).toEqual([0, 0, 40, 60]);
   });
 
   it('leaves a gap when the chain holds less than the ledger expects', () => {

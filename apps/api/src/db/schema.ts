@@ -100,7 +100,7 @@ export const treasuryMovements = sqliteTable(
     eventId: text('event_id').primaryKey(),
     contractId: text('contract_id').notNull(),
     assetContractId: text('asset_contract_id').notNull(),
-    direction: text('direction', { enum: ['in', 'out'] }).notNull(),
+    direction: text('direction', { enum: ['in', 'out', 'clawback'] }).notNull(),
     counterparty: text('counterparty').notNull(),
     amountMinor: text('amount_minor').notNull(),
     txHash: text('tx_hash').notNull(),
