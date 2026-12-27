@@ -1,13 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import { offsetNeedsLimit, pageFields } from '../../lib/paging.js';
 import { parseInput } from '../../lib/validation.js';
 import type { DestinationService } from './service.js';
 
-const destinationListQuerySchema = z.object({
-  customerId: z.uuid().optional(),
-  invoiceId: z.uuid().optional(),
-});
+const destinationListQuerySchema = offsetNeedsLimit(
+  z.object({
+    customerId: z.uuid().optional(),
+    invoiceId: z.uuid().optional(),
+    ...pageFields,
+  }),
+);
 
 export function registerDestinationRoutes(app: FastifyInstance, service: DestinationService): void {
   app.get('/destinations', async (request) => {

@@ -10,6 +10,8 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
   Circle's testnet USDC.
 - The books record money that the asset's issuer claws back, as `clawedBackMinor`
   and the movement kind `clawback` in `GET /v1/books`. It was a mismatch before.
+- `GET /v1/customers`, `/v1/invoices` and `/v1/destinations` take `limit` and
+  `offset`, as `/v1/payments` does. Without them they still return everything.
 
 ### Fixed
 

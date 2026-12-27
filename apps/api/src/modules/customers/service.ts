@@ -7,6 +7,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { isUniqueConstraintError } from '../../db/errors.js';
 import { customers } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
+import { limitAndOffset, type PageQuery } from '../../lib/paging.js';
 import { parseInput } from '../../lib/validation.js';
 
 const createCustomerSchema = z.object({
@@ -59,7 +60,8 @@ export class CustomerService {
     return record;
   }
 
-  list(): CustomerRecord[] {
+  list(query: PageQuery = {}): CustomerRecord[] {
+    const { limit, offset } = limitAndOffset(query);
     return this.db
       .select({
         id: customers.id,
@@ -69,6 +71,8 @@ export class CustomerService {
       })
       .from(customers)
       .orderBy(asc(customers.createdAt), asc(customers.id))
+      .limit(limit)
+      .offset(offset)
       .all();
   }
 

@@ -634,3 +634,25 @@ describe('operator status endpoint', () => {
     });
   });
 });
+
+describe('paging through a whole list', () => {
+  it('returns every record once, in the order of the full list', async () => {
+    const { app } = makeApp();
+    const get = async (url: string) => app.inject({ url: `/v1${url}`, headers: AUTH_HEADERS });
+    for (const number of [1, 2, 3]) {
+      const customer = await createCustomer(app, `Customer ${number}`);
+      const invoice = await createInvoice(app, customer.id, `INV-${number}`, '100');
+      await createDestination(app, { invoiceId: invoice.id });
+    }
+
+    for (const path of ['/customers', '/invoices', '/destinations']) {
+      const all = (await get(path)).json<unknown[]>();
+      expect(all).toHaveLength(3);
+      const pages = await Promise.all([get(`${path}?limit=2`), get(`${path}?limit=2&offset=2`)]);
+      expect(pages.flatMap((page) => page.json<unknown[]>())).toEqual(all);
+      for (const bad of ['offset=1', 'limit=0', 'limit=1001', 'limit=1&offset=-1']) {
+        expect((await get(`${path}?${bad}`)).statusCode, `${path}?${bad}`).toBe(400);
+      }
+    }
+  });
+});

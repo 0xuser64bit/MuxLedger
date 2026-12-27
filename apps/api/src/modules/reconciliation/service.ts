@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, destinations, invoices, refunds } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
+import { limitAndOffset, type PageQuery } from '../../lib/paging.js';
 import { parseInput } from '../../lib/validation.js';
 import { isRefundOfPayment, netReceivedByInvoice } from './net-received.js';
 
@@ -41,13 +42,11 @@ export interface PaymentRecord {
   readonly refundedAmountMinor: string | null;
 }
 
-export interface PaymentListQuery {
+export interface PaymentListQuery extends PageQuery {
   readonly invoiceId?: string | undefined;
   readonly customerId?: string | undefined;
   readonly destinationId?: string | undefined;
   readonly unmatched?: boolean | undefined;
-  readonly limit?: number | undefined;
-  readonly offset?: number | undefined;
 }
 
 type InvoiceRow = Omit<ReconciledInvoice, 'paidAmountMinor' | 'outstandingAmountMinor' | 'status'>;
@@ -93,7 +92,10 @@ export class ReconciliationService {
     return this.withBalance(invoice);
   }
 
-  listInvoices(query: { readonly customerId?: string | undefined } = {}): ReconciledInvoice[] {
+  listInvoices(
+    query: PageQuery & { readonly customerId?: string | undefined } = {},
+  ): ReconciledInvoice[] {
+    const { limit, offset } = limitAndOffset(query);
     return this.db.transaction((db) => {
       const received = netReceivedByInvoice(db, { customerId: query.customerId });
       return db
@@ -110,6 +112,8 @@ export class ReconciliationService {
           query.customerId === undefined ? undefined : eq(invoices.customerId, query.customerId),
         )
         .orderBy(asc(invoices.createdAt), asc(invoices.id))
+        .limit(limit)
+        .offset(offset)
         .all()
         .map((invoice) => ({
           ...invoice,
@@ -139,44 +143,39 @@ export class ReconciliationService {
       conditions.push(isNotNull(chainPayments.destinationId));
     }
 
-    const buildQuery = () =>
-      this.db
-        .select({
-          eventId: chainPayments.eventId,
-          contractId: chainPayments.contractId,
-          assetContractId: chainPayments.assetContractId,
-          muxedId: chainPayments.muxedId,
-          destinationId: chainPayments.destinationId,
-          invoiceId: destinations.invoiceId,
-          customerId: destinations.customerId,
-          fromAddress: chainPayments.fromAddress,
-          amountMinor: chainPayments.amountMinor,
-          txHash: chainPayments.txHash,
-          ledger: chainPayments.ledger,
-          transactionIndex: chainPayments.transactionIndex,
-          operationIndex: chainPayments.operationIndex,
-          eventLedgerClosedAt: chainPayments.eventLedgerClosedAt,
-          ingestedAt: chainPayments.ingestedAt,
-          paymentRef: chainPayments.paymentRef,
-          refundedAmountMinor: refunds.amountMinor,
-        })
-        .from(chainPayments)
-        .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
-        .leftJoin(refunds, isRefundOfPayment)
-        .where(and(...conditions))
-        .orderBy(
-          asc(chainPayments.ledger),
-          asc(chainPayments.transactionIndex),
-          asc(chainPayments.operationIndex),
-          asc(chainPayments.eventId),
-        );
-
-    if (query.limit === undefined) {
-      return buildQuery().all();
-    }
-    if (query.offset === undefined) {
-      return buildQuery().limit(query.limit).all();
-    }
-    return buildQuery().limit(query.limit).offset(query.offset).all();
+    const { limit, offset } = limitAndOffset(query);
+    return this.db
+      .select({
+        eventId: chainPayments.eventId,
+        contractId: chainPayments.contractId,
+        assetContractId: chainPayments.assetContractId,
+        muxedId: chainPayments.muxedId,
+        destinationId: chainPayments.destinationId,
+        invoiceId: destinations.invoiceId,
+        customerId: destinations.customerId,
+        fromAddress: chainPayments.fromAddress,
+        amountMinor: chainPayments.amountMinor,
+        txHash: chainPayments.txHash,
+        ledger: chainPayments.ledger,
+        transactionIndex: chainPayments.transactionIndex,
+        operationIndex: chainPayments.operationIndex,
+        eventLedgerClosedAt: chainPayments.eventLedgerClosedAt,
+        ingestedAt: chainPayments.ingestedAt,
+        paymentRef: chainPayments.paymentRef,
+        refundedAmountMinor: refunds.amountMinor,
+      })
+      .from(chainPayments)
+      .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
+      .leftJoin(refunds, isRefundOfPayment)
+      .where(and(...conditions))
+      .orderBy(
+        asc(chainPayments.ledger),
+        asc(chainPayments.transactionIndex),
+        asc(chainPayments.operationIndex),
+        asc(chainPayments.eventId),
+      )
+      .limit(limit)
+      .offset(offset)
+      .all();
   }
 }
