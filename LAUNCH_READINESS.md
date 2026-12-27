@@ -6,8 +6,8 @@ Nothing is marked done without a check that can be repeated.
 - **Scope:** testnet product, ready to be judged, self-hosted and extended.
 - **Audit baseline:** `main` at `5f22523`, 25 December 2026.
 - **Status:** released on testnet on 25 December 2026, `main` at `8a2c1c1`. Not ready for
-  real money, and not meant to be; see [Open](#open). The second pass below is finished on
-  its branch and not released yet.
+  real money, and not meant to be; see [Open](#open). The second pass below was
+  released on 27 December 2026, `main` at `996cc61`, on the site and on the server.
 
 ## Second pass
 
