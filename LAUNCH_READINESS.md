@@ -8,6 +8,67 @@ Nothing is marked done without a check that can be repeated.
 - **Status:** released on testnet on 25 December 2026, `main` at `8a2c1c1`. Not ready for
   real money, and not meant to be; see [Open](#open).
 
+## Second pass
+
+Started on 27 December 2026 from `main` at `cfe4e85`, on the branch `launch-pass-2`. The
+sections after this one are the record of the first pass.
+
+### Profile
+
+| Question    | Answer                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Product     | Gives every invoice its own Stellar address inside one treasury contract, and matches payments to it. For people who bill in Stellar assets            |
+| Surfaces    | Public landing and checkout pages, operator console, HTTP API, chain-reading worker, outgoing webhooks, SQLite, a Soroban contract                     |
+| Not present | AI features, Solana code, user accounts, server-side keys                                                                                              |
+| Stack       | TypeScript, Next.js, Fastify, Drizzle on SQLite, Rust. [Architecture](docs/architecture.md) was compared with the code and is current                  |
+| Delivery    | Five required CI checks, Vercel for the web, a VM with Docker Compose for API and worker                                                               |
+| Maturity    | Released on testnet                                                                                                                                    |
+| Top risks   | Money attributed or counted wrongly, a list that outgrows a request, an operator refunding to the wrong place, one admin key, backups on the same disk |
+
+### Commands
+
+| Command                      | Decision | Reason                                                                                 |
+| ---------------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `/map`                       | Ran      | `docs/architecture.md` already is the map, so no second file is added                  |
+| `/spec`                      | Skipped  | Nothing is half built                                                                  |
+| `/solana-audit`              | Run      | No Solana code. Its method is applied to the Soroban contract                          |
+| `/qa`                        | Run      | Always                                                                                 |
+| `/backend-audit`             | Run      | API, worker, webhooks                                                                  |
+| `/db-audit`                  | Run      | SQLite holds the ledger                                                                |
+| `/frontend-audit`            | Run      | Console and public pages                                                               |
+| `/ai-audit`                  | Skipped  | No model is called anywhere                                                            |
+| `/refactor`                  | Run      | Only what the audits point at                                                          |
+| `/test-gap`                  | Run      | After the audits                                                                       |
+| `/deps`, `/ci`               | Run      | Always                                                                                 |
+| `/tech-debt`                 | Run      | Survey, then the safe items                                                            |
+| `/ux-flows`, `/a11y`, `/seo` | Run      | Paying, billing and refunding happen in a UI, and the landing page is public           |
+| `/copy`                      | Run      | With the flows, for texts that mislead                                                 |
+| `/logo-loader`, `/redesign`  | Skipped  | Only on evidence of a broken design language. To be revisited after the browser review |
+| `/incident`                  | Skipped  | No live symptoms                                                                       |
+| `/docs-refresh`              | Run      | Last, when the code is stable                                                          |
+| `/ship`                      | Run      | The final gate                                                                         |
+
+### Order and acceptance
+
+| Phase                        | Accepted when                                                                       | Status  |
+| ---------------------------- | ----------------------------------------------------------------------------------- | ------- |
+| 1. Baseline                  | Every gate has run on the untouched code                                            | Done    |
+| 2. QA and audits             | Each suspicion is reproduced or dropped, with the command or test that decided it   | Pending |
+| 3. Fixes                     | Each defect has a test that failed before its fix, and a commit of its own          | Pending |
+| 4. Test gaps, deps, CI, debt | Critical paths that no test would notice breaking are covered; safe updates are in  | Pending |
+| 5. Flows, a11y, SEO, copy    | Every critical journey was walked in a real browser, on a phone and a desktop width | Pending |
+| 6. Docs                      | Claims and commands touched by this pass were executed again                        | Pending |
+| 7. Second look and ship gate | All gates pass on the final commit                                                  | Pending |
+
+### Baseline of this pass
+
+| Check                                        | Result                                            |
+| -------------------------------------------- | ------------------------------------------------- |
+| `pnpm verify`                                | Passed, 500 unit and integration tests            |
+| E2E on the production build                  | Passed, 57 tests in Chromium and WebKit           |
+| `pnpm contracts:check`                       | Passed                                            |
+| `pnpm audit`, `gitleaks` on the full history | No known vulnerabilities, no leaks in 156 commits |
+
 ## Baseline
 
 What the audit ran before anything changed.
