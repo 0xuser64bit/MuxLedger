@@ -391,13 +391,32 @@ async function check(
     sweep.returnValue === BigInt(units(261.5)) && books.ledger.settledMinor === units(261.5),
   );
 
+  const issuer = asset.code === 'TUSD' ? funder : null;
+  if (issuer !== null) {
+    // The asset contract announces this one as a mint and not as a transfer.
+    const unpaidId = invoices.get('INV-2104')?.id ?? '';
+    const [destination] = await api<{ address: string }[]>(`/destinations?invoiceId=${unpaidId}`);
+    const payment = await stellar.transfer(issuer, {
+      assetContractId: asset.contractId,
+      to: destination?.address ?? '',
+      amountMinor: units(18),
+    });
+    say(`  issuer pays ${txLink(payment)}`);
+    await balancedBooks(api, units(18));
+    record(
+      `${money(18)} from the asset's own issuer pay an invoice like any other money`,
+      (await status('INV-2104')) === 'paid',
+    );
+  }
+
   const expected = {
-    'payment.received': 4,
-    'invoice.paid': 2,
+    'payment.received': issuer === null ? 4 : 5,
+    'invoice.paid': issuer === null ? 2 : 3,
     'payment.refunded': 1,
   };
+  const total = Object.values(expected).reduce((sum, count) => sum + count, 0);
   const received = await until('webhooks', async () =>
-    webhooks.length >= 7 ? webhooks : undefined,
+    webhooks.length >= total ? webhooks : undefined,
   );
   record(
     'every webhook arrived once with a valid signature',
