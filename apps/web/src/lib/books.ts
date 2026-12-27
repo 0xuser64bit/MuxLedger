@@ -3,7 +3,7 @@ import type { Books } from './api-client';
 export interface BooksSummary {
   /** Everything the treasury has taken in, by the ledger's count. */
   readonly receivedMinor: string;
-  /** Where that money is now: paid out, refunded, or held on-chain. */
+  /** Where that money is now: paid out, refunded, clawed back, or held on-chain. */
   readonly parts: readonly {
     readonly label: string;
     /** `null` while nobody has read it from the chain. */
@@ -27,9 +27,12 @@ const HEADLINES: Readonly<Record<Books['status'], Pick<BooksSummary, 'headline' 
  */
 export function summarizeBooks({ status, ledger, chain }: Books): BooksSummary {
   const received = BigInt(ledger.paymentsMinor) + BigInt(ledger.untaggedDepositsMinor);
+  const clawedBack = BigInt(ledger.clawedBackMinor);
   const amounts = [
     { label: 'Settled', amount: BigInt(ledger.settledMinor) },
     { label: 'Refunded', amount: BigInt(ledger.refundedMinor) },
+    // Most assets do not allow this, so most books never mention it.
+    ...(clawedBack === 0n ? [] : [{ label: 'Clawed back by the issuer', amount: clawedBack }]),
     { label: 'In the contract', amount: chain === null ? null : BigInt(chain.balanceMinor) },
   ];
   const accounted = amounts.reduce((total, { amount }) => total + (amount ?? 0n), 0n);

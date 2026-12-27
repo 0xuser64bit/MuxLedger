@@ -186,9 +186,11 @@ function treasuryEventFilters({ assetContractId, treasuryContractId }: StellarEv
       topics: [
         [named('transfer'), '*', treasury, '**'],
         [named('transfer'), treasury, '**'],
-        // What a transfer from, and to, the asset's issuer is announced as.
+        // Transfers from and to the asset's issuer, and what it takes back. The RPC
+        // allows five patterns, so another one needs a filter of its own.
         [named('mint'), treasury, '**'],
         [named('burn'), treasury, '**'],
+        [named('clawback'), treasury, '**'],
       ],
     },
     { type: 'contract' as const, contractIds: [treasuryContractId] },

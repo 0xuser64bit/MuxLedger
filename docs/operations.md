@@ -209,9 +209,9 @@ differ.
 1. Look at `differenceMinor` in `GET /v1/books`. Above zero, the treasury holds
    more than the records explain. Below zero, less.
 2. Compare the movements and payments with the contract's page on an explorer.
-3. Usual causes: `INGESTION_START_LEDGER` was after the first payment, or the
-   asset's issuer minted to the contract or clawed back. MuxLedger does not record
-   those two.
+3. Usual causes: `INGESTION_START_LEDGER` was after the first payment, or, on a
+   version before this was recorded, the asset's issuer paid the contract, was
+   paid by it, or clawed funds back.
 4. Do not refund or change records to make the number fit.
 
 ### Webhooks fail

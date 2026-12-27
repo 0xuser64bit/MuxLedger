@@ -256,6 +256,31 @@ describe('books', () => {
     expect(queuedEvents().map(({ type }) => type)).toEqual(['payment.received', 'invoice.paid']);
   });
 
+  it('shows money the issuer clawed back as that, not as a settlement', async () => {
+    const chain = new FakeChain();
+    chain.add(
+      payment('p1', 100n, 20),
+      makeTestSacTransferEvent({
+        id: 'c1',
+        txHash: 'tx-c1',
+        eventName: 'clawback',
+        amount: 30n,
+        ledger: 21,
+        muxedId: null,
+        fromAddress: TEST_CONTRACT_ID,
+      }),
+    );
+    chain.balance = { balanceMinor: '70', lastModifiedLedger: 21, asOfLedger: 100, terms: null };
+    await ingestion(chain).pollOnce();
+
+    const books = await get<Books>('/books');
+    expect(books).toMatchObject({
+      status: 'balanced',
+      ledger: { settledMinor: '0', clawedBackMinor: '30', expectedBalanceMinor: '70' },
+    });
+    expect(books.movements).toMatchObject([{ kind: 'clawback', amountMinor: '30' }]);
+  });
+
   it('reports a mismatch with its exact size', async () => {
     const chain = new FakeChain();
     chain.add(payment('p1', 100n, 20));

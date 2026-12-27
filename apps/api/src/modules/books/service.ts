@@ -10,7 +10,7 @@ export type BooksStatus = 'balanced' | 'catching_up' | 'mismatch' | 'unchecked';
 
 export interface TreasuryMovementRecord {
   readonly eventId: string;
-  readonly kind: 'settlement' | 'refund' | 'untagged_deposit';
+  readonly kind: 'settlement' | 'refund' | 'untagged_deposit' | 'clawback';
   readonly counterparty: string;
   readonly amountMinor: string;
   readonly txHash: string;
@@ -27,7 +27,9 @@ export interface Books {
     readonly untaggedDepositsMinor: string;
     readonly settledMinor: string;
     readonly refundedMinor: string;
-    /** What the treasury should hold: deposits minus everything sent out. */
+    /** Taken back by the asset's issuer, which some assets allow. */
+    readonly clawedBackMinor: string;
+    /** What the treasury should hold: deposits minus everything that left. */
     readonly expectedBalanceMinor: string;
   };
   readonly chain: {
@@ -110,7 +112,7 @@ export class BooksService {
     );
     const kind = sql<
       TreasuryMovementRecord['kind']
-    >`CASE WHEN ${treasuryMovements.direction} = 'in' THEN 'untagged_deposit' WHEN ${isRefund} THEN 'refund' ELSE 'settlement' END`;
+    >`CASE WHEN ${treasuryMovements.direction} = 'in' THEN 'untagged_deposit' WHEN ${treasuryMovements.direction} = 'clawback' THEN 'clawback' WHEN ${isRefund} THEN 'refund' ELSE 'settlement' END`;
 
     const payments = BigInt(
       db
@@ -134,7 +136,8 @@ export class BooksService {
     const untagged = totals.get('untagged_deposit') ?? 0n;
     const settled = totals.get('settlement') ?? 0n;
     const refunded = totals.get('refund') ?? 0n;
-    const expected = payments + untagged - settled - refunded;
+    const clawedBack = totals.get('clawback') ?? 0n;
+    const expected = payments + untagged - settled - refunded - clawedBack;
 
     const movements = db
       .select({
@@ -180,6 +183,7 @@ export class BooksService {
         untaggedDepositsMinor: untagged.toString(),
         settledMinor: settled.toString(),
         refundedMinor: refunded.toString(),
+        clawedBackMinor: clawedBack.toString(),
         expectedBalanceMinor: expected.toString(),
       },
       chain,

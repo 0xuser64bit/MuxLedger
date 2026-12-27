@@ -8,6 +8,8 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
 
 - `pnpm demo:check --stablecoin` runs the testnet check in an issued dollar, or in
   Circle's testnet USDC.
+- The books record money that the asset's issuer claws back, as `clawedBackMinor`
+  and the movement kind `clawback` in `GET /v1/books`. It was a mismatch before.
 
 ### Fixed
 

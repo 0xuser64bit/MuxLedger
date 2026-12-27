@@ -51,6 +51,7 @@ const MOVEMENT_LABELS: Readonly<Record<BooksMovement['kind'], string>> = {
   settlement: 'Settled',
   refund: 'Refunded',
   untagged_deposit: 'Deposit with no invoice address',
+  clawback: 'Clawed back by the issuer',
 };
 
 const EVENT_LABELS: Readonly<Record<string, string>> = {

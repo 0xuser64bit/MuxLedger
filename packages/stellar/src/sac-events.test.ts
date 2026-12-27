@@ -231,8 +231,16 @@ describe('parseSacTransferEvent', () => {
       });
     });
 
+    // Testnet tx 701aeae8cae22cd252e6b46b68d7a2da1b74741fa843e710a56afca44abd1185
+    it('reports money the issuer took back as a clawback', () => {
+      expect(event('clawback', DESTINATION_CONTRACT, amount)).toMatchObject({
+        kind: 'movement',
+        movement: { direction: 'clawback', counterparty: ISSUER, amountMinor: '100' },
+      });
+    });
+
     it('ignores what the issuer does with others', () => {
-      for (const name of ['mint', 'burn']) {
+      for (const name of ['mint', 'burn', 'clawback']) {
         expect(event(name, OTHER_CONTRACT, amount)).toEqual({
           kind: 'ignored',
           reason: 'other_parties',

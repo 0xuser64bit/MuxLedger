@@ -57,8 +57,11 @@ export interface SacMovement {
   readonly txHash: string;
   readonly assetContractId: string;
   readonly contractId: string;
-  /** `in` is a deposit to the bare `C...` address; `out` left the contract. */
-  readonly direction: 'in' | 'out';
+  /**
+   * `in` is a deposit to the bare `C...` address, `out` was sent by the contract,
+   * and `clawback` was taken from it by the asset's issuer.
+   */
+  readonly direction: 'in' | 'out' | 'clawback';
   readonly counterparty: string;
   readonly amountMinor: I128Amount;
 }
@@ -139,7 +142,8 @@ interface SacParties {
 /**
  * Reads who sent and who received. The asset contract has a name of its own for
  * a transfer that involves the asset's issuer, who creates what it sends and
- * destroys what it receives: `mint` and `burn` name only the other side.
+ * destroys what it receives or claws back: `mint`, `burn` and `clawback` name
+ * only the other side.
  */
 function decodeParties(
   eventName: string,
@@ -149,7 +153,7 @@ function decodeParties(
   const party = (index: number, detail: string) =>
     decodeAddress(topics[index] as ScVal, detail).toString();
 
-  if (eventName === 'mint' || eventName === 'burn') {
+  if (eventName === 'mint' || eventName === 'burn' || eventName === 'clawback') {
     if (topics.length !== 3) {
       malformed('unexpected number of topics');
     }
@@ -283,7 +287,8 @@ export function parseSacTransferEvent(
   };
 
   if (from === expected.destinationContractId) {
-    return { kind: 'movement', movement: { ...shared, direction: 'out', counterparty: to } };
+    const direction = eventName === 'clawback' ? 'clawback' : 'out';
+    return { kind: 'movement', movement: { ...shared, direction, counterparty: to } };
   }
   if (muxedId === null) {
     return { kind: 'movement', movement: { ...shared, direction: 'in', counterparty: from } };

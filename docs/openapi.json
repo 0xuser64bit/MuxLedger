@@ -3063,6 +3063,10 @@
               "refundedMinor": {
                 "$ref": "#/components/schemas/AmountMinor"
               },
+              "clawedBackMinor": {
+                "$ref": "#/components/schemas/AmountMinor",
+                "description": "Taken back by the asset's issuer, which some assets allow."
+              },
               "expectedBalanceMinor": {
                 "$ref": "#/components/schemas/SignedAmountMinor"
               }
@@ -3072,6 +3076,7 @@
               "untaggedDepositsMinor",
               "settledMinor",
               "refundedMinor",
+              "clawedBackMinor",
               "expectedBalanceMinor"
             ],
             "additionalProperties": false
@@ -3175,7 +3180,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["settlement", "refund", "untagged_deposit"]
+                  "enum": ["settlement", "refund", "untagged_deposit", "clawback"]
                 },
                 "counterparty": {
                   "type": "string"
