@@ -117,7 +117,10 @@ export function formatPlainAmount(amountMinor: string, asset: AssetDisplayConfig
 
 export type ParseAmountResult =
   | { readonly ok: true; readonly amountMinor: string }
-  | { readonly ok: false; readonly reason: 'format' | 'zero' | 'overflow' };
+  | { readonly ok: false; readonly reason: 'format' | 'comma' | 'zero' | 'overflow' };
+
+/** "1,5" is one and a half in half of the world and a typo in the other. */
+export const COMMA_MESSAGE = 'Write the amount without commas, like 1250.50.';
 
 /**
  * Converts an operator-entered decimal amount (for example `12.5`) into the
@@ -128,6 +131,9 @@ export function parseAmountToMinor(rawValue: string, decimals: number): ParseAmo
   const value = rawValue.trim();
   if (value.length === 0 || value.length > 64) {
     return { ok: false, reason: 'format' };
+  }
+  if (decimals > 0 && /^\d[\d.,]*$/.test(value) && value.includes(',')) {
+    return { ok: false, reason: 'comma' };
   }
 
   if (decimals === 0) {

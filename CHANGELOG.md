@@ -29,6 +29,8 @@ What users and operators will notice. MuxLedger runs on Stellar testnet only.
   if a deployment was pointed at another asset and kept its database.
 - A webhook that the receiver accepted is not sent again when the connection breaks
   right after its answer.
+- An amount with a comma, like 1,000, is answered with how to write it. The message
+  was about decimal places.
 - When the payout account, or the account to refund, has no trustline for the
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one

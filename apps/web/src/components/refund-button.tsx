@@ -3,7 +3,12 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 
 import type { AssetDisplayConfig } from '../config/env';
-import { compareDecimalStrings, formatAmount, parseAmountToMinor } from '../lib/amount';
+import {
+  COMMA_MESSAGE,
+  compareDecimalStrings,
+  formatAmount,
+  parseAmountToMinor,
+} from '../lib/amount';
 import { describeFailure, varialSigner, stellarClient } from '../lib/client/testnet';
 import { useRefreshWhile } from '../lib/client/use-refresh-while';
 import { ButtonLabel } from './button-label';
@@ -57,7 +62,11 @@ export function RefundButton({
     const amount = parseAmountToMinor(String(form.get('amount')), decimals);
     const to = String(form.get('to')).trim();
     if (!amount.ok || compareDecimalStrings(amount.amountMinor, payment.amountMinor) > 0) {
-      setError(`Enter an amount up to ${formatAmount(payment.amountMinor, asset)}.`);
+      setError(
+        !amount.ok && amount.reason === 'comma'
+          ? COMMA_MESSAGE
+          : `Enter an amount up to ${formatAmount(payment.amountMinor, asset)}.`,
+      );
       return;
     }
     setError(null);
