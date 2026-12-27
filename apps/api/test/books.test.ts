@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
 import { createDatabase, type DatabaseClient } from '../src/db/client.js';
-import { customers, destinations, invoices } from '../src/db/schema.js';
+import { customers, destinations, invoices, refunds } from '../src/db/schema.js';
 import type { Books } from '../src/modules/books/service.js';
 import { IngestionService } from '../src/modules/ingestion/service.js';
 import {
@@ -574,6 +574,34 @@ describe('refunds', () => {
     // The payment itself keeps its on-chain amount and says what went back.
     expect(await get(`/payments?invoiceId=${INVOICE_ID}`)).toMatchObject([
       { amountMinor: '130', refundedAmountMinor: '30', paymentRef: paymentRef('p1') },
+    ]);
+  });
+
+  it('count only when they come from the contract that was paid', async () => {
+    const chain = new FakeChain();
+    chain.add(payment('p1', 100n, 20));
+    await ingestion(chain).pollOnce();
+    database.db
+      .insert(refunds)
+      .values({
+        eventId: 'r1',
+        contractId: SETTLEMENT,
+        assetContractId: TEST_ASSET_CONTRACT_ID,
+        paymentRef: paymentRef('p1'),
+        toAddress: SETTLEMENT,
+        amountMinor: '100',
+        txHash: 'tx-r1',
+        ledger: 21,
+        eventLedgerClosedAt: CREATED_AT,
+        ingestedAt: CREATED_AT,
+      })
+      .run();
+
+    const expected = { status: 'paid', paidAmountMinor: '100' };
+    expect(await get(`/invoices/${INVOICE_ID}`)).toMatchObject(expected);
+    expect(await get('/operator/invoices')).toMatchObject({ items: [expected] });
+    expect(await get(`/payments?invoiceId=${INVOICE_ID}`)).toMatchObject([
+      { refundedAmountMinor: null },
     ]);
   });
 });

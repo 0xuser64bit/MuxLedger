@@ -1,9 +1,9 @@
 import { calculateInvoiceBalanceFromPaidTotal, type InvoiceStatus } from '@muxledger/domain';
-import { count, desc, eq, sql } from 'drizzle-orm';
+import { count, desc, sql } from 'drizzle-orm';
 
 import type { DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, destinations, invoices, refunds } from '../../db/schema.js';
-import { atLeastZero } from '../reconciliation/net-received.js';
+import { atLeastZero, isRefundOfPayment } from '../reconciliation/net-received.js';
 
 export const INVOICE_STATUSES = ['unpaid', 'partial', 'paid', 'overpaid'] as const;
 export const ATTRIBUTIONS = ['invoice', 'customer', 'unmatched'] as const;
@@ -111,7 +111,7 @@ function derive(db: Pick<DrizzleDatabase, 'select'>): Balances {
         amountMinor: sql<string>`muxledger_sum_amounts(${refunds.amountMinor})`,
       })
       .from(refunds)
-      .innerJoin(chainPayments, eq(refunds.paymentRef, chainPayments.paymentRef))
+      .innerJoin(chainPayments, isRefundOfPayment)
       .groupBy(chainPayments.destinationId)
       .all()
       .map((row) => [row.destinationId, BigInt(row.amountMinor)]),

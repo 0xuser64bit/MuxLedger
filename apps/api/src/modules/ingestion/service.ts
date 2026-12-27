@@ -718,7 +718,12 @@ export class IngestionService {
         const payment = tx
           .select({ eventId: chainPayments.eventId })
           .from(chainPayments)
-          .where(eq(chainPayments.paymentRef, refund.paymentRef))
+          .where(
+            and(
+              eq(chainPayments.paymentRef, refund.paymentRef),
+              eq(chainPayments.contractId, refund.contractId),
+            ),
+          )
           .get();
         enqueueWebhook(
           tx,

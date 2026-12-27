@@ -6,7 +6,7 @@ import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, destinations, invoices, refunds } from '../../db/schema.js';
 import { AppError } from '../../lib/errors.js';
 import { parseInput } from '../../lib/validation.js';
-import { netReceivedByInvoice } from './net-received.js';
+import { isRefundOfPayment, netReceivedByInvoice } from './net-received.js';
 
 export interface ReconciledInvoice {
   readonly id: string;
@@ -162,13 +162,7 @@ export class ReconciliationService {
         })
         .from(chainPayments)
         .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
-        .leftJoin(
-          refunds,
-          and(
-            eq(refunds.paymentRef, chainPayments.paymentRef),
-            eq(refunds.contractId, chainPayments.contractId),
-          ),
-        )
+        .leftJoin(refunds, isRefundOfPayment)
         .where(and(...conditions))
         .orderBy(
           asc(chainPayments.ledger),
