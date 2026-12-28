@@ -175,11 +175,12 @@ export function MoneyScene({
     measure();
     let time = 4;
     // The sheet takes over from the splash. Someone who starts further down never saw it.
-    let intro = reduced || window.scrollY > 40 ? 1 : 0;
+    const introAt = reduced || window.scrollY > 40 ? -Infinity : performance.now() + SPLASH_MS;
+    // By the clock, not by frames: it covers the words, also where few frames are drawn.
+    const introduced = (now: number) => clamp((now - introAt) / 1000 / INTRO_SECONDS);
     let progress = scrolledTo(canvasTop());
     let shownFor = 0;
     let waves = 0;
-    const introAt = performance.now() + SPLASH_MS;
     let last = performance.now();
     let frame = 0;
     const pointer = { x: 0, y: 0, strength: 0, wanted: 0 };
@@ -193,7 +194,6 @@ export function MoneyScene({
         progress = Math.round(target);
       } else {
         time += elapsed;
-        if (now > introAt) intro = Math.min(1, intro + elapsed / INTRO_SECONDS);
         progress += (target - progress) * (1 - Math.exp(-elapsed * 7));
         // The address waits for its reader before it changes.
         if (Math.abs(progress - ADDRESS_STAGE) < 0.4) shownFor += elapsed;
@@ -205,7 +205,7 @@ export function MoneyScene({
       waves = reduced ? Number(isFull) : clamp(waves + (isFull ? elapsed : -elapsed * 4));
       const turn = turnAt(shownFor);
       root.dataset.turn = String(Math.round(turn) % numbers.length);
-      renderer.draw({ time, intro, progress, turn, waves, top, pointer });
+      renderer.draw({ time, intro: introduced(now), progress, turn, waves, top, pointer });
       frame = requestAnimationFrame(draw);
     };
 
@@ -244,7 +244,15 @@ export function MoneyScene({
     root.addEventListener('pointermove', onMove);
     root.addEventListener('pointerleave', onLeave);
 
-    renderer.draw({ time, intro, progress, turn: 0, waves: 0, top: canvasTop(), pointer });
+    renderer.draw({
+      time,
+      intro: introduced(last),
+      progress,
+      turn: 0,
+      waves: 0,
+      top: canvasTop(),
+      pointer,
+    });
     setState('drawn');
 
     return () => {

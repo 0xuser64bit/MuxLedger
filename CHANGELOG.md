@@ -39,6 +39,8 @@ asset whose issuer paid you, the books stay at `mismatch` by that amount.
   asset, the message says so and where the money is. It was a bare error code.
 - The checkout offers the free test account only for invoices in XLM, the one
   asset it can hold.
+- The opening of the landing page takes about three seconds on every computer. It
+  counted frames, so where few are drawn it hid the words and the form for much longer.
 
 ### Changed
 
