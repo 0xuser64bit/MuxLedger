@@ -127,3 +127,5 @@ payers a false address, so protect the web server as you would a payment page.
 - Dependabot proposes grouped weekly updates; upgrades are reviewed and
   verified like code. Protocol/SDK upgrades should be re-checked against
   official Stellar documentation and specs.
+- Dependabot does not propose `soroban-sdk` version updates, because a new SDK
+  can change the compiled contract. Update it by hand with a new contract release.

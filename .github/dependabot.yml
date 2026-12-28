@@ -33,6 +33,15 @@ updates:
     labels:
       - dependencies
       - contracts
+    # A new SDK version can change the compiled contract, so that it no longer
+    # equals the published one. Update the SDK only together with a new contract release.
+    # `update-types` leaves security updates alone.
+    ignore:
+      - dependency-name: soroban-sdk
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
     groups:
       cargo-minor-and-patch:
         patterns:
