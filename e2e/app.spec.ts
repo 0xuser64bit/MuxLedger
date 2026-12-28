@@ -57,6 +57,36 @@ test.describe('landing page and checkout', { tag: '@public' }, () => {
     }
   });
 
+  test('a computer that draws slowly still gets to read the landing page', async ({ page }) => {
+    // About what a virtual machine or a laptop without a working GPU manages.
+    await page.addInitScript(
+      'window.requestAnimationFrame = (draw) => setTimeout(() => draw(performance.now()), 400);' +
+        'window.cancelAnimationFrame = clearTimeout;',
+    );
+    await page.goto('/');
+    const heading = page.getByRole('heading', { level: 1 });
+    // The opening covers the words with yellow. Playwright calls covered text visible.
+    const covered = async () => {
+      const image = (await heading.screenshot()).toString('base64');
+      return page.evaluate<number>(`(async () => {
+        const bytes = Uint8Array.from(atob('${image}'), (char) => char.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const canvas = document.createElement('canvas');
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext('2d');
+        context.drawImage(bitmap, 0, 0);
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        let yellow = 0;
+        for (let at = 0; at < data.length; at += 4) {
+          if (data[at] > 200 && data[at + 2] < 120) yellow += 1;
+        }
+        return yellow / (data.length / 4);
+      })()`);
+    };
+    await expect.poll(covered, { timeout: 8_000 }).toBeLessThan(0.2);
+  });
+
   test('a refunded payer sees what was sent back', async ({ page }) => {
     await page.goto('/pay/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30');
     await expect(page.getByRole('listitem').filter({ hasText: '60.00 XLM' })).toContainText(
