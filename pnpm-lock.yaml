@@ -253,8 +253,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource-variable/jetbrains-mono':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@muxledger/stellar':
         specifier: workspace:*
         version: link:../../packages/stellar
@@ -700,8 +700,8 @@ packages:
   '@fontsource-variable/hanken-grotesk@5.3.1':
     resolution: {integrity: sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA==}
 
-  '@fontsource-variable/jetbrains-mono@5.3.1':
-    resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
+  '@fontsource-variable/jetbrains-mono@6.0.0':
+    resolution: {integrity: sha512-AT+eaG6UbSPcSRfaavnNI7qQMYWUW8lZEOM88VXM5LnTjCyIcLEkQvq8SK2/tvMpSUnBB3m40Ac6WoqhVR4eXg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2838,7 +2838,7 @@ snapshots:
 
   '@fontsource-variable/hanken-grotesk@5.3.1': {}
 
-  '@fontsource-variable/jetbrains-mono@5.3.1': {}
+  '@fontsource-variable/jetbrains-mono@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
