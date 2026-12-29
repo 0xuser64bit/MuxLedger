@@ -3,9 +3,10 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { loadOperatorEnv } from '../../config/env';
+import { assetBook, loadOperatorEnv } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
 import { COMMA_MESSAGE, compareDecimalStrings, parseAmountToMinor } from '../../lib/amount';
+import { parseAssetField } from '../../lib/server/action-validation';
 import { safeActionError } from '../../lib/server/console';
 import { sandboxRateLimiter } from '../../lib/server/limiters';
 import { createOperatorApiClient } from '../../lib/server/operator-api';
@@ -24,7 +25,11 @@ export async function createSandboxInvoiceAction(
     return { status: 'error', message: 'Test invoices are turned off on this site.' };
   }
 
-  const decimals = env.ASSET_DECIMALS ?? 0;
+  const asset = parseAssetField(formData, assetBook(env));
+  if (asset === null) {
+    return { status: 'error', message: 'Choose one of the assets in the list.' };
+  }
+  const decimals = asset.display?.decimals ?? 0;
   const raw = formData.get('amount');
   const amount = parseAmountToMinor(typeof raw === 'string' ? raw : '', decimals);
   const limit = `${MAX_AMOUNT}${'0'.repeat(decimals)}`;
@@ -48,7 +53,10 @@ export async function createSandboxInvoiceAction(
 
   let invoiceId: string;
   try {
-    invoiceId = await createSandboxInvoice(createOperatorApiClient(env), amount.amountMinor);
+    invoiceId = await createSandboxInvoice(createOperatorApiClient(env), {
+      amountMinor: amount.amountMinor,
+      assetContractId: asset.contractId,
+    });
   } catch (error) {
     return {
       status: 'error',

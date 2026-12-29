@@ -5,7 +5,48 @@ import type {
   StellarTransactionError,
 } from '@muxledger/stellar/client';
 
-const TEST_ACCOUNT_KEY = 'muxledger.testAccount';
+/** The faucet hands out only this. */
+const TESTNET_XLM = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
+
+/**
+ * What a test account can buy with it on Stellar's own exchange. Circle's faucet
+ * for testnet USDC needs a person and a captcha.
+ */
+const TESTNET_USDC = {
+  contractId: 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA',
+  code: 'USDC',
+  issuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+} as const;
+
+/** Circle moves only its own USDC between chains. */
+export function isCircleUsdc(assetContractId: string): boolean {
+  return assetContractId === TESTNET_USDC.contractId;
+}
+
+/** Whether paying needs no wallet, only a throwaway account. */
+export function canTestAccountPay(assetContractId: string): boolean {
+  return assetContractId === TESTNET_XLM || isCircleUsdc(assetContractId);
+}
+
+/** Gets a test account what it is about to pay with. In XLM it already has that. */
+export async function buyWithTestXlm(
+  signer: Signer,
+  client: StellarClient,
+  {
+    assetContractId,
+    amountMinor,
+    onBuying,
+  }: {
+    readonly assetContractId: string;
+    readonly amountMinor: string;
+    readonly onBuying: () => void;
+  },
+): Promise<void> {
+  if (isCircleUsdc(assetContractId)) {
+    onBuying();
+    await client.buyWithXlm(signer, { ...TESTNET_USDC, amountMinor });
+  }
+}
 
 /** The Stellar SDK is large, so it loads only when someone starts a payment. */
 const loadStellar = () => import('@muxledger/stellar/client');
@@ -25,7 +66,10 @@ export interface TransactionFailure {
 }
 
 /** Turns whatever was thrown into something a payer can act on. */
-export function describeFailure(error: unknown): TransactionFailure {
+export function describeFailure(
+  error: unknown,
+  otherwise = 'Something went wrong before anything was sent. Check your connection and try again.',
+): TransactionFailure {
   if (isTransactionError(error)) {
     return {
       message: error.message,
@@ -33,10 +77,7 @@ export function describeFailure(error: unknown): TransactionFailure {
     };
   }
   return {
-    message:
-      error instanceof WalletError
-        ? error.message
-        : 'Something went wrong before anything was sent. Check your connection and try again.',
+    message: error instanceof WalletError || isBaseError(error) ? error.message : otherwise,
     unconfirmedHash: null,
   };
 }
@@ -46,23 +87,31 @@ function isTransactionError(error: unknown): error is StellarTransactionError {
   return error instanceof Error && error.name === 'StellarTransactionError';
 }
 
-/** Storage can be blocked, and then the account simply lasts for one payment. */
-const saved = {
-  read(): string | null {
-    try {
-      return sessionStorage.getItem(TEST_ACCOUNT_KEY);
-    } catch {
-      return null;
-    }
-  },
-  write(secret: string): void {
-    try {
-      sessionStorage.setItem(TEST_ACCOUNT_KEY, secret);
-    } catch {
-      // Nothing to do: the next payment creates another account.
-    }
-  },
-};
+function isBaseError(error: unknown): error is Error {
+  return error instanceof Error && error.name === 'BasePaymentError';
+}
+
+/** The key of a test account. Storage can be blocked, and then it lasts for one payment. */
+export function sessionValue(name: string) {
+  return {
+    read(): string | null {
+      try {
+        return sessionStorage.getItem(name);
+      } catch {
+        return null;
+      }
+    },
+    write(value: string): void {
+      try {
+        sessionStorage.setItem(name, value);
+      } catch {
+        // Nothing to do: the next payment creates another account.
+      }
+    },
+  };
+}
+
+const saved = sessionValue('muxledger.testAccount');
 
 function savedKeypair(Keypair: typeof StellarKeypair): StellarKeypair | null {
   const secret = saved.read();

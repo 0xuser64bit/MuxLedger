@@ -15,6 +15,10 @@ export function paymentAttribution(payment: Payment): AttributionKind {
   return 'invoice';
 }
 
+export function baseScanTxUrl(hash: string): string {
+  return `https://sepolia.basescan.org/tx/${encodeURIComponent(hash)}`;
+}
+
 export function stellarExpertTxUrl(txHash: string): string {
   return `${STELLAR_EXPERT_TESTNET}/tx/${encodeURIComponent(txHash)}`;
 }
@@ -145,16 +149,37 @@ export interface IngestionSummary {
   readonly stale: boolean;
 }
 
+type IngestionStream = OperatorStatus['ingestion']['streams'][number];
+
+const TONES_BY_URGENCY: readonly IngestionTone[] = ['danger', 'warn', 'neutral', 'ok'];
+
+/** Each asset is read on its own, so one can stop alone. The worst of them is the status. */
+export function summarizeIngestion(
+  { ingestion }: OperatorStatus,
+  nowMs: number = Date.now(),
+): IngestionSummary & { readonly stream: IngestionStream } {
+  const summaries = ingestion.streams.map((stream) => ({
+    ...summarizeStream(ingestion, stream, nowMs),
+    stream,
+  }));
+  const worst = TONES_BY_URGENCY.flatMap((tone) =>
+    summaries.filter((summary) => summary.tone === tone),
+  )[0];
+  if (worst === undefined) {
+    throw new Error('A status without any stream');
+  }
+  return worst;
+}
+
 /**
  * Derives the operator-facing ingestion status from the last worker report.
  * Never claims the worker is healthy when its telemetry is missing or stale.
  */
-export function summarizeIngestion(
-  status: OperatorStatus,
-  nowMs: number = Date.now(),
+function summarizeStream(
+  { enabled, pollIntervalMs, confirmationLag }: OperatorStatus['ingestion'],
+  { cursor }: IngestionStream,
+  nowMs: number,
 ): IngestionSummary {
-  const { enabled, pollIntervalMs, cursor } = status.ingestion;
-
   if (!enabled) {
     return {
       tone: 'neutral',
@@ -220,7 +245,7 @@ export function summarizeIngestion(
   const detail =
     behind === null
       ? 'The worker is polling Stellar RPC.'
-      : behind <= status.ingestion.confirmationLag + 1
+      : behind <= confirmationLag + 1
         ? 'Up to date with the latest ledger.'
         : `${pluralize(behind, 'ledger')} behind and catching up.`;
 

@@ -1,6 +1,5 @@
 'use client';
 
-import type { Signer, StellarClient } from '@muxledger/stellar/client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { MuxedAddress } from '../../../components/address';
@@ -13,28 +12,42 @@ import type { AssetDisplayConfig } from '../../../config/env';
 import { formatAmount, groupDecimalString, subtractDecimalStrings } from '../../../lib/amount';
 import type { Checkout } from '../../../lib/api-client';
 import {
+  burnHash,
+  deliverBurn,
+  payFromBase,
+  pendingBurn,
+  type BaseMethod,
+} from '../../../lib/client/base';
+import {
+  buyWithTestXlm,
+  canTestAccountPay,
   describeFailure,
+  isCircleUsdc,
   varialSigner,
   stellarClient,
   withTestAccount,
 } from '../../../lib/client/testnet';
 import { useCheckout } from '../../../lib/client/use-checkout';
 import { useDelayed } from '../../../lib/client/use-delayed';
-import { stellarExpertTxUrl } from '../../../lib/console';
+import { baseScanTxUrl, stellarExpertTxUrl } from '../../../lib/console';
 import styles from './checkout.module.css';
 
 type Method = 'test' | 'varial';
+type Chain = 'Stellar' | 'Base';
 
 type Progress =
   | { readonly step: 'idle' }
-  | { readonly step: 'preparing' | 'paying'; readonly method: Method }
+  | { readonly step: 'working'; readonly status: string; readonly burn: `0x${string}` | null }
   | { readonly step: 'sent'; readonly hash: string }
-  | { readonly step: 'failed'; readonly message: string; readonly hash: string | null };
+  | {
+      readonly step: 'failed';
+      readonly message: string;
+      readonly hash: string | null;
+      /** Left Base and is not on Stellar yet, so it can be finished but not paid again. */
+      readonly burn: `0x${string}` | null;
+    };
 
 const SLOW_MATCH_MS = 30_000;
-
-/** Testnet XLM. The faucet hands out nothing else, so a test account can only pay in it. */
-const XLM_CONTRACT_ID = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 
 const HEADLINES: Readonly<Record<Checkout['status'], string>> = {
   unpaid: 'to pay',
@@ -65,15 +78,22 @@ export function CheckoutView({
   initial,
   asset,
   qrCode,
+  cctpReceiverId,
+  burnToFinish,
   consoleHref,
 }: {
   readonly initial: Checkout;
   readonly asset: AssetDisplayConfig | null;
   readonly qrCode: ReactNode;
+  /** The contract that takes USDC from Base for this treasury, if there is one. */
+  readonly cctpReceiverId: string | null;
+  /** A transaction on Base, from the link that finishes a payment started somewhere else. */
+  readonly burnToFinish: string | null;
   readonly consoleHref: string | null;
 }) {
   const [progress, setProgress] = useState<Progress>({ step: 'idle' });
   const [choice, setChoice] = useState(0);
+  const [chain, setChain] = useState<Chain>('Stellar');
   const receiptRef = useRef<HTMLHeadingElement>(null);
 
   // An unconfirmed payment is watched for too, but only a confirmed one blocks paying.
@@ -84,8 +104,32 @@ export function CheckoutView({
   const slow = useDelayed(matching, SLOW_MATCH_MS);
   const failure =
     progress.step === 'failed' && (progress.hash === null || awaiting) ? progress : null;
-  const testAccountCanPay = checkout.assetContractId === XLM_CONTRACT_ID;
-  const busy = progress.step === 'preparing' || progress.step === 'paying' || matching;
+  const testAccountCanPay = canTestAccountPay(checkout.assetContractId);
+  const busy = progress.step === 'working' || matching;
+  const baseReceiverId = isCircleUsdc(checkout.assetContractId) ? cctpReceiverId : null;
+
+  // A payment that left Base before this page was opened still has to arrive.
+  useEffect(() => {
+    const burn = burnHash(burnToFinish) ?? pendingBurn.read(initial.id);
+    if (baseReceiverId !== null && burn !== null) {
+      setChain('Base');
+      setProgress({
+        step: 'failed',
+        message: 'A payment to this invoice has left Base and still has to arrive on Stellar.',
+        hash: null,
+        burn,
+      });
+    }
+  }, [baseReceiverId, burnToFinish, initial.id]);
+
+  // Its delivery was sent but not confirmed in time, and here it is after all.
+  const arrivedLate =
+    progress.step === 'failed' && progress.burn !== null && progress.hash !== null && !awaiting;
+  useEffect(() => {
+    if (arrivedLate) {
+      pendingBurn.forget(initial.id);
+    }
+  }, [arrivedLate, initial.id]);
 
   // The pay buttons disappear once paid, so move keyboard focus to the receipt.
   const wasSettled = useRef(settled);
@@ -99,45 +143,81 @@ export function CheckoutView({
   const choices = amountChoices(checkout.outstandingAmountMinor, asset?.decimals ?? 0);
   const selected = choices[choice] ?? choices[0];
 
-  async function pay(method: Method) {
-    if (busy || !selected) {
-      return;
-    }
-    setProgress({ step: 'preparing', method });
-    const send = (signer: Signer, client: StellarClient) => {
-      setProgress({ step: 'paying', method });
-      return client.transfer(signer, {
-        assetContractId: checkout.assetContractId,
-        to: checkout.address,
-        amountMinor: selected.amountMinor,
-      });
-    };
+  const report = (status: string) =>
+    setProgress((last) => ({
+      step: 'working',
+      status,
+      burn: last.step === 'failed' || last.step === 'working' ? last.burn : null,
+    }));
+  /** Set when the payer chose to pay from Base. */
+  const fromBase =
+    chain === 'Base' && baseReceiverId !== null
+      ? { checkout, receiverId: baseReceiverId, report }
+      : null;
+  /** Shown on a settled invoice too: its USDC is burned, and this page is its way to arrive. */
+  const unfinished = (progress.step === 'working' ? progress : failure)?.burn ?? null;
+
+  /** Runs one payment. `send` returns its transaction on Stellar. */
+  async function run(send: () => Promise<string>) {
     try {
-      const { hash } = await (method === 'test'
-        ? withTestAccount(send)
-        : send(await varialSigner(), await stellarClient()));
+      const sent = await send();
       setChoice(0);
-      setProgress({ step: 'sent', hash });
+      setProgress({ step: 'sent', hash: sent });
     } catch (error) {
-      const { message, unconfirmedHash } = describeFailure(error);
-      setProgress({ step: 'failed', message, hash: unconfirmedHash });
+      const burn = pendingBurn.read(checkout.id);
+      const { message, unconfirmedHash } = describeFailure(
+        error,
+        burn ? 'The connection broke while your payment was on its way.' : undefined,
+      );
+      setProgress({ step: 'failed', message, hash: unconfirmedHash, burn });
     }
   }
 
+  async function payOnStellar(method: Method, amountMinor: string): Promise<string> {
+    const payment = {
+      assetContractId: checkout.assetContractId,
+      to: checkout.address,
+      amountMinor,
+    };
+    if (method === 'varial') {
+      report('Waiting for Varial');
+      const [signer, client] = [await varialSigner(), await stellarClient()];
+      report('Approve the payment in Varial');
+      return (await client.transfer(signer, payment)).hash;
+    }
+    report('Creating a test account and filling it with free XLM');
+    const { hash: sent } = await withTestAccount(async (signer, client) => {
+      await buyWithTestXlm(signer, client, {
+        ...payment,
+        onBuying: () =>
+          report(`Buying ${asset?.code ?? 'the asset'} with it on Stellar's exchange`),
+      });
+      report('Sending the payment and waiting for the next ledger');
+      return client.transfer(signer, payment);
+    });
+    return sent;
+  }
+
+  function pay(method: Method | BaseMethod) {
+    if (busy || !selected) {
+      return;
+    }
+    const { amountMinor } = selected;
+    void run(() =>
+      fromBase === null
+        ? payOnStellar(method === 'varial' ? 'varial' : 'test', amountMinor)
+        : payFromBase(method === 'wallet' ? 'wallet' : 'test', { ...fromBase, amountMinor }),
+    );
+  }
+
   const status =
-    progress.step === 'preparing'
-      ? progress.method === 'test'
-        ? 'Creating a test account and filling it with free XLM'
-        : 'Waiting for Varial'
-      : progress.step === 'paying'
-        ? progress.method === 'test'
-          ? 'Sending the payment and waiting for the next ledger'
-          : 'Approve the payment in Varial'
-        : matching
-          ? slow
-            ? 'Confirmed on Stellar, but not matched yet. It will appear here by itself, so do not pay again'
-            : 'Confirmed on Stellar. Matching it to this invoice'
-          : null;
+    progress.step === 'working'
+      ? progress.status
+      : matching
+        ? slow
+          ? 'Confirmed on Stellar, but not matched yet. It will appear here by itself, so do not pay again'
+          : 'Confirmed on Stellar. Matching it to this invoice'
+        : null;
 
   const headlineAmount =
     checkout.status === 'partial'
@@ -175,56 +255,115 @@ export function CheckoutView({
       </section>
 
       <div className={styles.side}>
-        {settled ? null : (
+        {settled && unfinished === null ? null : (
           <section className={styles.card} aria-labelledby="pay-title">
             <h2 id="pay-title" className={styles.cardTitle}>
-              Pay now
+              {settled ? 'Another payment is on its way' : 'Pay now'}
             </h2>
-            <fieldset className={styles.choices} disabled={busy}>
-              <legend className={styles.choicesLegend}>Amount to send</legend>
-              {choices.map(({ label, amountMinor }, index) => (
-                <label key={label} className={styles.choice}>
-                  <input
-                    type="radio"
-                    name="amount"
-                    className="srOnly"
-                    checked={index === choice}
-                    onChange={() => setChoice(index)}
-                  />
-                  <span>{label}</span>
-                  <span className={`${styles.choiceAmount} tnum`}>
-                    {formatAmount(amountMinor, asset)}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
+            {baseReceiverId === null ? null : (
+              <fieldset
+                className={`${styles.choices} ${styles.chains}`}
+                disabled={busy || unfinished !== null}
+              >
+                <legend className={styles.choicesLegend}>Pay from</legend>
+                {(['Stellar', 'Base'] as const).map((name) => (
+                  <label key={name} className={styles.choice}>
+                    <input
+                      type="radio"
+                      name="chain"
+                      className="srOnly"
+                      checked={name === chain}
+                      onChange={() => {
+                        setChain(name);
+                        setProgress({ step: 'idle' });
+                      }}
+                    />
+                    <span>{name}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {unfinished === null ? (
+              <>
+                <fieldset className={styles.choices} disabled={busy}>
+                  <legend className={styles.choicesLegend}>Amount to send</legend>
+                  {choices.map(({ label, amountMinor }, index) => (
+                    <label key={label} className={styles.choice}>
+                      <input
+                        type="radio"
+                        name="amount"
+                        className="srOnly"
+                        checked={index === choice}
+                        onChange={() => setChoice(index)}
+                      />
+                      <span>{label}</span>
+                      <span className={`${styles.choiceAmount} tnum`}>
+                        {formatAmount(amountMinor, asset)}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
 
-            <div className={styles.actions}>
-              {testAccountCanPay ? (
+                <div className={styles.actions}>
+                  {testAccountCanPay ? (
+                    <button
+                      type="button"
+                      className={`${ui.btn} ${ui.btnPrimary} ${styles.payButton}`}
+                      aria-disabled={busy}
+                      onClick={() => pay('test')}
+                    >
+                      Pay with a free test account
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={`${ui.btn} ${testAccountCanPay ? ui.btnSecondary : ui.btnPrimary} ${styles.payButton}`}
+                    aria-disabled={busy}
+                    onClick={() => pay(fromBase === null ? 'varial' : 'wallet')}
+                  >
+                    {fromBase === null
+                      ? 'Pay with Varial, formerly Freighter'
+                      : 'Pay with a browser wallet'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className={styles.actions}>
                 <button
                   type="button"
                   className={`${ui.btn} ${ui.btnPrimary} ${styles.payButton}`}
                   aria-disabled={busy}
-                  onClick={() => void pay('test')}
+                  onClick={() => {
+                    if (fromBase !== null && !busy) {
+                      void run(() => deliverBurn(unfinished, fromBase));
+                    }
+                  }}
                 >
-                  Pay with a free test account
+                  Finish this payment
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className={`${ui.btn} ${testAccountCanPay ? ui.btnSecondary : ui.btnPrimary} ${styles.payButton}`}
-                aria-disabled={busy}
-                onClick={() => void pay('varial')}
-              >
-                Pay with Varial, formerly Freighter
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className={`${ui.btn} ${ui.btnGhost} ${styles.payButton}`}
+                  aria-disabled={busy}
+                  onClick={() => {
+                    if (!busy) {
+                      pendingBurn.forget(checkout.id);
+                      setProgress({ step: 'idle' });
+                    }
+                  }}
+                >
+                  {settled ? 'Forget it' : 'Forget it and pay again'}
+                </button>
+              </div>
+            )}
 
             <div aria-live="polite" className={styles.outcome}>
               <p className={`${styles.hint} ${status || failure ? styles.hintHidden : ''}`}>
-                {testAccountCanPay
-                  ? 'The test account lives in this tab and needs no wallet. '
-                  : null}
+                {fromBase === null
+                  ? testAccountCanPay
+                    ? 'The test account lives in this tab and needs no wallet. '
+                    : null
+                  : 'The USDC is burned on Base, and the same amount pays this invoice on Stellar. With a test account that takes about a minute. A wallet needs test USDC and ETH on Base Sepolia. '}
                 Nothing here is worth real money.
               </p>
               {status ? (
@@ -247,6 +386,21 @@ export function CheckoutView({
                           className={styles.failedLink}
                         >
                           Check it before you pay again
+                          <span className="srOnly"> (opens in a new tab)</span>
+                        </a>
+                      </>
+                    ) : null}
+                    {unfinished ? (
+                      <>
+                        {' '}
+                        Nothing is lost.{' '}
+                        <a
+                          href={baseScanTxUrl(unfinished)}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className={styles.failedLink}
+                        >
+                          See it on Base
                           <span className="srOnly"> (opens in a new tab)</span>
                         </a>
                       </>

@@ -26,19 +26,35 @@ const BASE_STATUS: OperatorStatus = {
     enabled: true,
     pollIntervalMs: 5000,
     confirmationLag: 1,
-    streamKey: 'testnet:asset:contract',
-    cursor: {
-      streamKey: 'testnet:asset:contract',
-      nextLedger: 100,
-      updatedAt: '2026-12-16T12:00:00.000Z',
-      lastPolledAt: '2026-12-16T12:00:00.000Z',
-      lastStatus: 'processed',
-      lastErrorCode: null,
-      latestLedger: 100,
-      oldestLedger: 50,
-    },
+    streams: [
+      {
+        assetContractId: 'XLM',
+        streamKey: 'testnet:XLM:contract',
+        cursor: {
+          nextLedger: 100,
+          updatedAt: '2026-12-16T12:00:00.000Z',
+          lastPolledAt: '2026-12-16T12:00:00.000Z',
+          lastStatus: 'processed',
+          lastErrorCode: null,
+          latestLedger: 100,
+          oldestLedger: 50,
+        },
+      },
+    ],
   },
 };
+
+type Cursor = OperatorStatus['ingestion']['streams'][number]['cursor'];
+
+/** One stream for each cursor. */
+function statusWith(...cursors: readonly Cursor[]): OperatorStatus {
+  const streams = cursors.map((cursor, index) => ({
+    assetContractId: `asset-${index}`,
+    streamKey: `testnet:asset-${index}:contract`,
+    cursor,
+  }));
+  return { ...BASE_STATUS, ingestion: { ...BASE_STATUS.ingestion, streams } };
+}
 
 const NOW = Date.parse('2026-12-16T12:00:05.000Z');
 
@@ -72,12 +88,11 @@ describe('summarizeIngestion', () => {
       ),
     ).toMatchObject({ tone: 'neutral', label: 'Ingestion disabled', stale: false });
 
-    expect(
-      summarizeIngestion(
-        { ...BASE_STATUS, ingestion: { ...BASE_STATUS.ingestion, cursor: null } },
-        NOW,
-      ),
-    ).toMatchObject({ tone: 'warn', label: 'Awaiting worker report', stale: true });
+    expect(summarizeIngestion(statusWith(null), NOW)).toMatchObject({
+      tone: 'warn',
+      label: 'Awaiting worker report',
+      stale: true,
+    });
 
     expect(summarizeIngestion(BASE_STATUS, NOW)).toMatchObject({
       tone: 'ok',
@@ -88,33 +103,18 @@ describe('summarizeIngestion', () => {
     const stale = summarizeIngestion(BASE_STATUS, Date.parse('2026-12-16T12:01:00.000Z'));
     expect(stale).toMatchObject({ tone: 'warn', label: 'Worker may be offline', stale: true });
 
-    const cursor = BASE_STATUS.ingestion.cursor;
+    const cursor = BASE_STATUS.ingestion.streams[0]?.cursor;
     if (!cursor) throw new Error('fixture cursor missing');
     expect(
-      summarizeIngestion(
-        {
-          ...BASE_STATUS,
-          ingestion: {
-            ...BASE_STATUS.ingestion,
-            cursor: { ...cursor, lastStatus: null, lastPolledAt: null },
-          },
-        },
-        NOW,
-      ),
+      summarizeIngestion(statusWith({ ...cursor, lastStatus: null, lastPolledAt: null }), NOW),
     ).toMatchObject({ tone: 'warn', label: 'Awaiting first poll', stale: true });
 
     const failed = summarizeIngestion(
-      {
-        ...BASE_STATUS,
-        ingestion: {
-          ...BASE_STATUS.ingestion,
-          cursor: {
-            ...cursor,
-            lastStatus: 'failed',
-            lastErrorCode: 'INGESTION_RETENTION_GAP',
-          },
-        },
-      },
+      statusWith({
+        ...cursor,
+        lastStatus: 'failed',
+        lastErrorCode: 'INGESTION_RETENTION_GAP',
+      }),
       NOW,
     );
     expect(failed).toMatchObject({
@@ -126,20 +126,14 @@ describe('summarizeIngestion', () => {
     expect(failed.detail).toContain('100');
 
     const failedBeforeCursor = summarizeIngestion(
-      {
-        ...BASE_STATUS,
-        ingestion: {
-          ...BASE_STATUS.ingestion,
-          cursor: {
-            ...cursor,
-            nextLedger: null,
-            lastStatus: 'failed',
-            lastErrorCode: 'STELLAR_RPC_ERROR',
-            latestLedger: null,
-            oldestLedger: null,
-          },
-        },
-      },
+      statusWith({
+        ...cursor,
+        nextLedger: null,
+        lastStatus: 'failed',
+        lastErrorCode: 'STELLAR_RPC_ERROR',
+        latestLedger: null,
+        oldestLedger: null,
+      }),
       NOW,
     );
     expect(failedBeforeCursor).toMatchObject({
@@ -148,6 +142,23 @@ describe('summarizeIngestion', () => {
     });
     expect(failedBeforeCursor.detail).toContain('STELLAR_RPC_ERROR');
     expect(failedBeforeCursor.detail).toContain('not been initialized');
+  });
+
+  it('reports the reader that is worst off, whichever asset it reads', () => {
+    const cursor = BASE_STATUS.ingestion.streams[0]?.cursor;
+    if (!cursor) throw new Error('fixture cursor missing');
+    const failed = { ...cursor, lastStatus: 'failed' as const, lastErrorCode: 'STELLAR_RPC_ERROR' };
+    const late = { ...cursor, lastPolledAt: '2026-12-16T11:00:00.000Z' };
+
+    expect(summarizeIngestion(statusWith(cursor, cursor), NOW).tone).toBe('ok');
+    expect(summarizeIngestion(statusWith(cursor, late), NOW)).toMatchObject({
+      label: 'Worker may be offline',
+      stream: { assetContractId: 'asset-1' },
+    });
+    expect(summarizeIngestion(statusWith(late, cursor, failed), NOW)).toMatchObject({
+      label: 'Ingestion halted on error',
+      stream: { assetContractId: 'asset-2' },
+    });
   });
 
   it('uses the configured poll interval to decide staleness', () => {

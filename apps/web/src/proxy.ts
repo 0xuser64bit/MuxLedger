@@ -27,7 +27,10 @@ const CONSOLE_PATH = /^\/(overview|invoices|customers|destinations|payments|book
 /** Continues to the page. Next.js reads the nonce from the request header and adds it to its scripts. */
 function continueWithPolicy(request: NextRequest): NextResponse {
   const nonce = randomBytes(16).toString('base64');
-  const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
+  const policy = contentSecurityPolicy(nonce, {
+    development: process.env.NODE_ENV === 'development',
+    payFromBase: Boolean(process.env.CCTP_RECEIVER_ID),
+  });
   const headers = new Headers(request.headers);
   headers.set('content-security-policy', policy);
   const response = NextResponse.next({ request: { headers } });

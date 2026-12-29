@@ -353,6 +353,7 @@ describe('operator status endpoint', () => {
         confirmationLag: 1,
         streamKey: STREAM_KEY,
         cursor: null,
+        streams: [{ assetContractId: TEST_ASSET_CONTRACT_ID, streamKey: STREAM_KEY, cursor: null }],
       },
     });
   });

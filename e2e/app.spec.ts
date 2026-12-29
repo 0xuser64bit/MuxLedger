@@ -27,6 +27,59 @@ test.describe('landing page and checkout', { tag: '@public' }, () => {
     await expect(page.getByText('Sandbox visitors')).toHaveCount(0);
   });
 
+  test('a visitor can bill themselves in USDC and still needs no wallet', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Bill yourself something').fill('7.25');
+    await page.getByLabel('Asset').selectOption('USDC');
+    await expect(page.getByText('Free testnet USDC, no wallet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Create the invoice' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/7\.25 USDC\s*to pay/);
+    await expect(page.getByRole('button', { name: /free test account/ })).toBeEnabled();
+  });
+
+  test('USDC can be paid from Base, and a payment on its way is not made twice', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByLabel('Bill yourself something').fill('4');
+    await page.getByRole('button', { name: 'Create the invoice' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/4\.00 XLM\s*to pay/);
+    await expect(page.getByRole('radio', { name: 'Base' })).toHaveCount(0);
+
+    await page.goto('/');
+    await expect(page.getByText('Choose USDC to pay from Base.')).toBeVisible();
+    await page.getByLabel('Bill yourself something').fill('4');
+    await page.getByLabel('Asset').selectOption('USDC');
+    await expect(page.getByText('You can pay from Base too.')).toBeVisible();
+    await page.getByRole('button', { name: 'Create the invoice' }).click();
+    await expect(page.getByRole('radio', { name: 'Stellar' })).toBeChecked();
+    await page.getByText('Base', { exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Pay with a browser wallet' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /free test account/ })).toBeEnabled();
+    await expect(page.getByText(/The USDC is burned on Base/)).toBeVisible();
+
+    const burn = `0x${'ab'.repeat(32)}`;
+    await page.goto(`${page.url()}?base=${burn}`);
+    await expect(page.getByText(/has left Base and still has to arrive/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /See it on Base/ })).toHaveAttribute(
+      'href',
+      `https://sepolia.basescan.org/tx/${burn}`,
+    );
+    await expect(page.getByRole('button', { name: /^Pay with/ })).toHaveCount(0);
+
+    // Paying again would be paying twice, so a failure must not bring that back.
+    const checkout = page.url().split('?')[0] ?? '';
+    await page.route(/circle\.com|stellar\.org|base\.org/, (route) => route.abort());
+    await page.getByRole('button', { name: 'Finish this payment' }).click();
+    await expect(page.getByText(/Stellar testnet did not answer.*Nothing is lost/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Pay with/ })).toHaveCount(0);
+    await page.goto(checkout);
+    await expect(page.getByRole('button', { name: 'Finish this payment' })).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Forget it and pay again' }).click();
+    await expect(page.getByRole('button', { name: /^Pay with/ })).toHaveCount(2);
+  });
+
   test('the landing page sorts real payments, and leads back to the form', async ({ page }) => {
     await page.goto('/');
     const partial = page.getByRole('link', { name: /INV-2103/ });
@@ -214,6 +267,44 @@ test.describe('operator console', () => {
         .first(),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open checkout' })).toBeVisible();
+  });
+
+  test('bills one customer in two assets and never adds them up', async ({ page }, testInfo) => {
+    const run = `${testInfo.project.name}-${testInfo.retry}`;
+    await loginAsOperator(page);
+    await page.goto('/customers/new');
+    await page.getByLabel('Customer name').fill('E2E Two Assets');
+    await page.getByLabel('External reference').fill(`E2E-TWO-${run}`);
+    await page.getByRole('button', { name: 'Create customer' }).click();
+    await expect(page).toHaveURL(/\/customers\/[0-9a-f-]+$/);
+    const customer = page.url();
+
+    for (const [code, amount] of [
+      ['XLM', '10'],
+      ['USDC', '2.5'],
+    ] as const) {
+      await page.goto(customer);
+      await page.getByRole('link', { name: 'New invoice' }).first().click();
+      await page.waitForLoadState('networkidle');
+      await page.getByLabel('Invoice reference').fill(`E2E-${code}-${run}`);
+      await page.getByLabel('Asset').selectOption(code);
+      await page.getByLabel(`Expected amount (${code})`).fill(amount);
+      await page.getByRole('button', { name: 'Create invoice' }).click();
+      await expect(page).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
+    }
+    await expect(page.getByText('2.50 USDC').first()).toBeVisible();
+
+    await page.goto(customer);
+    const outstanding = page
+      .locator('div')
+      .filter({ has: page.locator('p', { hasText: /^Outstanding$/ }) })
+      .last();
+    await expect(outstanding).toHaveText('Outstanding10.00 XLM2.50 USDC');
+
+    await page.goto('/books');
+    await page.getByRole('link', { name: 'USDC', exact: true }).click();
+    await expect(page).toHaveURL(/\/books\?asset=USDC$/);
+    await expect(page.getByText('No USDC has left the contract yet')).toBeVisible();
   });
 
   test('issues an address for an invoice that was made without one', async ({

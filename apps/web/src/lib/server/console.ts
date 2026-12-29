@@ -1,6 +1,6 @@
 import { cache } from 'react';
 
-import { assetDisplayConfig, type OperatorEnv } from '../../config/env';
+import { assetBook, type AssetBook, type OperatorEnv } from '../../config/env';
 import { isApiClientError } from '../api-client';
 import { requireOperatorSession } from './auth';
 import { createOperatorApiClient } from './operator-api';
@@ -8,7 +8,7 @@ import { createOperatorApiClient } from './operator-api';
 export interface ConsoleContext {
   readonly env: OperatorEnv;
   readonly api: ReturnType<typeof createOperatorApiClient>;
-  readonly asset: ReturnType<typeof assetDisplayConfig>;
+  readonly assets: AssetBook;
   readonly readOnly: boolean;
 }
 
@@ -21,7 +21,7 @@ export const loadConsoleContext = cache(async (): Promise<ConsoleContext> => {
   return {
     env,
     api: createOperatorApiClient(env),
-    asset: assetDisplayConfig(env),
+    assets: assetBook(env),
     readOnly,
   };
 });

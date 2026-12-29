@@ -5,7 +5,7 @@ import {
   EXAMPLE_DASHBOARD_PASSWORD,
   EXAMPLE_SESSION_SECRET,
   WebEnvValidationError,
-  assetDisplayConfig,
+  assetBook,
   loadOperatorEnv,
 } from '../src/config/env.js';
 
@@ -60,12 +60,61 @@ describe('loadOperatorEnv', () => {
       loadOperatorEnv({ ...VALID_OPERATOR_ENV, DEMO_READ_ONLY_ENABLED: 'false' })
         .DEMO_READ_ONLY_ENABLED,
     ).toBe(false);
-    expect(assetDisplayConfig(env)).toEqual({ code: 'XLM', decimals: 7 });
+    expect(env.MORE_ASSETS).toEqual([]);
+    expect(assetBook(env).main).toEqual({ code: 'XLM', decimals: 7 });
     expect(
-      assetDisplayConfig(
-        loadOperatorEnv({ ...VALID_OPERATOR_ENV, ASSET_CODE: '', ASSET_DECIMALS: '' }),
-      ),
+      assetBook(loadOperatorEnv({ ...VALID_OPERATOR_ENV, ASSET_CODE: '', ASSET_DECIMALS: '' }))
+        .main,
     ).toBeNull();
+  });
+
+  const USDC = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
+
+  it('names each further asset by its contract, and everything else after the main one', () => {
+    const assets = assetBook(
+      loadOperatorEnv({ ...VALID_OPERATOR_ENV, MORE_ASSETS: ` usdc:7:${USDC}, ` }),
+    );
+    expect(assets.more).toEqual([{ code: 'USDC', decimals: 7, contractId: USDC }]);
+    expect(assets.of(USDC)?.code).toBe('USDC');
+    expect(assets.of('CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526')?.code).toBe('XLM');
+  });
+
+  it.each([
+    ['no contract', 'USDC:7'],
+    ['no decimals', `USDC::${USDC}`],
+    ['too many decimals', `USDC:19:${USDC}`],
+    [
+      'an account for a contract',
+      'USDC:7:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+    ],
+    ['the code of the main asset', `XLM:7:${USDC}`],
+    ['one contract twice', `USDC:7:${USDC},EURC:7:${USDC}`],
+  ])('rejects a further asset with %s', (_label, value) => {
+    expectOperatorEnvError({ ...VALID_OPERATOR_ENV, MORE_ASSETS: value }, 'MORE_ASSETS');
+  });
+
+  it('takes payments from Base only when it knows the contract that receives them', () => {
+    const load = (value: string) =>
+      loadOperatorEnv({ ...VALID_OPERATOR_ENV, CCTP_RECEIVER_ID: value }).CCTP_RECEIVER_ID;
+    expect(loadOperatorEnv(VALID_OPERATOR_ENV).CCTP_RECEIVER_ID).toBeUndefined();
+    expect(load('')).toBeUndefined();
+    expect(load(USDC)).toBe(USDC);
+    expectOperatorEnvError(
+      { ...VALID_OPERATOR_ENV, CCTP_RECEIVER_ID: '0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA' },
+      'CCTP_RECEIVER_ID',
+    );
+  });
+
+  it('rejects further assets next to a main one without a name', () => {
+    expectOperatorEnvError(
+      {
+        ...VALID_OPERATOR_ENV,
+        ASSET_CODE: '',
+        ASSET_DECIMALS: '',
+        MORE_ASSETS: `USDC:7:${USDC}`,
+      },
+      'MORE_ASSETS',
+    );
   });
 
   it.each([

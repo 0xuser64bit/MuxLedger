@@ -7,6 +7,7 @@ import { ExplorerLink, TransactionLink } from '../../../../components/explorer-l
 import { LoadError } from '../../../../components/load-error';
 import { QrCode } from '../../../../components/qr-code';
 import { RefreshButton } from '../../../../components/refresh-button';
+import { Sender } from '../../../../components/sender';
 import {
   BackLink,
   EmptyState,
@@ -23,9 +24,9 @@ import {
   formatDate,
   formatDateTime,
   groupDecimalString,
-  sumDecimalStrings,
   truncateMiddle,
 } from '../../../../lib/amount';
+import { formatTotals, sumByAsset } from '../../../../lib/asset-totals';
 import {
   isApiClientError,
   type Customer,
@@ -51,7 +52,7 @@ export default async function DestinationDetailPage({
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset } = await loadConsoleContext();
+  const { api, env, assets } = await loadConsoleContext();
 
   let destination: Destination;
   let customer: Customer;
@@ -80,7 +81,7 @@ export default async function DestinationDetailPage({
   }
 
   const sortedPayments = sortPaymentsNewest(payments);
-  const receivedTotal = sumDecimalStrings(payments.map((payment) => payment.amountMinor));
+  const receivedTotal = formatTotals(sumByAsset(payments), 'amountMinor', assets).join(' + ');
 
   return (
     <>
@@ -155,19 +156,22 @@ export default async function DestinationDetailPage({
                   <div>
                     <dt className={styles.balanceStatLabel}>Expected</dt>
                     <dd className={`${styles.balanceStatValue} tnum`}>
-                      {formatAmount(invoice.amountMinor, asset)}
+                      {formatAmount(invoice.amountMinor, assets.of(invoice.assetContractId))}
                     </dd>
                   </div>
                   <div>
                     <dt className={styles.balanceStatLabel}>Invoice received</dt>
                     <dd className={`${styles.balanceStatValue} tnum`}>
-                      {formatAmount(invoice.paidAmountMinor, asset)}
+                      {formatAmount(invoice.paidAmountMinor, assets.of(invoice.assetContractId))}
                     </dd>
                   </div>
                   <div>
                     <dt className={styles.balanceStatLabel}>Outstanding</dt>
                     <dd className={`${styles.balanceStatValue} tnum`}>
-                      {formatAmount(invoice.outstandingAmountMinor, asset)}
+                      {formatAmount(
+                        invoice.outstandingAmountMinor,
+                        assets.of(invoice.assetContractId),
+                      )}
                     </dd>
                   </div>
                 </dl>
@@ -200,7 +204,7 @@ export default async function DestinationDetailPage({
               subtitle={
                 sortedPayments.length === 0
                   ? 'No verified transfers have arrived yet.'
-                  : `${pluralize(sortedPayments.length, 'payment')}, ${formatAmount(receivedTotal, asset)}`
+                  : `${pluralize(sortedPayments.length, 'payment')}, ${receivedTotal}`
               }
             />
             {sortedPayments.length === 0 ? (
@@ -225,12 +229,13 @@ export default async function DestinationDetailPage({
                     {sortedPayments.map((payment) => (
                       <tr key={payment.eventId}>
                         <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                          {formatAmount(payment.amountMinor, asset)}
+                          {formatAmount(payment.amountMinor, assets.of(payment.assetContractId))}
                         </td>
                         <td data-label="From">
-                          <span className={ui.cellMono} title={payment.fromAddress}>
-                            {truncateMiddle(payment.fromAddress, 4, 4)}
-                          </span>
+                          <Sender
+                            address={payment.fromAddress}
+                            cctpReceiverId={env.CCTP_RECEIVER_ID}
+                          />
                         </td>
                         <td data-label="Ledger">
                           <div className={ui.cellStack}>

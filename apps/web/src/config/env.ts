@@ -38,6 +38,34 @@ const assetCodeSchema = z
 
 const assetDecimalsSchema = z.coerce.number().int().min(0).max(18);
 
+const contractIdSchema = z.string().regex(/^C[A-Z2-7]{55}$/);
+
+/** `USDC:7:CBIEL…`, and more of them after commas. */
+const moreAssetsSchema = z
+  .string()
+  .default('')
+  .transform((list) => list.split(',').flatMap((entry) => entry.trim() || []))
+  .pipe(
+    z
+      .array(
+        z
+          .string()
+          .transform((entry) => entry.split(':'))
+          .pipe(
+            z.tuple([
+              assetCodeSchema,
+              z
+                .string()
+                .regex(/^(\d|1[0-8])$/)
+                .transform(Number),
+              contractIdSchema,
+            ]),
+          )
+          .transform(([code, decimals, contractId]) => ({ code, decimals, contractId })),
+      )
+      .max(9),
+  );
+
 const operatorEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -59,6 +87,8 @@ const operatorEnvSchema = z
       .refine((value) => !/\s/.test(value)),
     ASSET_CODE: z.preprocess(emptyToUndefined, assetCodeSchema.optional()),
     ASSET_DECIMALS: z.preprocess(emptyToUndefined, assetDecimalsSchema.optional()),
+    MORE_ASSETS: moreAssetsSchema,
+    CCTP_RECEIVER_ID: z.preprocess(emptyToUndefined, contractIdSchema.optional()),
     DEMO_READ_ONLY_ENABLED: z
       .enum(['true', 'false'])
       .default('false')
@@ -76,6 +106,21 @@ const operatorEnvSchema = z
         message: 'ASSET_CODE and ASSET_DECIMALS must be set together',
       });
     }
+    // Two assets that look alike on screen would make every amount ambiguous.
+    const codes = [value.ASSET_CODE, ...value.MORE_ASSETS.map(({ code }) => code)];
+    const contractIds = value.MORE_ASSETS.map(({ contractId }) => contractId);
+    if (
+      value.MORE_ASSETS.length > 0 &&
+      (value.ASSET_CODE === undefined ||
+        new Set(codes).size !== codes.length ||
+        new Set(contractIds).size !== contractIds.length)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['MORE_ASSETS'],
+        message: 'MORE_ASSETS needs ASSET_CODE, and no code or contract twice',
+      });
+    }
   });
 
 export type OperatorEnv = Readonly<z.infer<typeof operatorEnvSchema>>;
@@ -91,7 +136,7 @@ export class WebEnvValidationError extends Error {
 }
 
 function variableNames(issues: readonly z.core.$ZodIssue[]): string[] {
-  return [...new Set(issues.map((issue) => issue.path.map(String).join('.') || 'env'))];
+  return [...new Set(issues.map((issue) => String(issue.path[0] ?? 'env')))];
 }
 
 /**
@@ -139,12 +184,30 @@ export interface AssetDisplayConfig {
   readonly decimals: number;
 }
 
-/** Returns display-only asset metadata when both fields are configured. */
-export function assetDisplayConfig(
-  env: Pick<OperatorEnv, 'ASSET_CODE' | 'ASSET_DECIMALS'>,
-): AssetDisplayConfig | null {
-  if (env.ASSET_CODE === undefined || env.ASSET_DECIMALS === undefined) {
-    return null;
-  }
-  return { code: env.ASSET_CODE, decimals: env.ASSET_DECIMALS };
+export interface ListedAsset extends AssetDisplayConfig {
+  readonly contractId: string;
+}
+
+/** How to write amounts in each asset that this deployment bills in. */
+export interface AssetBook {
+  /** Null shows base units, because nobody said what the asset is called. */
+  readonly main: AssetDisplayConfig | null;
+  readonly more: readonly ListedAsset[];
+  /** Any contract that `more` does not list is the main asset. */
+  readonly of: (assetContractId: string) => AssetDisplayConfig | null;
+}
+
+export function assetBook(
+  env: Pick<OperatorEnv, 'ASSET_CODE' | 'ASSET_DECIMALS' | 'MORE_ASSETS'>,
+): AssetBook {
+  const main =
+    env.ASSET_CODE === undefined || env.ASSET_DECIMALS === undefined
+      ? null
+      : { code: env.ASSET_CODE, decimals: env.ASSET_DECIMALS };
+  const more = env.MORE_ASSETS;
+  return {
+    main,
+    more,
+    of: (assetContractId) => more.find(({ contractId }) => contractId === assetContractId) ?? main,
+  };
 }

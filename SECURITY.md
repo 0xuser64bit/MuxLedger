@@ -65,6 +65,10 @@ payers a false address, so protect the web server as you would a payment page.
 - `settle` can be called by anyone at any time. The money always goes to the
   payout address, but the admin cannot choose the moment. Set a reserve to keep
   money available for refunds.
+- Paying from Base relies on Circle: on its signature, and on its contracts on both
+  chains. The receiver contract that takes the USDC is not audited either.
+- Between leaving Base and arriving on Stellar, a payment exists only as a burn that
+  Circle signed. Anyone can deliver it, and only to the treasury.
 - The number in an address is public on chain. It is random and says nothing
   about the customer, but anyone with the address can see its payments.
 
@@ -82,11 +86,16 @@ payers a false address, so protect the web server as you would a payment page.
   open checkout asks for are limited per visitor. Read-only sessions are rejected
   by every action that writes.
 - **Refunds.** The console refuses, before the wallet is asked, a refund to the
-  treasury's own addresses and one signed by an account that is not the admin.
+  treasury's own addresses, to the contract that handed over a payment from Base, and
+  one signed by an account that is not the admin.
 - **Browser signing.** Throwaway testnet keys stay in the tab's session storage.
   Wallet keys never leave the wallet. The content security policy runs only
   scripts that carry a nonce made for that request, and lists the Stellar testnet
-  hosts the page may contact.
+  hosts the page may contact. Circle, Base Sepolia and the bundler are on that list
+  only when paying from Base is set up.
+- **Payments from Base.** Before the payer signs, the page asks the receiver contract
+  which treasury it serves and refuses another one. The allowance in the payer's
+  wallet is the exact amount. A transaction from a link must name this invoice.
 - **Chain data.** Every event is decoded strictly and checked against its
   transaction. Event IDs are unique. Gaps and malformed data stop the worker.
 - **Webhooks.** HTTPS only outside the local machine, signed, redirects not

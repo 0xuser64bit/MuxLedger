@@ -9,6 +9,7 @@ import { LoadError } from '../../../components/load-error';
 import { Pagination } from '../../../components/pagination';
 import { RefreshButton } from '../../../components/refresh-button';
 import { SearchForm } from '../../../components/search-form';
+import { Sender } from '../../../components/sender';
 import { AttributionBadge, EmptyState, PageHeader, Panel } from '../../../components/ui';
 import ui from '../../../components/ui.module.css';
 import {
@@ -17,6 +18,7 @@ import {
   groupDecimalString,
   truncateMiddle,
 } from '../../../lib/amount';
+import { formatTotals } from '../../../lib/asset-totals';
 import {
   type AttributionKind,
   buildPageHref,
@@ -53,7 +55,7 @@ export default async function PaymentsPage({
 }: {
   readonly searchParams: SearchParams;
 }) {
-  const { api, asset } = await loadConsoleContext();
+  const { api, env, assets } = await loadConsoleContext();
   const params = await searchParams;
   const queryParams = parsePaymentFilters(params);
   const { attribution, customerId } = queryParams;
@@ -139,7 +141,8 @@ export default async function PaymentsPage({
             {pluralize(data.total, 'payment')}
           </span>
           <span>
-            Matching total <strong>{formatAmount(data.filteredAmountMinor, asset)}</strong>
+            Matching total{' '}
+            <strong>{formatTotals(data.byAsset, 'amountMinor', assets).join(' + ')}</strong>
           </span>
         </div>
       ) : null}
@@ -181,11 +184,11 @@ export default async function PaymentsPage({
                     <tr key={payment.eventId}>
                       <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
                         <div className={ui.cellStack}>
-                          {formatAmount(payment.amountMinor, asset)}
+                          {formatAmount(payment.amountMinor, assets.of(payment.assetContractId))}
                           <span className={ui.cellSub}>
                             {payment.refundedAmountMinor === null
                               ? `Muxed ID ${payment.muxedId}`
-                              : `${formatAmount(payment.refundedAmountMinor, asset)} refunded`}
+                              : `${formatAmount(payment.refundedAmountMinor, assets.of(payment.assetContractId))} refunded`}
                           </span>
                         </div>
                       </td>
@@ -211,14 +214,17 @@ export default async function PaymentsPage({
                       </td>
                       <td data-label="From">
                         <span className={styles.kvActions}>
-                          <span className={ui.cellMono} title={payment.fromAddress}>
-                            {truncateMiddle(payment.fromAddress, 4, 4)}
-                          </span>
-                          <CopyButton
-                            value={payment.fromAddress}
-                            compact
-                            label="Copy sender address"
+                          <Sender
+                            address={payment.fromAddress}
+                            cctpReceiverId={env.CCTP_RECEIVER_ID}
                           />
+                          {payment.fromAddress === env.CCTP_RECEIVER_ID ? null : (
+                            <CopyButton
+                              value={payment.fromAddress}
+                              compact
+                              label="Copy sender address"
+                            />
+                          )}
                         </span>
                       </td>
                       <td data-label="Ledger">

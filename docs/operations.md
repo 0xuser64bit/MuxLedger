@@ -16,7 +16,9 @@ alias dc='docker compose -f docker-compose.deploy.yml'
 - [Back up and restore](#back-up-and-restore)
 - [Monitoring](#monitoring)
 - [When something is wrong](#when-something-is-wrong)
-- [Use another contract or asset](#use-another-contract-or-asset)
+- [Add an asset](#add-an-asset)
+- [Take payments from Base](#take-payments-from-base)
+- [Use another contract or main asset](#use-another-contract-or-main-asset)
 - [Change a secret](#change-a-secret)
 - [Manage the contract](#manage-the-contract)
 
@@ -34,6 +36,8 @@ alias dc='docker compose -f docker-compose.deploy.yml'
    | `STELLAR_ASSET_CONTRACT_ID` | The asset contract of the token you bill in                |
    | `INGESTION_ENABLED`         | `true`                                                     |
    | `INGESTION_START_LEDGER`    | The ledger of the deployment, at most about seven days old |
+
+   To bill in more assets, see [Add an asset](#add-an-asset).
 
 3. Create the data directory for the user in the container, then migrate and
    start:
@@ -140,7 +144,7 @@ CI runs a backup and a restore with the real image on every pull request
 | `GET /api/health` on the web | Public | 200 if the site, API and worker work. Point an uptime check here |
 | `GET /health` on the API     | Public | 200 while the process runs                                       |
 | `GET /ready` on the API      | Public | 200 while the database answers                                   |
-| `GET /health/worker`         | Public | 503 if no ledger was read for two minutes                        |
+| `GET /health/worker`         | Public | 503 if any asset was not read for two minutes                    |
 | `GET /v1/metrics` on the API | Token  | Metrics for Prometheus                                           |
 
 [`uptime.yml`](../.github/workflows/uptime.yml) asks the public site every 15
@@ -152,7 +156,8 @@ matter.
 Docker checks the API and worker too, and shows the result in `docker ps`. It
 restarts a process that exits, not one that is unhealthy.
 
-Alerts worth having:
+Alerts worth having. The books have one series for each asset, labelled `asset` with
+its contract ID, so these rules cover all of them:
 
 | Alert                                                          | Means                                 |
 | -------------------------------------------------------------- | ------------------------------------- |
@@ -174,8 +179,9 @@ dc logs --since 1h worker | grep '"level":[56]0'
 ## When something is wrong
 
 Start with `dc ps`, then `GET /v1/status`. `lastErrorCode` there, or on the
-Network page of the console, says why the worker is not moving. The worker never
-skips a ledger it cannot read, so it stays where it is until the cause is gone.
+System page of the console, says why the worker is not moving. Each asset is read on
+its own, so one can stop while the others go on: look at every entry of `streams`.
+The worker never skips a ledger it cannot read, so it stays where it is until the cause is gone.
 
 | `lastErrorCode`                           | Cause and what to do                                                                                                                              |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -207,7 +213,8 @@ Do not edit the cursor in the database. The books would be wrong for good.
 Status `mismatch` means the worker has read everything and the totals still
 differ.
 
-1. Look at `differenceMinor` in `GET /v1/books`. Above zero, the treasury holds
+1. Look at `differenceMinor` in `GET /v1/books`. For an asset other than the main
+   one, add `?assetContractId=`. Above zero, the treasury holds
    more than the records explain. Below zero, less.
 2. Compare the movements and payments with the contract's page on an explorer.
 3. Usual causes: `INGESTION_START_LEDGER` was after the first payment, or, on a
@@ -231,7 +238,53 @@ longer exists, so begin again: move `data/` away, deploy a new contract, set its
 and `INGESTION_START_LEDGER`, and follow
 [First deployment](#first-deployment).
 
-## Use another contract or asset
+## Add an asset
+
+One treasury can take several assets. The first, `STELLAR_ASSET_CONTRACT_ID`, is
+the one an invoice is in when nobody says otherwise. Nothing has to be migrated.
+
+1. Add a trustline for the new asset to the payout account. Without one, settling
+   is refused and the money waits in the treasury. XLM needs none.
+2. On the API and worker, add its contract ID to `STELLAR_MORE_ASSET_CONTRACT_IDS`
+   and set `INGESTION_START_LEDGER` to a recent ledger. The new asset is read from
+   there. Every asset that was read before goes on where it stopped.
+3. Run `dc up -d --wait`, and wait until `GET /v1/status` lists the asset under
+   `streams` with a `cursor` whose `lastStatus` is not `failed`.
+4. On the web app, add `CODE:DECIMALS:CONTRACT_ID` to `MORE_ASSETS` and redeploy.
+   **List every contract from step 2 there.** The web app shows an asset it does
+   not know under the name of the main one.
+
+Do not remove an asset that has been billed in. The worker would stop reading its
+payments, and its records would no longer show in any total.
+
+## Take payments from Base
+
+Works for Circle's testnet USDC, once [the deployment bills in it](#add-an-asset).
+Only the web app needs a setting.
+
+1. Deploy the receiver for your treasury, as described in
+   [`contracts/README.md`](../contracts/README.md#receiver-for-payments-from-other-chains).
+   It serves that one treasury for good.
+2. Set `CCTP_RECEIVER_ID` on the web app to its contract ID and redeploy. USDC
+   invoices now offer "Pay from Base". The page refuses to pay if the receiver belongs
+   to another treasury.
+
+To stop, clear the setting. A payment that is on its way can still be delivered with
+the Stellar CLI, by calling `receive` on the receiver.
+
+**A payer says they paid on Base and the invoice is still open.** The USDC is burned
+and waits for its delivery. Ask for the transaction on Base, open
+`<web app>/pay/<invoice id>?base=<transaction hash>` and press "Finish this payment".
+Anyone may do that, and it cannot pay twice. The page refuses a transaction that was
+meant for another invoice. Circle's fast signature is good for about a day; after that
+the page asks Circle for a new one.
+
+**Refunds** go to an address on Stellar. Ask the payer for one that accepts USDC.
+
+**USDC was sent to the receiver directly.** Call `sweep` with the asset's contract ID.
+It passes the balance on to the treasury, where it shows as money without a number.
+
+## Use another contract or main asset
 
 Start with an empty database, as after a testnet reset. Addresses belong to the
 contract they were issued for, and invoices to their asset. With the old database,

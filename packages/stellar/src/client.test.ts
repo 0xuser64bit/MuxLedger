@@ -1,4 +1,4 @@
-import { Keypair } from '@stellar/stellar-sdk';
+import { Address, Keypair, type Transaction, xdr } from '@stellar/stellar-sdk';
 import { type Api, Server } from '@stellar/stellar-sdk/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -149,6 +149,90 @@ describe('StellarClient.transfer', () => {
   });
 });
 
+describe('StellarClient.buyWithXlm', () => {
+  const USDC = { code: 'USDC', issuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5' };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-29T00:00:00Z') });
+    vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue({
+      latestLedger: 1,
+      entries: [{ val: { type: 'account', value: { seqNum: 1n } } }],
+    } as unknown as Api.GetLedgerEntriesResponse);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function buy(amountMinor = '250000001') {
+    const settled = new StellarClient().buyWithXlm(signer, { ...USDC, amountMinor }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    return vi.advanceTimersByTimeAsync(120_000).then(() => settled);
+  }
+
+  it('accepts the asset and buys the exact amount, in one transaction', async () => {
+    const send = vi.spyOn(Server.prototype, 'sendTransaction').mockResolvedValue(accepted);
+    vi.spyOn(Server.prototype, 'getTransaction').mockImplementation(() => answer('SUCCESS'));
+
+    expect(await buy()).toBeNull();
+    const sent = send.mock.calls[0]?.[0] as Transaction;
+    expect(sent.operations).toMatchObject([
+      { type: 'changeTrust', line: USDC },
+      {
+        type: 'pathPaymentStrictReceive',
+        destination: signer.address,
+        destAsset: USDC,
+        destAmount: '25.0000001',
+      },
+    ]);
+    await buy('1');
+    expect((send.mock.calls[1]?.[0] as Transaction).operations[1]).toMatchObject({
+      destAmount: '0.0000001',
+    });
+  });
+
+  const failedWith = (outcome: xdr.PathPaymentStrictReceiveResult) =>
+    vi.spyOn(Server.prototype, 'getTransaction').mockResolvedValue({
+      status: 'FAILED',
+      latestLedgerCloseTime: seconds(),
+      resultXdr: {
+        result: xdr.TransactionResultResult.txFailed([
+          xdr.OperationResult.opInner(
+            xdr.OperationResultTr.changeTrust(xdr.ChangeTrustResult.changeTrustSuccess()),
+          ),
+          xdr.OperationResult.opInner(xdr.OperationResultTr.pathPaymentStrictReceive(outcome)),
+        ]),
+      },
+    } as unknown as Api.GetTransactionResponse);
+
+  it('tells an account that ran out of XLM from an exchange that ran out of the asset', async () => {
+    vi.spyOn(Server.prototype, 'sendTransaction').mockResolvedValue(accepted);
+    failedWith(xdr.PathPaymentStrictReceiveResult.pathPaymentStrictReceiveUnderfunded());
+    // The code that makes the checkout start over with a new account.
+    expect(await buy()).toMatchObject({ code: 'NOT_FUNDED' });
+
+    failedWith(xdr.PathPaymentStrictReceiveResult.pathPaymentStrictReceiveOverSendmax());
+    expect(await buy()).toMatchObject({
+      code: 'REJECTED',
+      message: expect.stringContaining('cannot sell that much'),
+    });
+    failedWith(xdr.PathPaymentStrictReceiveResult.pathPaymentStrictReceiveMalformed());
+    expect(await buy()).toMatchObject({
+      code: 'REJECTED',
+      message: 'The transaction failed on Stellar. No money moved.',
+    });
+  });
+
+  it('never leaves a payer wondering about a purchase, because nothing was paid', async () => {
+    vi.spyOn(Server.prototype, 'sendTransaction').mockResolvedValue(accepted);
+    vi.spyOn(Server.prototype, 'getTransaction').mockImplementation(offline);
+    expect(await buy()).toMatchObject({ code: 'UNREACHABLE', hash: null });
+  });
+});
+
 describe('StellarClient.refund', () => {
   const OTHER = 'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526';
   const sign = vi.fn(signer.sign);
@@ -264,5 +348,59 @@ describe('StellarClient.createTestAccount', () => {
     vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue(missing);
     expect((await create()).error).toMatchObject({ code: 'UNREACHABLE' });
     expect(faucet).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('StellarClient and payments from Base', () => {
+  const RECEIVER = 'CAAF7CKK7NBG4HP4HUTKW6Q4NMCY4QZFQP5EPFIJCECOCKATBO6NICAN';
+  const TREASURY = 'CC7JWF2R66UHDGXKQNHQDDPX3EFWYNVBSR5AY477FNAO64474KXWTJX5';
+  const target = (address: string) =>
+    new StellarClient().cctpTarget({ receiverId: RECEIVER, address });
+  const serves = (treasury: string) =>
+    vi.spyOn(Server.prototype, 'simulateTransaction').mockResolvedValue({
+      transactionData: {},
+      result: { auth: [], retval: new Address(treasury).toScVal() },
+    } as unknown as Api.SimulateTransactionResponse);
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('names an address the way the message does that paid it on testnet', async () => {
+    serves(TREASURY);
+    // From Base transaction 0xa87a8b73f2af8da81991a1b27c934128a72da662721649fa087e7c2288827ab4.
+    const number = BigInt('0xfedcba9876543210').toString();
+    await expect(target(formatMuxedContractAddress(TREASURY, number))).resolves.toEqual({
+      receiver: '0x005f894afb426e1dfc3d26ab7a1c6b058e432583fa4795091104e128130bbcd4',
+      number,
+    });
+  });
+
+  it('refuses a receiver that would pay into another treasury', async () => {
+    serves(ASSET);
+    await expect(target(formatMuxedContractAddress(TREASURY, '7'))).rejects.toMatchObject({
+      code: 'REJECTED',
+      message: 'Payments from Base are not set up for this treasury. Nothing was sent.',
+    });
+  });
+
+  it('tells a payment that was delivered before from one that failed', async () => {
+    vi.spyOn(Server.prototype, 'getLedgerEntries').mockResolvedValue({
+      latestLedger: 1,
+      entries: [{ val: { type: 'account', value: { seqNum: 1n } } }],
+    } as unknown as Api.GetLedgerEntriesResponse);
+    const send = vi.spyOn(Server.prototype, 'sendTransaction');
+    vi.spyOn(Server.prototype, 'simulateTransaction').mockResolvedValue({
+      error: 'HostError: Error(Contract, #6908)',
+    } as unknown as Api.SimulateTransactionResponse);
+
+    await expect(
+      new StellarClient().deliver(signer, {
+        receiverId: RECEIVER,
+        message: '0x00',
+        attestation: '0x00',
+      }),
+    ).rejects.toMatchObject({ code: 'DELIVERED' });
+    expect(send).not.toHaveBeenCalled();
   });
 });

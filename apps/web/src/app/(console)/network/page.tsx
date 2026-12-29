@@ -18,6 +18,7 @@ import {
   groupDecimalString,
   truncateMiddle,
 } from '../../../lib/amount';
+import type { OperatorStatus } from '../../../lib/api-client';
 import {
   stellarExpertContractUrl,
   summarizeIngestion,
@@ -61,7 +62,7 @@ const BOUNDARIES = [
 ] as const;
 
 export default async function NetworkPage() {
-  const { api } = await loadConsoleContext();
+  const { api, assets } = await loadConsoleContext();
 
   let status;
   try {
@@ -72,7 +73,7 @@ export default async function NetworkPage() {
 
   const nowMs = Date.now();
   const summary = summarizeIngestion(status, nowMs);
-  const { cursor, enabled, pollIntervalMs, confirmationLag, streamKey } = status.ingestion;
+  const { enabled, pollIntervalMs, confirmationLag, streams } = status.ingestion;
   const SummaryIcon =
     summary.tone === 'ok' ? ShieldIcon : summary.tone === 'neutral' ? ClockIcon : AlertIcon;
   const pollIntervalLabel =
@@ -96,62 +97,24 @@ export default async function NetworkPage() {
                   <SummaryIcon size={17} />
                 </span>
                 <div>
-                  <p className={styles.statusBannerTitle}>{summary.label}</p>
+                  <p className={styles.statusBannerTitle}>
+                    {summary.label}
+                    {summary.tone !== 'ok' && streams.length > 1
+                      ? ` (${assets.of(summary.stream.assetContractId)?.code})`
+                      : null}
+                  </p>
                   <p className={styles.statusBannerDetail}>{summary.detail}</p>
                 </div>
               </div>
 
-              <div className={styles.workerGrid}>
-                <div className={styles.workerCell}>
-                  <p className={styles.workerCellLabel}>Next cursor ledger</p>
-                  <p className={`${styles.workerCellValue} tnum`}>
-                    {cursor?.nextLedger != null
-                      ? groupDecimalString(String(cursor.nextLedger))
-                      : 'None'}
-                  </p>
-                </div>
-                <div className={styles.workerCell}>
-                  <p className={styles.workerCellLabel}>RPC latest ledger</p>
-                  <p className={`${styles.workerCellValue} tnum`}>
-                    {cursor?.latestLedger != null
-                      ? groupDecimalString(String(cursor.latestLedger))
-                      : 'None'}
-                  </p>
-                </div>
-                <div className={styles.workerCell}>
-                  <p className={styles.workerCellLabel}>RPC oldest retained</p>
-                  <p className={`${styles.workerCellValue} tnum`}>
-                    {cursor?.oldestLedger != null
-                      ? groupDecimalString(String(cursor.oldestLedger))
-                      : 'None'}
-                  </p>
-                </div>
-                <div className={styles.workerCell}>
-                  <p className={styles.workerCellLabel}>Last polled</p>
-                  <p className={styles.workerCellValue}>
-                    {cursor?.lastPolledAt
-                      ? formatRelativeTime(cursor.lastPolledAt, nowMs)
-                      : 'Never'}
-                  </p>
-                </div>
-                <div className={styles.workerCell}>
-                  <p className={styles.workerCellLabel}>Last poll status</p>
-                  <p className={styles.workerCellValue}>{cursor?.lastStatus ?? 'None'}</p>
-                </div>
-                <div className={styles.workerCell}>
-                  <p className={styles.workerCellLabel}>Last error code</p>
-                  <p className={styles.workerCellValue}>{cursor?.lastErrorCode ?? 'None'}</p>
-                </div>
-              </div>
-
-              {cursor?.lastPolledAt ? (
-                <p className={ui.fieldHint} style={{ marginTop: '0.85rem' }}>
-                  Last poll recorded {formatDateTime(cursor.lastPolledAt)}.{' '}
-                  {cursor.nextLedger === null
-                    ? 'The cursor has not been initialized yet.'
-                    : `Cursor last advanced or initialized ${formatDateTime(cursor.updatedAt)}.`}
-                </p>
-              ) : null}
+              {streams.map((stream) => (
+                <StreamDetails
+                  key={stream.streamKey}
+                  title={streams.length > 1 ? assets.of(stream.assetContractId)?.code : undefined}
+                  cursor={stream.cursor}
+                  nowMs={nowMs}
+                />
+              ))}
 
               {!enabled ? (
                 <p className={ui.fieldHint} style={{ marginTop: '0.85rem' }}>
@@ -207,25 +170,30 @@ export default async function NetworkPage() {
                     </span>
                   </dd>
                 </div>
-                <div className={ui.kvRow}>
-                  <dt>Asset SAC</dt>
-                  <dd className={styles.kvStack}>
-                    <span className={`${styles.kvMono} mono`} title={status.assetContractId}>
-                      {truncateMiddle(status.assetContractId, 10, 8)}
-                    </span>
-                    <span className={styles.kvActions}>
-                      <CopyButton
-                        value={status.assetContractId}
-                        compact
-                        label="Copy asset contract ID"
-                      />
-                      <ExplorerIconLink
-                        href={stellarExpertContractUrl(status.assetContractId)}
-                        label="View asset contract on Stellar Expert"
-                      />
-                    </span>
-                  </dd>
-                </div>
+                {streams.map(({ assetContractId }) => {
+                  const code = assets.of(assetContractId)?.code ?? 'asset';
+                  return (
+                    <div key={assetContractId} className={ui.kvRow}>
+                      <dt>{code} contract</dt>
+                      <dd className={styles.kvStack}>
+                        <span className={`${styles.kvMono} mono`} title={assetContractId}>
+                          {truncateMiddle(assetContractId, 10, 8)}
+                        </span>
+                        <span className={styles.kvActions}>
+                          <CopyButton
+                            value={assetContractId}
+                            compact
+                            label={`Copy ${code} contract ID`}
+                          />
+                          <ExplorerIconLink
+                            href={stellarExpertContractUrl(assetContractId)}
+                            label={`View ${code} contract on Stellar Expert`}
+                          />
+                        </span>
+                      </dd>
+                    </div>
+                  );
+                })}
                 <div className={ui.kvRow}>
                   <dt>RPC URL</dt>
                   <dd className={`${styles.kvMono} mono`}>{status.rpcUrl}</dd>
@@ -244,20 +212,75 @@ export default async function NetworkPage() {
                     {confirmationLag} ledger{confirmationLag === 1 ? '' : 's'}
                   </dd>
                 </div>
-                <div className={ui.kvRow}>
-                  <dt>Stream key</dt>
-                  <dd className={styles.kvStack}>
-                    <span className={`${styles.kvMono} mono`}>{streamKey}</span>
-                    <span className={styles.kvActions}>
-                      <CopyButton value={streamKey} compact label="Copy stream key" />
-                    </span>
-                  </dd>
-                </div>
               </dl>
             </PanelBody>
           </Panel>
         </div>
       </div>
     </>
+  );
+}
+
+/** How far the reader of one asset has come. */
+function StreamDetails({
+  title,
+  cursor,
+  nowMs,
+}: {
+  readonly title: string | undefined;
+  readonly cursor: OperatorStatus['ingestion']['streams'][number]['cursor'];
+  readonly nowMs: number;
+}) {
+  return (
+    <section className={styles.stream}>
+      {title === undefined ? null : <h3 className={styles.streamTitle}>{title}</h3>}
+      <div className={styles.workerGrid}>
+        <div className={styles.workerCell}>
+          <p className={styles.workerCellLabel}>Next cursor ledger</p>
+          <p className={`${styles.workerCellValue} tnum`}>
+            {cursor?.nextLedger != null ? groupDecimalString(String(cursor.nextLedger)) : 'None'}
+          </p>
+        </div>
+        <div className={styles.workerCell}>
+          <p className={styles.workerCellLabel}>RPC latest ledger</p>
+          <p className={`${styles.workerCellValue} tnum`}>
+            {cursor?.latestLedger != null
+              ? groupDecimalString(String(cursor.latestLedger))
+              : 'None'}
+          </p>
+        </div>
+        <div className={styles.workerCell}>
+          <p className={styles.workerCellLabel}>RPC oldest retained</p>
+          <p className={`${styles.workerCellValue} tnum`}>
+            {cursor?.oldestLedger != null
+              ? groupDecimalString(String(cursor.oldestLedger))
+              : 'None'}
+          </p>
+        </div>
+        <div className={styles.workerCell}>
+          <p className={styles.workerCellLabel}>Last polled</p>
+          <p className={styles.workerCellValue}>
+            {cursor?.lastPolledAt ? formatRelativeTime(cursor.lastPolledAt, nowMs) : 'Never'}
+          </p>
+        </div>
+        <div className={styles.workerCell}>
+          <p className={styles.workerCellLabel}>Last poll status</p>
+          <p className={styles.workerCellValue}>{cursor?.lastStatus ?? 'None'}</p>
+        </div>
+        <div className={styles.workerCell}>
+          <p className={styles.workerCellLabel}>Last error code</p>
+          <p className={styles.workerCellValue}>{cursor?.lastErrorCode ?? 'None'}</p>
+        </div>
+      </div>
+
+      {cursor?.lastPolledAt ? (
+        <p className={ui.fieldHint} style={{ marginTop: '0.85rem' }}>
+          Last poll recorded {formatDateTime(cursor.lastPolledAt)}.{' '}
+          {cursor.nextLedger === null
+            ? 'The cursor has not been initialized yet.'
+            : `Cursor last advanced or initialized ${formatDateTime(cursor.updatedAt)}.`}
+        </p>
+      ) : null}
+    </section>
   );
 }

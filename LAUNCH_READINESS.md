@@ -8,6 +8,49 @@ Nothing is marked done without a check that can be repeated.
 - **Status:** released on testnet on 25 December 2026, `main` at `8a2c1c1`. Not ready for
   real money, and not meant to be; see [Open](#open). The second pass below was
   released on 27 December 2026, `main` at `996cc61`, on the site and on the server.
+  The third pass is finished and **not released yet**.
+
+## Third pass
+
+29 December 2026, on the branch `multi-asset-usdc`, from `main` at `8cda63f`. Two
+additions: one deployment that bills in XLM and USDC, and paying a USDC invoice from Base.
+
+### Shown on testnet
+
+| What                                                            | Proof                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| USDC burned on Base pays an invoice's `W...` address on Stellar | [Burn](https://sepolia.basescan.org/tx/0xa87a8b73f2af8da81991a1b27c934128a72da662721649fa087e7c2288827ab4), [payment](https://stellar.expert/explorer/testnet/tx/2de64ebb1c58aad1a68f53eb923038f31e0a0eddd48c6f128f83ac446f4de309), 8.5 s apart. `pnpm demo:check --base` repeats it |
+| The same from the checkout page, with the free test account     | 25 USDC in 49 s from the button to "paid in full", without a wallet or faucet                                                                                                                                                                                                        |
+| Closing the page after the burn                                 | Reloaded, then finished in 6.7 s                                                                                                                                                                                                                                                     |
+| Finishing it from a link after the invoice was paid another way | Arrived. The invoice shows as overpaid, so it can be refunded                                                                                                                                                                                                                        |
+
+### Found and fixed in review
+
+| Finding                                                                                | Proof                                                               |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| When finishing a payment from a link failed once, the page offered to pay again        | E2E "a payment on its way is not made twice"                        |
+| An invoice that was paid meanwhile hid the button that finishes a payment from Base    | Done by hand on testnet, in the production build                    |
+| If the bundler went silent after taking a payment, the page said that nothing was sent | Read in the code. Not reproduced                                    |
+| The refund form suggested the receiver contract, which is not the payer                | Seen in the console. The form is now empty and refuses that address |
+
+### Gates at the end of this pass
+
+Run on 29 December 2026 on macOS.
+
+| Check                                            | Result                                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Format, lint, types, unit tests, build           | Passed, 564 unit and integration tests                                             |
+| E2E on the production build                      | Passed, 65 tests in Chromium and WebKit. Firefox does not start here; CI runs it   |
+| `pnpm demo:check --stablecoin --base` on testnet | Passed, 12 of 12                                                                   |
+| `pnpm contracts:check`                           | Passed, 19 tests; both WASM files equal the committed ones                         |
+| `pnpm audit --prod`                              | No known vulnerabilities                                                           |
+| The server image                                 | Its install and build steps ran in an empty folder. The image itself was not built |
+
+### Not shown
+
+- Paying from Base with a real browser wallet. It was tested with a stand-in.
+- Circle signing a burn again after its first signature ran out, about a day later.
+- An independent look at the receiver contract.
 
 ## Second pass
 

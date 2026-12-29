@@ -1,3 +1,4 @@
+import { Link } from '../../../components/app-link';
 import { BooksBars, BooksVerdict } from '../../../components/books-bars';
 import { CopyButton } from '../../../components/copy-button';
 import { ExplorerIconLink } from '../../../components/explorer-link';
@@ -23,6 +24,7 @@ import {
 } from '../../../lib/amount';
 import type { Books, BooksMovement, WebhookDeliveries } from '../../../lib/api-client';
 import {
+  buildQueryString,
   firstParam,
   pluralize,
   stellarExpertAddressUrl,
@@ -68,14 +70,17 @@ const DELIVERY_LABELS = {
 } as const;
 
 export default async function BooksPage({ searchParams }: { readonly searchParams: SearchParams }) {
-  const { api, asset, readOnly } = await loadConsoleContext();
-  const onlyFailed = firstParam((await searchParams).webhooks) === 'failed';
+  const { api, assets, readOnly } = await loadConsoleContext();
+  const params = await searchParams;
+  const onlyFailed = firstParam(params.webhooks) === 'failed';
+  const listed = assets.more.find(({ code }) => code === firstParam(params.asset));
+  const asset = listed ?? assets.main;
 
   let books: Books;
   let webhooks: WebhookDeliveries;
   try {
     [books, webhooks] = await Promise.all([
-      api.getBooks(),
+      api.getBooks(listed?.contractId),
       api.getWebhookDeliveries(onlyFailed ? { status: 'failed', limit: 100 } : {}),
     ]);
   } catch (caught) {
@@ -93,6 +98,23 @@ export default async function BooksPage({ searchParams }: { readonly searchParam
         actions={<RefreshButton />}
       />
 
+      {assets.more.length === 0 ? null : (
+        <div className={styles.toolbar}>
+          <nav className={styles.tabs} aria-label="Books by asset">
+            {[undefined, ...assets.more].map((tab) => (
+              <Link
+                key={tab?.code ?? ''}
+                href={`/books${buildQueryString({ asset: tab?.code })}`}
+                className={`${styles.tab} ${tab === listed ? styles.tabActive : ''}`}
+                aria-current={tab === listed ? 'page' : undefined}
+              >
+                {(tab ?? assets.main)?.code}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
+
       <div className={styles.detailGrid}>
         <div className={styles.detailStack}>
           <Panel className={styles.booksPanel}>
@@ -106,7 +128,7 @@ export default async function BooksPage({ searchParams }: { readonly searchParam
             {books.movements.length === 0 ? (
               <PanelBody>
                 <EmptyState
-                  title="Nothing has left the contract yet"
+                  title={`No ${asset?.code ?? 'money'} has left the contract yet`}
                   description="Settlements, refunds and stray deposits are listed here."
                 />
               </PanelBody>
@@ -170,6 +192,7 @@ export default async function BooksPage({ searchParams }: { readonly searchParam
               </p>
               {books.treasury ? <TreasuryTerms treasury={books.treasury} asset={asset} /> : null}
               <SettleButton
+                key={books.assetContractId}
                 nothingToSettle={books.treasury?.availableToSettleMinor === '0'}
                 treasuryId={books.contractId}
                 assetContractId={books.assetContractId}
@@ -223,9 +246,13 @@ export default async function BooksPage({ searchParams }: { readonly searchParam
                 </ul>
               )}
               {onlyFailed ? (
-                <TextLink href="/books">Show the latest deliveries</TextLink>
+                <TextLink href={`/books${buildQueryString({ asset: listed?.code })}`}>
+                  Show the latest deliveries
+                </TextLink>
               ) : hiddenFailures ? (
-                <TextLink href="/books?webhooks=failed">
+                <TextLink
+                  href={`/books${buildQueryString({ asset: listed?.code, webhooks: 'failed' })}`}
+                >
                   {`Show ${pluralize(webhooks.counts.failed, 'delivery', 'deliveries')} that gave up`}
                 </TextLink>
               ) : null}

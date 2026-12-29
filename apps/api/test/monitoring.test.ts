@@ -8,6 +8,7 @@ import {
   TEST_API_ACCESS_TOKEN,
   TEST_ASSET_CONTRACT_ID,
   TEST_CONTRACT_ID,
+  TEST_OTHER_ASSET_CONTRACT_ID,
   makeTestEnv,
   migratedTestDatabase,
   testLogger,
@@ -25,11 +26,15 @@ function open(env: Record<string, string> = { INGESTION_ENABLED: 'true' }): void
   app = buildApp({ config, logger: testLogger(config), database, runtime: { now: () => NOW } });
 }
 
-function cursor(updatedAt: string, lastPollStatus: string): void {
+function cursor(
+  updatedAt: string,
+  lastPollStatus: string,
+  assetContractId = TEST_ASSET_CONTRACT_ID,
+): void {
   database.db
     .insert(ingestionCursors)
     .values({
-      streamKey: ingestionStreamKey(TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID),
+      streamKey: ingestionStreamKey(assetContractId, TEST_CONTRACT_ID),
       nextLedger: 91,
       latestLedger: 100,
       updatedAt,
@@ -79,6 +84,39 @@ describe('GET /health/worker', () => {
   });
 });
 
+describe('with two assets', () => {
+  beforeEach(async () => {
+    await app.close();
+    open({
+      INGESTION_ENABLED: 'true',
+      STELLAR_MORE_ASSET_CONTRACT_IDS: TEST_OTHER_ASSET_CONTRACT_ID,
+    });
+    cursor(minutesAgo(1), 'processed');
+  });
+
+  it('is only as healthy as the asset that is read worst', async () => {
+    expect((await probe()).json()).toEqual({ status: 'starting' });
+    cursor(minutesAgo(3), 'failed', TEST_OTHER_ASSET_CONTRACT_ID);
+    const response = await probe();
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toEqual({ status: 'failing' });
+  });
+
+  it('measures each asset', async () => {
+    cursor(minutesAgo(3), 'failed', TEST_OTHER_ASSET_CONTRACT_ID);
+    const lines = (await metrics()).body.split('\n');
+    for (const [asset, minutes] of [
+      [TEST_ASSET_CONTRACT_ID, 1],
+      [TEST_OTHER_ASSET_CONTRACT_ID, 3],
+    ] as const) {
+      expect(lines).toContain(
+        `muxledger_ingestion_progress_timestamp_seconds{asset="${asset}"} ${Date.parse(minutesAgo(minutes)) / 1000}`,
+      );
+      expect(lines).toContain(`muxledger_books_status{asset="${asset}",status="unchecked"} 1`);
+    }
+  });
+});
+
 describe('GET /v1/metrics', () => {
   it('needs the token', async () => {
     expect((await app.inject('/v1/metrics')).statusCode).toBe(401);
@@ -93,10 +131,10 @@ describe('GET /v1/metrics', () => {
       expect.arrayContaining([
         '# TYPE muxledger_worker_healthy gauge',
         'muxledger_worker_healthy 0',
-        'muxledger_ingestion_lag_ledgers 10',
-        `muxledger_ingestion_progress_timestamp_seconds ${Date.parse(minutesAgo(3)) / 1000}`,
-        'muxledger_books_status{status="unchecked"} 1',
-        'muxledger_books_status{status="mismatch"} 0',
+        `muxledger_ingestion_lag_ledgers{asset="${TEST_ASSET_CONTRACT_ID}"} 10`,
+        `muxledger_ingestion_progress_timestamp_seconds{asset="${TEST_ASSET_CONTRACT_ID}"} ${Date.parse(minutesAgo(3)) / 1000}`,
+        `muxledger_books_status{asset="${TEST_ASSET_CONTRACT_ID}",status="unchecked"} 1`,
+        `muxledger_books_status{asset="${TEST_ASSET_CONTRACT_ID}",status="mismatch"} 0`,
         'muxledger_webhook_deliveries{status="failed"} 0',
       ]),
     );
@@ -104,7 +142,7 @@ describe('GET /v1/metrics', () => {
     // Every line is a comment or `name{labels} number`.
     for (const line of lines.filter((value) => value !== '')) {
       expect(line).toMatch(
-        /^(# (HELP|TYPE) muxledger_\w+ .+|muxledger_\w+(\{\w+="\w+"\})? -?\d+)$/,
+        /^(# (HELP|TYPE) muxledger_\w+ .+|muxledger_\w+(\{\w+="\w+"(,\w+="\w+")*\})? -?\d+)$/,
       );
     }
   });

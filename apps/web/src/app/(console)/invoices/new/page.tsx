@@ -19,7 +19,7 @@ export default async function NewInvoicePage({
 }: {
   readonly searchParams: SearchParams;
 }) {
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, assets, readOnly } = await loadConsoleContext();
   if (readOnly) {
     redirect('/invoices');
   }
@@ -76,7 +76,8 @@ export default async function NewInvoicePage({
         <Panel className={formStyles.formPanel}>
           <InvoiceForm
             customers={sortedCustomers}
-            asset={asset}
+            mainAsset={assets.main}
+            moreAssets={assets.more}
             {...(initialCustomerId !== undefined ? { initialCustomerId } : {})}
           />
         </Panel>

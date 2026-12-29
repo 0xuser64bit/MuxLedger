@@ -678,6 +678,10 @@
   overflow-wrap: anywhere;
 }
 
+.amountLines > span {
+  display: block;
+}
+
 .cellMono {
   font-family: var(--font-mono);
   font-size: 0.77rem;

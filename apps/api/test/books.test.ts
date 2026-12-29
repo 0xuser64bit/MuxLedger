@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { SorobanRpcClient, StellarTreasury, StellarContractEvent } from '@muxledger/stellar';
+import type { SorobanRpcClient, StellarContractEvent, StellarTreasury } from '@muxledger/stellar';
 import { paymentRef } from '@muxledger/stellar';
 import { makeTestRefundEvent, makeTestSacTransferEvent } from '@muxledger/stellar/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -12,6 +12,7 @@ import { createDatabase, type DatabaseClient } from '../src/db/client.js';
 import { customers, destinations, invoices, refunds } from '../src/db/schema.js';
 import type { Books } from '../src/modules/books/service.js';
 import { IngestionService } from '../src/modules/ingestion/service.js';
+import { FakeChain } from './fake-chain.js';
 import {
   TEST_API_ACCESS_TOKEN,
   TEST_ASSET_CONTRACT_ID,
@@ -29,67 +30,6 @@ const CREATED_AT = '2026-12-16T12:00:00.000Z';
 
 let database: DatabaseClient;
 let app: ReturnType<typeof buildApp>;
-
-/** A chain read through an RPC node that scans `scanLimit` ledgers per request. */
-class FakeChain {
-  latestLedger = 100;
-  /** The node that answers event requests can be behind the one asked for its health. */
-  eventsLedger: number | null = null;
-  scanLimit = 400;
-  eventRequests = 0;
-  /** Runs before each answer, while the worker is in the middle of a scan. */
-  onRequest: () => Promise<void> = async () => undefined;
-  balance: StellarTreasury | Error = {
-    balanceMinor: '0',
-    lastModifiedLedger: null,
-    asOfLedger: 100,
-    terms: null,
-  };
-  readonly lookups: string[] = [];
-  private readonly events: StellarContractEvent[] = [];
-
-  add(...events: StellarContractEvent[]): void {
-    this.events.push(...events);
-  }
-
-  readonly rpc: SorobanRpcClient = {
-    getHealth: async () => ({
-      status: 'healthy',
-      latestLedger: this.latestLedger,
-      oldestLedger: 1,
-      ledgerRetentionWindow: 120_960,
-    }),
-    getEvents: async (request) => {
-      await this.onRequest();
-      this.eventRequests += 1;
-      const latestLedger = this.eventsLedger ?? this.latestLedger;
-      const first = request.startLedger;
-      const last = Math.min(latestLedger, request.endLedger - 1, first + this.scanLimit - 1);
-      return {
-        events: this.events.filter(({ ledger }) => ledger >= first && ledger <= last),
-        completeThroughLedger: last,
-        latestLedger,
-        oldestLedger: 1,
-      };
-    },
-    getTransaction: async (txHash) => {
-      await this.onRequest();
-      this.lookups.push(txHash);
-      return {
-        status: 'SUCCESS',
-        txHash,
-        ledger: this.events.find((event) => event.txHash === txHash)?.ledger ?? null,
-      };
-    },
-    getTreasury: async () => {
-      await this.onRequest();
-      if (this.balance instanceof Error) {
-        throw this.balance;
-      }
-      return this.balance;
-    },
-  };
-}
 
 function payment(id: string, amount: bigint, ledger: number, muxedId = 42n): StellarContractEvent {
   return makeTestSacTransferEvent({ id, txHash: `tx-${id}`, amount, ledger, muxedId });
@@ -411,7 +351,12 @@ describe('treasury terms', () => {
     expect(queuedEvents()).toEqual([
       expect.objectContaining({
         type: 'treasury.changed',
-        data: { contractId: TEST_CONTRACT_ID, previous: TERMS, current: changed },
+        data: {
+          contractId: TEST_CONTRACT_ID,
+          assetContractId: TEST_ASSET_CONTRACT_ID,
+          previous: TERMS,
+          current: changed,
+        },
       }),
     ]);
 

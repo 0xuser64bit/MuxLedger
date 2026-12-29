@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
+import { assetBook } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
 import { parseInvoiceForm, parseInvoiceIdField } from '../../lib/server/action-validation';
 import { READ_ONLY_DEMO_MESSAGE, requireOperatorAction } from '../../lib/server/auth';
@@ -18,7 +19,7 @@ export async function createInvoiceAction(
     return { status: 'error', message: READ_ONLY_DEMO_MESSAGE };
   }
   const env = auth.env;
-  const parsed = parseInvoiceForm(formData, env.ASSET_DECIMALS);
+  const parsed = parseInvoiceForm(formData, assetBook(env));
   if (!parsed.ok) {
     return {
       status: 'error',

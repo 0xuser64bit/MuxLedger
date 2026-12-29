@@ -1,8 +1,9 @@
 import { and, desc, eq, exists, lt, sql } from 'drizzle-orm';
 
-import type { Env } from '../../config/env.js';
+import { acceptedAssets, type Env } from '../../config/env.js';
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { chainPayments, ingestionCursors, refunds, treasuryMovements } from '../../db/schema.js';
+import { assetNotAccepted } from '../../lib/errors.js';
 import { ingestionStreamKey } from '../ingestion/stream-key.js';
 import { atLeastZero } from '../reconciliation/net-received.js';
 
@@ -53,7 +54,10 @@ export interface Books {
 
 export interface BooksServiceDeps {
   readonly database: DatabaseClient;
-  readonly config: Pick<Env, 'STELLAR_CONTRACT_ID' | 'STELLAR_ASSET_CONTRACT_ID'>;
+  readonly config: Pick<
+    Env,
+    'STELLAR_CONTRACT_ID' | 'STELLAR_ASSET_CONTRACT_ID' | 'STELLAR_MORE_ASSET_CONTRACT_IDS'
+  >;
 }
 
 /**
@@ -66,26 +70,32 @@ export interface BooksServiceDeps {
 export class BooksService {
   private readonly db: DrizzleDatabase;
   private readonly contractId: string;
-  private readonly assetContractId: string;
+  private readonly assets: ReturnType<typeof acceptedAssets>;
 
   constructor({ database, config }: BooksServiceDeps) {
     this.db = database.db;
     this.contractId = config.STELLAR_CONTRACT_ID;
-    this.assetContractId = config.STELLAR_ASSET_CONTRACT_ID;
+    this.assets = acceptedAssets(config);
   }
 
-  getBooks(): Books {
+  /** Each asset has books of its own, because the contract holds a balance in each. */
+  getBooks(assetContractId: string = this.assets[0]): Books {
+    if (!this.assets.includes(assetContractId)) {
+      throw assetNotAccepted();
+    }
     // One read transaction, so the worker cannot commit between the queries.
-    return this.db.transaction((tx) => this.read(tx));
+    return this.db.transaction((tx) => this.read(tx, assetContractId));
   }
 
-  private read(db: Pick<DrizzleDatabase, 'select'>): Books {
+  getAllBooks(): Books[] {
+    return this.assets.map((asset) => this.getBooks(asset));
+  }
+
+  private read(db: Pick<DrizzleDatabase, 'select'>, assetContractId: string): Books {
     const cursor = db
       .select()
       .from(ingestionCursors)
-      .where(
-        eq(ingestionCursors.streamKey, ingestionStreamKey(this.assetContractId, this.contractId)),
-      )
+      .where(eq(ingestionCursors.streamKey, ingestionStreamKey(assetContractId, this.contractId)))
       .get();
     const nextLedger = cursor?.nextLedger ?? null;
 
@@ -96,7 +106,7 @@ export class BooksService {
     ): ReturnType<typeof and> =>
       and(
         eq(table.contractId, this.contractId),
-        eq(table.assetContractId, this.assetContractId),
+        eq(table.assetContractId, assetContractId),
         nextLedger === null ? undefined : lt(table.ledger, nextLedger),
       );
     const isRefund = exists(
@@ -107,6 +117,7 @@ export class BooksService {
           and(
             eq(refunds.txHash, treasuryMovements.txHash),
             eq(refunds.contractId, treasuryMovements.contractId),
+            eq(refunds.assetContractId, treasuryMovements.assetContractId),
           ),
         ),
     );
@@ -177,7 +188,7 @@ export class BooksService {
     return {
       status,
       contractId: this.contractId,
-      assetContractId: this.assetContractId,
+      assetContractId,
       ledger: {
         paymentsMinor: payments.toString(),
         untaggedDepositsMinor: untagged.toString(),

@@ -23,6 +23,10 @@ export class AppError extends Error {
   }
 }
 
+export function assetNotAccepted(): AppError {
+  return new AppError('asset_not_accepted', 'This deployment does not accept that asset', 400);
+}
+
 export function errorResponse(code: string, message: string, requestId: string): ErrorResponse {
   return {
     error: {

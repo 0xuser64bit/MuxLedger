@@ -4,7 +4,7 @@ import { Link } from '../app-link';
 import { useActionState, useState } from 'react';
 
 import { createInvoiceAction } from '../../app/actions/invoices';
-import type { AssetDisplayConfig } from '../../config/env';
+import type { AssetDisplayConfig, ListedAsset } from '../../config/env';
 import type { ActionState } from '../../lib/action-state';
 import { keepFormValues } from '../../lib/client/keep-form-values';
 import {
@@ -28,11 +28,13 @@ export interface CustomerOption {
 
 export function InvoiceForm({
   customers,
-  asset,
+  mainAsset,
+  moreAssets,
   initialCustomerId,
 }: {
   readonly customers: readonly CustomerOption[];
-  readonly asset: AssetDisplayConfig | null;
+  readonly mainAsset: AssetDisplayConfig | null;
+  readonly moreAssets: readonly ListedAsset[];
   readonly initialCustomerId?: string;
 }) {
   const [state, formAction] = useActionState(createInvoiceAction, INITIAL_STATE);
@@ -45,6 +47,8 @@ export function InvoiceForm({
   const [customerId, setCustomerId] = useState(defaultCustomerId);
   const [reference, setReference] = useState('');
   const [amount, setAmount] = useState('');
+  const [assetContractId, setAssetContractId] = useState('');
+  const asset = moreAssets.find(({ contractId }) => contractId === assetContractId) ?? mainAsset;
   const errors = visibleFieldErrors(state, editedFields);
   const showError = shouldShowFormError(state, editedFields, errors);
 
@@ -117,6 +121,38 @@ export function InvoiceForm({
           </p>
         ) : null}
       </div>
+
+      {moreAssets.length === 0 ? null : (
+        <div className={ui.field}>
+          <label htmlFor="invoice-asset" className={ui.fieldLabel}>
+            Asset
+          </label>
+          <select
+            id="invoice-asset"
+            name="asset"
+            className={ui.select}
+            value={assetContractId}
+            onChange={(event) => {
+              markEdited('asset');
+              setAssetContractId(event.target.value);
+            }}
+            aria-invalid={errors.asset ? true : undefined}
+            aria-describedby={errors.asset ? 'invoice-asset-error' : undefined}
+          >
+            <option value="">{mainAsset?.code}</option>
+            {moreAssets.map(({ code, contractId }) => (
+              <option key={contractId} value={contractId}>
+                {code}
+              </option>
+            ))}
+          </select>
+          {errors.asset ? (
+            <p id="invoice-asset-error" className={ui.fieldError}>
+              {errors.asset}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       <div className={ui.field}>
         <div className={ui.fieldLabelRow}>

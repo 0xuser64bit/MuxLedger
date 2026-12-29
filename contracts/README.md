@@ -1,4 +1,12 @@
-# Treasury contract
+# Contracts
+
+- [Treasury](#treasury): holds the money of every invoice.
+- [Receiver for payments from other chains](#receiver-for-payments-from-other-chains):
+  passes USDC from Base on to an invoice's address.
+
+Neither is audited, and neither has an upgrade function.
+
+## Treasury
 
 The contract behind every MuxLedger address. Payers send to `W...` addresses made
 of this contract's ID and a number, and Stellar's asset contract does the rest.
@@ -20,7 +28,27 @@ The code here only decides how money leaves.
 | `4` `InvalidSettlementAddress` | The treasury cannot settle to itself               |
 | `5` `NoPendingAdmin`           | Nobody was proposed as admin                       |
 
-The contract is not audited and has no upgrade function.
+## Receiver for payments from other chains
+
+Circle's CCTP cannot mint to a `W...` address. The payer has the USDC minted to this
+contract instead, with the invoice's number as eight bytes of hook data, and it sends
+the USDC on to the treasury with that number.
+
+- `receive(message, attestation)` delivers a burn that Circle signed and returns the
+  amount. Anyone may call it.
+- `sweep(asset)` passes on a balance that arrived in any other way. Anyone may call it.
+- `treasury()` is read-only. The treasury is set when the contract is deployed and
+  cannot be changed. There is no admin.
+
+| Error                 | Meaning                                              |
+| --------------------- | ---------------------------------------------------- |
+| `1` `InvalidMessage`  | Too short to be a CCTP burn message                  |
+| `2` `UnknownToken`    | Circle does not bring the burned token to Stellar    |
+| `3` `NothingReceived` | The message minted nothing here, or nothing to sweep |
+| `4` `InvalidTreasury` | The treasury must be a contract                      |
+
+Circle's contract fails with `6908` when a message was already delivered. The payer in
+the `Received` event is what the message says. Use it as information, not as proof.
 
 ## Build and test
 
@@ -30,12 +58,16 @@ Rust 1.99.1 is pinned in `rust-toolchain.toml`. You also need Stellar CLI 30.1.0
 pnpm contracts:check   # format, clippy, tests, WASM build
 ```
 
-The build that `pnpm demo` deploys is committed at
-[`contracts/artifacts/muxledger_treasury.wasm`](artifacts/muxledger_treasury.wasm).
-Its SHA-256 is `2be877d264a1692b1931b6460474aa90e7a0e3203b4f58a363eac570a3d603e1`.
-After changing the contract, run `pnpm contracts:build`, copy
-`contracts/target/wasm32v1-none/release/muxledger_treasury.wasm` to
-`contracts/artifacts/muxledger_treasury.wasm`, and run `pnpm demo:check`.
+The builds that `pnpm demo` deploys are committed in [`artifacts`](artifacts):
+
+| File                           | SHA-256                                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `muxledger_treasury.wasm`      | `2be877d264a1692b1931b6460474aa90e7a0e3203b4f58a363eac570a3d603e1` |
+| `muxledger_cctp_receiver.wasm` | `a0072e489bbae24feda0d8c4a2c7be2687c95a536b4edfa11f8da22b73988a26` |
+
+After changing a contract, run `pnpm contracts:build`, copy its file from
+`contracts/target/wasm32v1-none/release/` to `contracts/artifacts/`, and run
+`pnpm demo:check --base`. CI fails while the two differ.
 
 ## Deploy your own
 
@@ -51,6 +83,18 @@ stellar contract deploy \
 For any asset other than XLM, such as USDC, the settlement address must hold a
 trustline for it. The treasury itself needs none. Without the trustline `settle`
 fails with the asset's error `13`, and the money stays in the treasury.
+
+To take USDC from Base as well, deploy the receiver for that treasury. The other two
+addresses are Circle's contracts on Stellar testnet:
+
+```bash
+stellar contract deploy \
+  --wasm contracts/artifacts/muxledger_cctp_receiver.wasm \
+  --source <key-name> --network testnet \
+  -- --treasury <C...> \
+  --message_transmitter CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY \
+  --token_messenger CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP
+```
 
 ## Public testnet deployment
 

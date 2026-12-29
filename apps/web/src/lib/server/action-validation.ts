@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import type { AssetBook, AssetDisplayConfig } from '../../config/env';
 import { COMMA_MESSAGE, parseAmountToMinor } from '../amount';
 
 type FieldErrors = Readonly<Record<string, string>>;
@@ -61,12 +62,31 @@ interface InvoiceFormInput {
   readonly customerId: string;
   readonly reference: string;
   readonly amountMinor: string;
+  readonly assetContractId?: string | undefined;
+}
+
+/**
+ * The asset a form was sent for. Forms with one asset have no such field, and an
+ * empty one means the main asset. Null when it names something not offered here.
+ */
+export function parseAssetField(
+  formData: FormData,
+  assets: AssetBook,
+): { readonly display: AssetDisplayConfig | null; readonly contractId?: string } | null {
+  const raw = formData.get('asset');
+  if (raw === null || raw === '') {
+    return { display: assets.main };
+  }
+  const listed = assets.more.find(({ contractId }) => contractId === raw);
+  return listed ? { display: listed, contractId: listed.contractId } : null;
 }
 
 export function parseInvoiceForm(
   formData: FormData,
-  decimals: number | undefined,
+  assets: AssetBook,
 ): ParsedInput<InvoiceFormInput> {
+  const asset = parseAssetField(formData, assets);
+  const decimals = asset?.display?.decimals;
   const rawCustomerId = formData.get('customerId');
   const rawReference = formData.get('reference');
   const rawAmount = formData.get('amount');
@@ -79,6 +99,9 @@ export function parseInvoiceForm(
   const fieldErrors: Record<string, string> = base.success
     ? {}
     : { ...collectFieldErrors(base.error) };
+  if (asset === null) {
+    return { ok: false, fieldErrors: { ...fieldErrors, asset: 'Select an asset.' } };
+  }
 
   const amountResult = parseAmountToMinor(
     typeof rawAmount === 'string' ? rawAmount : '',
@@ -108,6 +131,7 @@ export function parseInvoiceForm(
       customerId: base.data.customerId,
       reference: base.data.reference,
       amountMinor: amountResult.amountMinor,
+      ...(asset.contractId === undefined ? {} : { assetContractId: asset.contractId }),
     },
   };
 }

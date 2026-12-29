@@ -239,6 +239,7 @@ test.describe('every page passes axe and fits its window, on a phone and a deskt
     '/destinations',
     '/payments',
     '/books',
+    '/books?asset=USDC',
     '/network',
     '/invoices/new',
     '/customers/new',

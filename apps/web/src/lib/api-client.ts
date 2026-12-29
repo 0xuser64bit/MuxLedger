@@ -72,7 +72,6 @@ const paymentWithRefundSchema = paymentSchema.extend({
 });
 
 const ingestionCursorSchema = z.object({
-  streamKey: z.string().min(1),
   nextLedger: z.number().int().nonnegative().nullable(),
   updatedAt: timestampSchema,
   lastPolledAt: timestampSchema.nullable(),
@@ -91,8 +90,15 @@ const operatorStatusSchema = z.object({
     enabled: z.boolean(),
     pollIntervalMs: z.number().int().positive(),
     confirmationLag: z.number().int().nonnegative(),
-    streamKey: z.string().min(1),
-    cursor: ingestionCursorSchema.nullable(),
+    streams: z
+      .array(
+        z.object({
+          assetContractId: z.string().min(1),
+          streamKey: z.string().min(1),
+          cursor: ingestionCursorSchema.nullable(),
+        }),
+      )
+      .min(1),
   }),
 });
 
@@ -104,19 +110,27 @@ const paginationFields = {
   offset: nonNegativeCountSchema,
 };
 
+/** Amounts in different assets cannot be added up, so every total is a list. */
+const customerTotalsSchema = z.array(
+  z.object({
+    assetContractId: z.string().min(1),
+    receivedAmountMinor: canonicalAmountSchema,
+    outstandingAmountMinor: canonicalAmountSchema,
+  }),
+);
+const invoiceTotalsSchema = z.array(
+  customerTotalsSchema.element.extend({ expectedAmountMinor: canonicalAmountSchema }),
+);
+
 const customerListItemSchema = customerSchema.extend({
   invoiceCount: nonNegativeCountSchema,
-  receivedAmountMinor: canonicalAmountSchema,
-  outstandingAmountMinor: canonicalAmountSchema,
+  byAsset: customerTotalsSchema,
 });
 
 const customersPageSchema = z.object({
   items: z.array(customerListItemSchema),
   ...paginationFields,
-  totals: z.object({
-    receivedAmountMinor: canonicalAmountSchema,
-    outstandingAmountMinor: canonicalAmountSchema,
-  }),
+  byAsset: customerTotalsSchema,
 });
 
 const invoiceWithCustomerSchema = invoiceSchema.extend({
@@ -133,11 +147,7 @@ const invoicesPageSchema = z.object({
     paid: nonNegativeCountSchema,
     overpaid: nonNegativeCountSchema,
   }),
-  totals: z.object({
-    expectedAmountMinor: canonicalAmountSchema,
-    receivedAmountMinor: canonicalAmountSchema,
-    outstandingAmountMinor: canonicalAmountSchema,
-  }),
+  byAsset: invoiceTotalsSchema,
 });
 
 const destinationWithDisplaySchema = destinationSchema.extend({
@@ -169,7 +179,9 @@ const paymentsPageSchema = z.object({
     customer: nonNegativeCountSchema,
     unmatched: nonNegativeCountSchema,
   }),
-  filteredAmountMinor: canonicalAmountSchema,
+  byAsset: z.array(
+    z.object({ assetContractId: z.string().min(1), amountMinor: canonicalAmountSchema }),
+  ),
 });
 
 const overviewSchema = z.object({
@@ -182,11 +194,7 @@ const overviewSchema = z.object({
     invoiceAttributedPayments: nonNegativeCountSchema,
     openInvoices: nonNegativeCountSchema,
   }),
-  totals: z.object({
-    expectedAmountMinor: canonicalAmountSchema,
-    collectedAmountMinor: canonicalAmountSchema,
-    outstandingAmountMinor: canonicalAmountSchema,
-  }),
+  byAsset: invoiceTotalsSchema,
   recentPayments: z.array(paymentWithDisplaySchema),
   attentionInvoices: z.array(invoiceWithCustomerSchema),
 });
@@ -342,6 +350,7 @@ const SAFE_CODE_MESSAGES: Readonly<Record<string, string>> = {
   customer_not_found: 'That customer could not be found.',
   invoice_not_found: 'That invoice could not be found.',
   destination_not_found: 'That address could not be found.',
+  asset_not_accepted: 'The API does not accept that asset.',
   customer_invoice_mismatch: 'The selected customer does not own the selected invoice.',
   destination_allocation_failed: 'A new address could not be issued. Try again.',
   webhook_not_found: 'That delivery could not be found.',
@@ -426,6 +435,8 @@ export interface CreateInvoiceInput {
   readonly customerId: string;
   readonly reference: string;
   readonly amountMinor: string;
+  /** Left out, the invoice is in the main asset. */
+  readonly assetContractId?: string | undefined;
 }
 
 export interface CreateDestinationInput {
@@ -451,7 +462,8 @@ export interface ApiClient {
   exportInvoices(query: Omit<ConsoleInvoiceQuery, 'limit' | 'offset'>): Promise<InvoicesPage>;
   exportPayments(query: Omit<ConsolePaymentQuery, 'limit' | 'offset'>): Promise<PaymentsPage>;
   getCheckout(invoiceId: string): Promise<Checkout>;
-  getBooks(): Promise<Books>;
+  /** The books of one asset, or of the main one. */
+  getBooks(assetContractId?: string): Promise<Books>;
   getWebhookDeliveries(query?: WebhookDeliveryQuery): Promise<WebhookDeliveries>;
   retryWebhookDelivery(id: string): Promise<WebhookDelivery>;
   createCustomer(input: CreateCustomerInput): Promise<Customer>;
@@ -673,7 +685,8 @@ export function createApiClient({
       ),
     getCheckout: (invoiceId) =>
       request(`/v1/checkout/${encodeURIComponent(invoiceId)}`, checkoutSchema),
-    getBooks: () => request('/v1/books', booksSchema),
+    getBooks: (assetContractId) =>
+      request(`/v1/books${buildQuery({ assetContractId })}`, booksSchema),
     getWebhookDeliveries: (query = {}) =>
       request(
         `/v1/webhooks/deliveries${buildQuery({ status: query.status, limit: query.limit })}`,

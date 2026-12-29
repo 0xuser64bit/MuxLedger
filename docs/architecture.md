@@ -48,9 +48,47 @@ the amount to what was paid.
 Contract error codes, build steps and deployment details are in
 [`contracts/README.md`](../contracts/README.md).
 
+## Payments from Base
+
+Circle's CCTP burns USDC on one chain and mints it on another. It mints to plain
+contract addresses only, so it cannot pay a `W...` address by itself. The contract
+`muxledger-cctp-receiver` closes that gap:
+
+```text
+ Payer on Base ── burns USDC, with the invoice's number in the message
+        │
+        ▼
+ Circle signs that it was burned
+        │
+        ▼
+ Anyone ── receive(message, signature) ──▶ receiver contract on Stellar
+        Circle mints the USDC to it, and it sends the USDC on to the
+        treasury's W... address with that number, in the same transaction
+```
+
+- **It needs no trust.** The treasury is fixed when the receiver is deployed, and it
+  has no admin. Whoever calls `receive` chooses neither the recipient nor the amount.
+  Circle's contract checks the signature and accepts each message once.
+- **Only the receiver may deliver.** The burn names it as the destination caller.
+  Otherwise anybody could have the USDC minted to it without passing it on.
+- **A number that cannot be read does not stop the money.** It goes to the treasury
+  without a number and shows as money without an owner.
+- **The worker needs no change.** It sees a transfer to the invoice's address.
+
+The payer's browser does the work: it asks the receiver which treasury it serves,
+burns, waits for Circle, and delivers with a throwaway testnet account. Circle takes
+0.013% and rounds it down, so the burn is just large enough for the invoice to be paid
+exactly. Between the burn and the delivery the money exists only as that burn. The page
+stores its transaction hash, and offers to finish it instead of paying again.
+
+The free test account on Base gets its USDC from a Stellar test account, also through
+Circle, and pays Base's fees in USDC through Circle's paymaster.
+
 ## Reading the chain
 
-The worker is the only process that writes payments.
+The worker is the only process that writes payments. It reads every accepted asset
+in a loop of its own, with its own cursor, so an asset that cannot be read does not
+hold up the others. For each of them:
 
 1. Ask the RPC for the newest and oldest ledgers it has. If the next ledger to
    read is older than that, stop with `INGESTION_RETENTION_GAP`.
@@ -141,8 +179,8 @@ it is behind, so a release cannot half work.
 
 - Money is a canonical decimal string of base units or a `bigint`, never a
   `number`. The `u64` in an address is a decimal string too.
-- Only `packages/stellar` imports `@stellar/stellar-sdk`. Browser code uses
-  `@muxledger/stellar/client`.
+- Only `packages/stellar` imports `@stellar/stellar-sdk`, and only `packages/base`
+  imports `viem`. Browser code uses `@muxledger/stellar/client`.
 - The server holds no Stellar keys. Payments, settlements and refunds are signed
   in the browser.
 - The worker may stop but never skip. Advance the cursor only after every event

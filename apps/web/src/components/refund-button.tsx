@@ -21,6 +21,7 @@ export function RefundButton({
   payment,
   suggestedMinor,
   treasuryId,
+  fromAnotherChain,
   asset,
 }: {
   readonly payment: {
@@ -31,6 +32,8 @@ export function RefundButton({
   };
   readonly suggestedMinor: string;
   readonly treasuryId: string;
+  /** Our receiver contract handed the payment over, so its sender is not the payer. */
+  readonly fromAnotherChain: boolean;
   readonly asset: AssetDisplayConfig | null;
 }) {
   const id = useId();
@@ -67,6 +70,10 @@ export function RefundButton({
           ? COMMA_MESSAGE
           : `Enter an amount up to ${formatAmount(payment.amountMinor, asset)}.`,
       );
+      return;
+    }
+    if (fromAnotherChain && to === payment.fromAddress) {
+      setError('That is the contract that handed the payment over. Ask the payer for an address.');
       return;
     }
     setError(null);
@@ -146,13 +153,15 @@ export function RefundButton({
               className={`${ui.input} mono`}
               autoComplete="off"
               spellCheck={false}
-              defaultValue={payment.fromAddress}
+              defaultValue={fromAnotherChain ? '' : payment.fromAddress}
               pattern="\s*[GMCW][A-Z2-7]{55,}\s*"
               title="A Stellar address"
               required
             />
             <p className={ui.fieldHint}>
-              This is who paid. If they paid from an exchange, ask them for an address first.
+              {fromAnotherChain
+                ? 'This was paid from another chain. Refunds stay on Stellar, so ask the payer for a Stellar address that accepts this asset.'
+                : 'This is who paid. If they paid from an exchange, ask them for an address first.'}
             </p>
           </div>
           {error ? (

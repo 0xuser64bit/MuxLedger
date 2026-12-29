@@ -2,6 +2,7 @@ import process from 'node:process';
 
 import { createSorobanRpcClient } from '@muxledger/stellar';
 
+import { acceptedAssets } from '../config/env.js';
 import { loadLocalEnvFile } from '../config/load-dotenv.js';
 import { loadRuntimeConfigOrExit } from '../config/load-runtime-config.js';
 import { createDatabase, type DatabaseClient } from '../db/client.js';
@@ -71,23 +72,26 @@ async function main(): Promise<void> {
 
   let runtime: WorkerRuntime;
   try {
-    let ingestion: IngestionService | undefined;
+    let ingestion: IngestionService[] = [];
 
     if (config.INGESTION_ENABLED) {
       const rpc = createSorobanRpcClient({
         rpcUrl: config.STELLAR_RPC_URL,
         timeoutMs: 10_000,
       });
-      ingestion = new IngestionService({
-        database,
-        rpc,
-        logger,
-        contractId: config.STELLAR_CONTRACT_ID,
-        assetContractId: config.STELLAR_ASSET_CONTRACT_ID,
-        confirmationLag: config.INGESTION_CONFIRMATION_LAG,
-        startLedger: config.INGESTION_START_LEDGER,
-        webhooksEnabled: config.WEBHOOK_URL !== undefined,
-      });
+      ingestion = acceptedAssets(config).map(
+        (assetContractId) =>
+          new IngestionService({
+            database,
+            rpc,
+            logger,
+            contractId: config.STELLAR_CONTRACT_ID,
+            assetContractId,
+            confirmationLag: config.INGESTION_CONFIRMATION_LAG,
+            startLedger: config.INGESTION_START_LEDGER,
+            webhooksEnabled: config.WEBHOOK_URL !== undefined,
+          }),
+      );
     }
 
     const webhooks =
