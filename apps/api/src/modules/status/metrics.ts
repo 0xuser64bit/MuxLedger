@@ -14,7 +14,8 @@ const BOOKS_STATUSES: readonly Books['status'][] = [
 
 export interface MetricsInput {
   readonly status: OperatorStatus;
-  readonly books: Books;
+  /** One per accepted asset. */
+  readonly books: readonly Books[];
   readonly webhooks: Readonly<Record<WebhookDeliveryStatus, number>>;
   readonly now: Date;
 }
@@ -30,36 +31,61 @@ export function renderMetrics({ status, books, webhooks, now }: MetricsInput): s
     help: string,
     samples: readonly (readonly [label: string, value: number | string])[],
   ): void => {
+    if (samples.length === 0) {
+      return;
+    }
     lines.push(`# HELP muxledger_${name} ${help}`, `# TYPE muxledger_${name} gauge`);
     for (const [label, value] of samples) {
       lines.push(`muxledger_${name}${label} ${value}`);
     }
   };
 
-  const { cursor } = status.ingestion;
   gauge('worker_healthy', '1 while the worker keeps reading ledgers, or is disabled.', [
     ['', isWorkerHealthy(workerHealth(status, now)) ? 1 : 0],
   ]);
-  if (cursor !== null) {
-    gauge('ingestion_progress_timestamp_seconds', 'When the worker last moved forward.', [
-      ['', Date.parse(cursor.updatedAt) / 1000],
-    ]);
-    if (cursor.latestLedger !== null && cursor.nextLedger !== null) {
-      gauge('ingestion_lag_ledgers', 'Closed ledgers the worker has not read yet.', [
-        ['', Math.max(0, cursor.latestLedger - cursor.nextLedger + 1)],
-      ]);
-    }
-  }
+  gauge(
+    'ingestion_progress_timestamp_seconds',
+    'When the worker last moved forward.',
+    status.ingestion.streams.flatMap(({ assetContractId, cursor }) =>
+      cursor === null
+        ? []
+        : [[`{asset="${assetContractId}"}`, Date.parse(cursor.updatedAt) / 1000] as const],
+    ),
+  );
+  gauge(
+    'ingestion_lag_ledgers',
+    'Closed ledgers the worker has not read yet.',
+    status.ingestion.streams.flatMap(({ assetContractId, cursor }) =>
+      cursor === null || cursor.latestLedger === null || cursor.nextLedger === null
+        ? []
+        : [
+            [
+              `{asset="${assetContractId}"}`,
+              Math.max(0, cursor.latestLedger - cursor.nextLedger + 1),
+            ] as const,
+          ],
+    ),
+  );
   gauge(
     'books_status',
     '1 for the current verdict on the books.',
-    BOOKS_STATUSES.map((name) => [`{status="${name}"}`, books.status === name ? 1 : 0]),
+    books.flatMap((book) =>
+      BOOKS_STATUSES.map(
+        (name) =>
+          [
+            `{asset="${book.assetContractId}",status="${name}"}`,
+            book.status === name ? 1 : 0,
+          ] as const,
+      ),
+    ),
   );
-  if (books.differenceMinor !== null) {
-    gauge('books_difference_minor', 'On-chain balance minus expected balance, in base units.', [
-      ['', books.differenceMinor],
-    ]);
-  }
+  gauge(
+    'books_difference_minor',
+    'On-chain balance minus expected balance, in base units.',
+    books.flatMap(({ assetContractId, differenceMinor }) =>
+      differenceMinor === null ? [] : [[`{asset="${assetContractId}"}`, differenceMinor] as const],
+    ),
+  );
   gauge(
     'webhook_deliveries',
     'Webhook deliveries by status.',

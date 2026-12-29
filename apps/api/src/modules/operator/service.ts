@@ -29,7 +29,10 @@ import {
   sumInvoices,
   type Attribution,
   type Balances,
+  type ByAsset,
+  type CustomerBalance,
   type InvoiceBalance,
+  type InvoiceTotals,
   type PaymentTotals,
 } from './balances.js';
 
@@ -85,10 +88,27 @@ export interface PaymentListQuery extends PageOptions {
   readonly attribution?: Attribution | undefined;
 }
 
+/** What a customer paid and owes in one asset. */
+export interface CustomerAmounts {
+  readonly assetContractId: string;
+  readonly receivedAmountMinor: string;
+  readonly outstandingAmountMinor: string;
+}
+
+/** What invoices in one asset ask for and have received. */
+export interface InvoiceAmounts extends CustomerAmounts {
+  readonly expectedAmountMinor: string;
+}
+
+/**
+ * Amounts outside `byAsset` count the main asset alone. `byAsset` lists every
+ * asset with something to show, and always the main one, which comes first.
+ */
 export interface CustomerListItem extends CustomerRecord {
   readonly invoiceCount: number;
   readonly receivedAmountMinor: string;
   readonly outstandingAmountMinor: string;
+  readonly byAsset: readonly CustomerAmounts[];
 }
 
 export interface CustomersPageResult {
@@ -100,6 +120,7 @@ export interface CustomersPageResult {
     readonly receivedAmountMinor: string;
     readonly outstandingAmountMinor: string;
   };
+  readonly byAsset: readonly CustomerAmounts[];
 }
 
 export interface InvoiceListItem extends ReconciledInvoice {
@@ -117,6 +138,7 @@ export interface InvoicesPageResult {
     readonly receivedAmountMinor: string;
     readonly outstandingAmountMinor: string;
   };
+  readonly byAsset: readonly InvoiceAmounts[];
 }
 
 export interface DestinationListItem extends DestinationRecord {
@@ -152,6 +174,7 @@ export interface PaymentsPageResult {
     readonly unmatched: number;
   };
   readonly filteredAmountMinor: string;
+  readonly byAsset: readonly { readonly assetContractId: string; readonly amountMinor: string }[];
 }
 
 export interface OverviewResult {
@@ -169,6 +192,7 @@ export interface OverviewResult {
     readonly collectedAmountMinor: string;
     readonly outstandingAmountMinor: string;
   };
+  readonly byAsset: readonly InvoiceAmounts[];
   readonly recentPayments: PaymentListItem[];
   readonly attentionInvoices: InvoiceListItem[];
 }
@@ -180,17 +204,69 @@ export interface OverviewResult {
  */
 export class OperatorViewService {
   private readonly db: DrizzleDatabase;
+  private readonly mainAsset: string;
   private readonly balances = new BalanceReader();
 
-  constructor({ database }: { readonly database: DatabaseClient }) {
-    this.db = database.db;
+  constructor(deps: { readonly database: DatabaseClient; readonly mainAssetContractId: string }) {
+    this.db = deps.database.db;
+    this.mainAsset = deps.mainAssetContractId;
+  }
+
+  /** The main asset first, then the others in a fixed order. */
+  private perAsset<T, R>(
+    amounts: ByAsset<T>,
+    describe: (assetContractId: string, amount: T | undefined) => R,
+  ): readonly [main: R, ...more: R[]] {
+    const others = [...amounts.keys()].filter((asset) => asset !== this.mainAsset).sort();
+    return [
+      describe(this.mainAsset, amounts.get(this.mainAsset)),
+      ...others.map((asset) => describe(asset, amounts.get(asset))),
+    ];
+  }
+
+  private invoiceAmounts(
+    totals: Balances['invoiceTotals'],
+    statuses: readonly InvoiceStatus[] = INVOICE_STATUSES,
+  ): readonly [main: InvoiceAmounts, ...more: InvoiceAmounts[]] {
+    return this.perAsset(totals, (assetContractId, total) => {
+      const add = (amount: (row: InvoiceTotals) => bigint) =>
+        sum(total === undefined ? [] : statuses.map((status) => amount(total[status])));
+      return {
+        assetContractId,
+        expectedAmountMinor: add(({ expected }) => expected),
+        receivedAmountMinor: add(({ received }) => received),
+        outstandingAmountMinor: add(({ outstanding }) => outstanding),
+      };
+    });
+  }
+
+  private customerAmounts(
+    balances: ByAsset<CustomerBalance>,
+  ): readonly [main: CustomerAmounts, ...more: CustomerAmounts[]] {
+    return this.perAsset(balances, (assetContractId, balance) => ({
+      assetContractId,
+      receivedAmountMinor: sum([balance?.received ?? 0n]),
+      outstandingAmountMinor: sum([balance?.outstanding ?? 0n]),
+    }));
+  }
+
+  private withCustomerBalance(customer: CustomerRecord, balances: Balances): CustomerListItem {
+    const byAsset = this.customerAmounts(balances.customers.get(customer.id) ?? new Map());
+    return {
+      ...customer,
+      invoiceCount: balances.invoiceCounts.get(customer.id) ?? 0,
+      receivedAmountMinor: byAsset[0].receivedAmountMinor,
+      outstandingAmountMinor: byAsset[0].outstandingAmountMinor,
+      byAsset,
+    };
   }
 
   getOverview(): OverviewResult {
     return this.db.transaction((db) => {
       const balances = this.balances.read(db);
-      const { unpaid, partial, paid, overpaid } = balances.invoiceTotals;
-      const all = [unpaid, partial, paid, overpaid];
+      const byAsset = this.invoiceAmounts(balances.invoiceTotals);
+      const [main] = byAsset;
+      const payments = countPayments(balances.payments);
 
       // The list is newest first and the sort is stable, so reversing it puts
       // the oldest of equal invoices first.
@@ -205,16 +281,19 @@ export class OperatorViewService {
           customers: db.select({ count: count() }).from(customers).get()?.count ?? 0,
           invoices: balances.invoices.length,
           destinations: db.select({ count: count() }).from(destinations).get()?.count ?? 0,
-          payments: countPayments(balances.payments),
-          unmatchedPayments: balances.payments.unmatched.count,
-          invoiceAttributedPayments: balances.payments.invoice.count,
-          openInvoices: unpaid.count + partial.count,
+          payments: payments.all,
+          unmatchedPayments: payments.unmatched,
+          invoiceAttributedPayments: payments.invoice,
+          openInvoices:
+            countInvoices(balances.invoiceTotals, 'unpaid') +
+            countInvoices(balances.invoiceTotals, 'partial'),
         },
         totals: {
-          expectedAmountMinor: sum(all.map(({ expected }) => expected)),
-          collectedAmountMinor: sum(all.map(({ received }) => received)),
-          outstandingAmountMinor: sum(all.map(({ outstanding }) => outstanding)),
+          expectedAmountMinor: main.expectedAmountMinor,
+          collectedAmountMinor: main.receivedAmountMinor,
+          outstandingAmountMinor: main.outstandingAmountMinor,
         },
+        byAsset,
         recentPayments: selectPayments(db, undefined, RECENT_PAYMENTS, 0),
         attentionInvoices: withInvoiceDetails(db, attention),
       };
@@ -227,7 +306,7 @@ export class OperatorViewService {
       if (!customer) {
         throw new AppError('customer_not_found', 'Customer not found', 404);
       }
-      return withCustomerBalance(customer, this.balances.read(db));
+      return this.withCustomerBalance(customer, this.balances.read(db));
     });
   }
 
@@ -251,7 +330,7 @@ export class OperatorViewService {
         .limit(limit)
         .offset(offset)
         .all()
-        .map((customer) => withCustomerBalance(customer, balances));
+        .map((customer) => this.withCustomerBalance(customer, balances));
 
       const matched =
         condition === undefined
@@ -262,6 +341,7 @@ export class OperatorViewService {
               .where(condition)
               .all()
               .flatMap(({ id }) => balances.customers.get(id) ?? []);
+      const byAsset = this.customerAmounts(sumCustomers(matched));
 
       return {
         items,
@@ -269,9 +349,10 @@ export class OperatorViewService {
         limit,
         offset,
         totals: {
-          receivedAmountMinor: sum(matched.map(({ received }) => received)),
-          outstandingAmountMinor: sum(matched.map(({ outstanding }) => outstanding)),
+          receivedAmountMinor: byAsset[0].receivedAmountMinor,
+          outstandingAmountMinor: byAsset[0].outstandingAmountMinor,
         },
+        byAsset,
       };
     });
   }
@@ -312,8 +393,8 @@ export class OperatorViewService {
 
       const listed =
         status === undefined ? matched : matched.filter((row) => row.status === status);
-      const summed =
-        status === undefined ? INVOICE_STATUSES.map((s) => totals[s]) : [totals[status]];
+      const byAsset = this.invoiceAmounts(totals, status === undefined ? undefined : [status]);
+      const [main] = byAsset;
 
       return {
         items: withInvoiceDetails(db, listed.slice(offset, offset + limit)),
@@ -322,16 +403,17 @@ export class OperatorViewService {
         offset,
         counts: {
           all: matched.length,
-          unpaid: totals.unpaid.count,
-          partial: totals.partial.count,
-          paid: totals.paid.count,
-          overpaid: totals.overpaid.count,
+          unpaid: countInvoices(totals, 'unpaid'),
+          partial: countInvoices(totals, 'partial'),
+          paid: countInvoices(totals, 'paid'),
+          overpaid: countInvoices(totals, 'overpaid'),
         },
         totals: {
-          expectedAmountMinor: sum(summed.map(({ expected }) => expected)),
-          receivedAmountMinor: sum(summed.map(({ received }) => received)),
-          outstandingAmountMinor: sum(summed.map(({ outstanding }) => outstanding)),
+          expectedAmountMinor: main.expectedAmountMinor,
+          receivedAmountMinor: main.receivedAmountMinor,
+          outstandingAmountMinor: main.outstandingAmountMinor,
         },
+        byAsset,
       };
     });
   }
@@ -420,6 +502,7 @@ export class OperatorViewService {
           : paymentTotals(
               db
                 .select({
+                  assetContractId: chainPayments.assetContractId,
                   attribution: attributionExpression,
                   count: count(),
                   amountMinor: sql<string>`muxledger_sum_amounts(${chainPayments.amountMinor})`,
@@ -427,24 +510,24 @@ export class OperatorViewService {
                 .from(chainPayments)
                 .leftJoin(destinations, eq(chainPayments.destinationId, destinations.id))
                 .where(matching)
-                .groupBy(attributionExpression)
+                .groupBy(chainPayments.assetContractId, attributionExpression)
                 .all(),
             );
-      const listed =
-        attribution === undefined ? ATTRIBUTIONS.map((a) => totals[a]) : [totals[attribution]];
+      const counts = countPayments(totals);
+      const listed = attribution === undefined ? ATTRIBUTIONS : [attribution];
+      const byAsset = this.perAsset(totals, (assetContractId, total) => ({
+        assetContractId,
+        amountMinor: sum(total === undefined ? [] : listed.map((a) => total[a].amount)),
+      }));
 
       return {
         items: selectPayments(db, and(matching, attributedTo(attribution)), limit, offset),
-        total: listed.reduce((total, row) => total + row.count, 0),
+        total: counts[attribution ?? 'all'],
         limit,
         offset,
-        counts: {
-          all: countPayments(totals),
-          invoice: totals.invoice.count,
-          customer: totals.customer.count,
-          unmatched: totals.unmatched.count,
-        },
-        filteredAmountMinor: sum(listed.map(({ amount }) => amount)),
+        counts,
+        filteredAmountMinor: byAsset[0].amountMinor,
+        byAsset,
       };
     });
   }
@@ -454,8 +537,34 @@ function sum(amounts: readonly bigint[]): string {
   return formatNonNegativeInteger(amounts.reduce((total, amount) => total + amount, 0n));
 }
 
-function countPayments(totals: Readonly<Record<Attribution, PaymentTotals>>): number {
-  return ATTRIBUTIONS.reduce((total, attribution) => total + totals[attribution].count, 0);
+function countInvoices(totals: Balances['invoiceTotals'], status: InvoiceStatus): number {
+  return [...totals.values()].reduce((count, total) => count + total[status].count, 0);
+}
+
+function countPayments(
+  totals: ByAsset<Readonly<Record<Attribution, PaymentTotals>>>,
+): Record<Attribution | 'all', number> {
+  const counts = { all: 0, invoice: 0, customer: 0, unmatched: 0 };
+  for (const total of totals.values()) {
+    for (const attribution of ATTRIBUTIONS) {
+      counts[attribution] += total[attribution].count;
+      counts.all += total[attribution].count;
+    }
+  }
+  return counts;
+}
+
+function sumCustomers(rows: Iterable<ByAsset<CustomerBalance>>): ByAsset<CustomerBalance> {
+  const totals = new Map<string, CustomerBalance>();
+  for (const row of rows) {
+    for (const [asset, { received, outstanding }] of row) {
+      const total = totals.get(asset) ?? { received: 0n, outstanding: 0n };
+      total.received += received;
+      total.outstanding += outstanding;
+      totals.set(asset, total);
+    }
+  }
+  return totals;
 }
 
 function customersNamed(db: Reader, q: string) {
@@ -484,16 +593,6 @@ function attributedTo(attribution: Attribution | undefined): SQL | undefined {
     default:
       return undefined;
   }
-}
-
-function withCustomerBalance(customer: CustomerRecord, balances: Balances): CustomerListItem {
-  const balance = balances.customers.get(customer.id);
-  return {
-    ...customer,
-    invoiceCount: balance?.invoiceCount ?? 0,
-    receivedAmountMinor: sum([balance?.received ?? 0n]),
-    outstandingAmountMinor: sum([balance?.outstanding ?? 0n]),
-  };
 }
 
 /** Adds what a list shows of each invoice, for the few rows on the page. */

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 
-import type { Env } from '../../config/env.js';
+import { acceptedAssets, type Env } from '../../config/env.js';
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { ingestionCursors } from '../../db/schema.js';
 import type { IngestionPollStatus } from '../ingestion/service.js';
@@ -17,6 +17,13 @@ export interface IngestionCursorStatus {
   readonly oldestLedger: number | null;
 }
 
+/** Each accepted asset is read on its own, with its own place in the chain. */
+export interface IngestionStreamStatus {
+  readonly assetContractId: string;
+  readonly streamKey: string;
+  readonly cursor: IngestionCursorStatus | null;
+}
+
 export interface OperatorStatus {
   readonly network: 'testnet';
   readonly contractId: string;
@@ -26,8 +33,11 @@ export interface OperatorStatus {
     readonly enabled: boolean;
     readonly pollIntervalMs: number;
     readonly confirmationLag: number;
+    /** Of the main asset, like `cursor`. */
     readonly streamKey: string;
     readonly cursor: IngestionCursorStatus | null;
+    /** Every accepted asset, the main one first. */
+    readonly streams: readonly IngestionStreamStatus[];
   };
 }
 
@@ -38,6 +48,7 @@ export interface StatusServiceDeps {
     | 'STELLAR_NETWORK'
     | 'STELLAR_CONTRACT_ID'
     | 'STELLAR_ASSET_CONTRACT_ID'
+    | 'STELLAR_MORE_ASSET_CONTRACT_IDS'
     | 'STELLAR_RPC_URL'
     | 'INGESTION_ENABLED'
     | 'INGESTION_POLL_INTERVAL_MS'
@@ -67,11 +78,26 @@ export class StatusService {
   }
 
   getStatus(): OperatorStatus {
-    const streamKey = ingestionStreamKey(
-      this.config.STELLAR_ASSET_CONTRACT_ID,
-      this.config.STELLAR_CONTRACT_ID,
-    );
+    const [mainAsset, ...moreAssets] = acceptedAssets(this.config);
+    const main = this.readStream(mainAsset);
+    return {
+      network: this.config.STELLAR_NETWORK,
+      contractId: this.config.STELLAR_CONTRACT_ID,
+      assetContractId: mainAsset,
+      rpcUrl: this.config.STELLAR_RPC_URL,
+      ingestion: {
+        enabled: this.config.INGESTION_ENABLED,
+        pollIntervalMs: this.config.INGESTION_POLL_INTERVAL_MS,
+        confirmationLag: this.config.INGESTION_CONFIRMATION_LAG,
+        streamKey: main.streamKey,
+        cursor: main.cursor,
+        streams: [main, ...moreAssets.map((asset) => this.readStream(asset))],
+      },
+    };
+  }
 
+  private readStream(assetContractId: string): IngestionStreamStatus {
+    const streamKey = ingestionStreamKey(assetContractId, this.config.STELLAR_CONTRACT_ID);
     const row = this.db
       .select({
         streamKey: ingestionCursors.streamKey,
@@ -88,28 +114,20 @@ export class StatusService {
       .get();
 
     return {
-      network: this.config.STELLAR_NETWORK,
-      contractId: this.config.STELLAR_CONTRACT_ID,
-      assetContractId: this.config.STELLAR_ASSET_CONTRACT_ID,
-      rpcUrl: this.config.STELLAR_RPC_URL,
-      ingestion: {
-        enabled: this.config.INGESTION_ENABLED,
-        pollIntervalMs: this.config.INGESTION_POLL_INTERVAL_MS,
-        confirmationLag: this.config.INGESTION_CONFIRMATION_LAG,
-        streamKey,
-        cursor: row
-          ? {
-              streamKey: row.streamKey,
-              nextLedger: row.nextLedger,
-              updatedAt: row.updatedAt,
-              lastPolledAt: row.lastPolledAt,
-              lastStatus: parsePollStatus(row.lastPollStatus),
-              lastErrorCode: row.lastPollErrorCode,
-              latestLedger: row.latestLedger,
-              oldestLedger: row.oldestLedger,
-            }
-          : null,
-      },
+      assetContractId,
+      streamKey,
+      cursor: row
+        ? {
+            streamKey: row.streamKey,
+            nextLedger: row.nextLedger,
+            updatedAt: row.updatedAt,
+            lastPolledAt: row.lastPolledAt,
+            lastStatus: parsePollStatus(row.lastPollStatus),
+            lastErrorCode: row.lastPollErrorCode,
+            latestLedger: row.latestLedger,
+            oldestLedger: row.oldestLedger,
+          }
+        : null,
     };
   }
 }

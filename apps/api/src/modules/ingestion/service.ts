@@ -520,7 +520,13 @@ export class IngestionService {
         enqueueWebhook(
           tx,
           'treasury.changed',
-          { contractId: this.contractId, previous: row, current: terms },
+          {
+            contractId: this.contractId,
+            // The reserve is kept per asset.
+            assetContractId: this.assetContractId,
+            previous: row,
+            current: terms,
+          },
           now,
         );
       }
@@ -722,6 +728,7 @@ export class IngestionService {
             and(
               eq(chainPayments.paymentRef, refund.paymentRef),
               eq(chainPayments.contractId, refund.contractId),
+              eq(chainPayments.assetContractId, refund.assetContractId),
             ),
           )
           .get();
@@ -765,8 +772,8 @@ export class IngestionService {
           and(
             eq(destinations.contractId, payment.contractId),
             eq(destinations.muxedId, payment.muxedId),
-            // Units of one asset say nothing about a bill in another. This happens
-            // when a deployment is pointed at another asset with its old database.
+            // Units of one asset say nothing about a bill in another. Somebody who
+            // pays the wrong one is shown as a payment without an owner.
             or(isNull(invoices.id), eq(invoices.assetContractId, payment.assetContractId)),
           ),
         )
@@ -838,6 +845,7 @@ export class IngestionService {
               reference: destination.invoiceReference,
               customerId: destination.customerId,
               customerExternalRef: destination.customerExternalRef,
+              assetContractId: payment.assetContractId,
               amountMinor: destination.invoiceAmountMinor,
               ...after,
             },

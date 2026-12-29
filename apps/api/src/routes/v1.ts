@@ -2,9 +2,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import { parseUint64, type Uint64String } from '@muxledger/domain';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 
-import type { Env } from '../config/env.js';
+import { acceptedAssets, type Env } from '../config/env.js';
 import type { DatabaseClient } from '../db/client.js';
+import { parseInput } from '../lib/validation.js';
 import { registerBearerAuth } from '../modules/auth/bearer.js';
 import { BooksService } from '../modules/books/service.js';
 import { CheckoutService } from '../modules/checkout/service.js';
@@ -34,6 +36,8 @@ export interface V1RoutesOptions {
   readonly runtime?: ProductRuntime | undefined;
 }
 
+const booksQuerySchema = z.object({ assetContractId: z.string().optional() });
+
 function defaultMuxedIdGenerator(): Uint64String {
   const value = randomBytes(8).readBigUInt64BE().toString();
   return parseUint64(value);
@@ -50,7 +54,7 @@ export async function registerV1Routes(
   const customerService = new CustomerService({ database, newId, now });
   const invoiceService = new InvoiceService({
     database,
-    assetContractId: config.STELLAR_ASSET_CONTRACT_ID,
+    assets: acceptedAssets(config),
     newId,
     now,
   });
@@ -62,7 +66,10 @@ export async function registerV1Routes(
     generateMuxedId,
   });
   const reconciliationService = new ReconciliationService({ database });
-  const operatorViewService = new OperatorViewService({ database });
+  const operatorViewService = new OperatorViewService({
+    database,
+    mainAssetContractId: config.STELLAR_ASSET_CONTRACT_ID,
+  });
   const booksService = new BooksService({ database, config });
   const checkoutService = new CheckoutService({ database, reconciliation: reconciliationService });
   const statusService = new StatusService({ database, config });
@@ -86,7 +93,10 @@ export async function registerV1Routes(
         enabled: config.WEBHOOK_URL !== undefined,
         now,
       });
-      scoped.get('/books', async () => booksService.getBooks());
+      scoped.get('/books', async (request) => {
+        const { assetContractId } = parseInput(booksQuerySchema, request.query ?? {});
+        return booksService.getBooks(assetContractId);
+      });
       scoped.get<{ Params: { id: string } }>('/checkout/:id', async (request) =>
         checkoutService.get(request.params.id),
       );

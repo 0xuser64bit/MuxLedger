@@ -10,10 +10,15 @@ export function atLeastZero(amount: bigint): bigint {
   return amount > 0n ? amount : 0n;
 }
 
-/** A contract refunds only what it received, so the reference alone is not enough. */
+/**
+ * A contract refunds only what it received, so the reference alone is not enough.
+ * It does not check the asset either, and a refund sent in another one cannot be
+ * subtracted: units of two assets have nothing to do with each other.
+ */
 export const isRefundOfPayment = and(
   eq(refunds.paymentRef, chainPayments.paymentRef),
   eq(refunds.contractId, chainPayments.contractId),
+  eq(refunds.assetContractId, chainPayments.assetContractId),
 );
 
 /** Verified payments minus their refunds, per invoice. */

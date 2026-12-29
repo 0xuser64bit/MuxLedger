@@ -97,6 +97,7 @@ describe('startWorker', () => {
     let releaseSecondPoll: (() => void) | undefined;
 
     const ingestion: WorkerIngestion = {
+      streamKey: 'stream',
       async pollOnce(signal?: AbortSignal): Promise<void> {
         polls += 1;
         const pollNumber = polls;
@@ -131,7 +132,7 @@ describe('startWorker', () => {
     const runtime = startWorker({
       logger: capture.logger,
       database,
-      ingestion,
+      ingestion: [ingestion],
       pollIntervalMs: 5,
     });
     runtimes.push(runtime);
@@ -156,6 +157,7 @@ describe('startWorker', () => {
     const { database } = makeFakeDatabase();
     let polls = 0;
     const ingestion: WorkerIngestion = {
+      streamKey: 'broken-stream',
       async pollOnce(): Promise<void> {
         polls += 1;
         throw new Error('RPC unavailable');
@@ -165,17 +167,45 @@ describe('startWorker', () => {
     const runtime = startWorker({
       logger: capture.logger,
       database,
-      ingestion,
+      ingestion: [ingestion],
       pollIntervalMs: 5,
     });
     runtimes.push(runtime);
 
     await vi.waitFor(() => expect(polls).toBeGreaterThanOrEqual(2));
-    expect(
-      capture.entries().filter((entry) => entry.msg === 'ingestion.poll_failed'),
-    ).not.toHaveLength(0);
+    expect(capture.entries()).toContainEqual(
+      expect.objectContaining({ msg: 'ingestion.poll_failed', streamKey: 'broken-stream' }),
+    );
 
     await runtime.stop();
     expect(capture.entries().map((entry) => entry.msg)).toContain('worker.stopped');
+  });
+
+  it('keeps reading one asset while another fails or hangs', async () => {
+    const { database } = makeFakeDatabase();
+    let polls = 0;
+    const runtime = startWorker({
+      logger: captureLogs().logger,
+      database,
+      ingestion: [
+        { streamKey: 'failing', pollOnce: () => Promise.reject(new Error('RPC unavailable')) },
+        {
+          streamKey: 'hanging',
+          pollOnce: (signal) =>
+            new Promise((_resolve, reject) => {
+              signal?.addEventListener('abort', () => reject(new IngestionAbortedError()));
+            }),
+        },
+        {
+          streamKey: 'healthy',
+          pollOnce: async () => {
+            polls += 1;
+          },
+        },
+      ],
+      pollIntervalMs: 5,
+    });
+    runtimes.push(runtime);
+    await vi.waitFor(() => expect(polls).toBeGreaterThanOrEqual(3));
   });
 });

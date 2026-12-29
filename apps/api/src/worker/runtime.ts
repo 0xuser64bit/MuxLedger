@@ -3,6 +3,7 @@ import type { Logger } from '../lib/logger.js';
 import { IngestionAbortedError } from '../modules/ingestion/errors.js';
 
 export interface WorkerIngestion {
+  readonly streamKey: string;
   pollOnce(signal?: AbortSignal): Promise<unknown>;
 }
 
@@ -13,7 +14,8 @@ export interface WorkerWebhooks {
 export interface StartWorkerOptions {
   readonly logger: Logger;
   readonly database: DatabaseHealth;
-  readonly ingestion?: WorkerIngestion | undefined;
+  /** One per accepted asset. */
+  readonly ingestion?: readonly WorkerIngestion[];
   readonly webhooks?: WorkerWebhooks | undefined;
   readonly pollIntervalMs?: number | undefined;
 }
@@ -65,14 +67,14 @@ function startLoop(
 }
 
 /**
- * Starts ingestion and webhook delivery as independent loops, so a slow webhook
- * receiver cannot delay payments. `stop()` aborts both, waits for work in
+ * Starts one ingestion loop per asset and webhook delivery, all independent: one
+ * asset that cannot be read, or a slow webhook receiver, does not delay the rest. `stop()` aborts both, waits for work in
  * flight, closes the database, and is idempotent.
  */
 export function startWorker({
   logger,
   database,
-  ingestion,
+  ingestion = [],
   webhooks,
   pollIntervalMs = 5000,
 }: StartWorkerOptions): WorkerRuntime {
@@ -85,15 +87,18 @@ export function startWorker({
 
   logger.info('worker.started');
 
-  if (ingestion) {
-    logger.info({ pollIntervalMs }, 'worker.ingestion_enabled');
-    stopLoops.push(
-      startLoop(
-        (signal) => ingestion.pollOnce(signal),
-        pollIntervalMs,
-        (error) => logger.error({ err: error }, 'ingestion.poll_failed'),
-      ),
-    );
+  if (ingestion.length > 0) {
+    logger.info({ pollIntervalMs, assets: ingestion.length }, 'worker.ingestion_enabled');
+    for (const stream of ingestion) {
+      stopLoops.push(
+        startLoop(
+          (signal) => stream.pollOnce(signal),
+          pollIntervalMs,
+          (error) =>
+            logger.error({ err: error, streamKey: stream.streamKey }, 'ingestion.poll_failed'),
+        ),
+      );
+    }
   } else {
     logger.info('worker.ingestion_disabled');
   }

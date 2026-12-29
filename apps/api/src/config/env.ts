@@ -9,6 +9,9 @@ export const EXAMPLE_STELLAR_CONTRACT_ID =
 export const EXAMPLE_STELLAR_ASSET_CONTRACT_ID =
   'CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526';
 
+/** Each accepted asset is read on its own, so each adds requests to the RPC. */
+const MAX_MORE_ASSETS = 9;
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().trim().min(1).max(255).default('127.0.0.1'),
@@ -33,10 +36,26 @@ const envSchema = z.object({
     .default('https://soroban-testnet.stellar.org'),
   STELLAR_CONTRACT_ID: z.string().refine(isContractAddress),
   STELLAR_ASSET_CONTRACT_ID: z.string().refine(isContractAddress),
+  STELLAR_MORE_ASSET_CONTRACT_IDS: z.preprocess(
+    splitList,
+    z.array(z.string().refine(isContractAddress)).max(MAX_MORE_ASSETS),
+  ),
 });
 
 function emptyToUndefined(value: unknown): unknown {
   return value === '' ? undefined : value;
+}
+
+function splitList(value: unknown): unknown {
+  if (value === undefined) {
+    return [];
+  }
+  return typeof value === 'string'
+    ? value
+        .split(',')
+        .map((item) => item.trim())
+        .filter((item) => item !== '')
+    : value;
 }
 
 const MAX_LEDGER = 4_294_967_295;
@@ -60,6 +79,13 @@ const envSchemaWithIngestion = envSchema.extend({
 });
 
 export type Env = Readonly<z.infer<typeof envSchemaWithIngestion>>;
+
+/** Every asset invoices can be billed in. The first is used when none is named. */
+export function acceptedAssets(
+  config: Pick<Env, 'STELLAR_ASSET_CONTRACT_ID' | 'STELLAR_MORE_ASSET_CONTRACT_IDS'>,
+): readonly [main: string, ...more: string[]] {
+  return [config.STELLAR_ASSET_CONTRACT_ID, ...config.STELLAR_MORE_ASSET_CONTRACT_IDS];
+}
 
 export class EnvValidationError extends Error {
   readonly issues: readonly string[];
@@ -108,6 +134,11 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>>): E
     throw new EnvValidationError(['WEBHOOK_URL: must be set together with WEBHOOK_SECRET']);
   }
 
+  // Two loops on one cursor would each move it past payments the other has not stored.
+  if (new Set(acceptedAssets(env)).size !== acceptedAssets(env).length) {
+    throw new EnvValidationError(['STELLAR_MORE_ASSET_CONTRACT_IDS: lists an asset twice']);
+  }
+
   if (env.NODE_ENV === 'production') {
     const issues: string[] = [];
     if (env.API_ACCESS_TOKEN === EXAMPLE_API_ACCESS_TOKEN) {
@@ -118,6 +149,11 @@ export function loadEnv(source: Readonly<Record<string, string | undefined>>): E
     }
     if (env.STELLAR_ASSET_CONTRACT_ID === EXAMPLE_STELLAR_ASSET_CONTRACT_ID) {
       issues.push('STELLAR_ASSET_CONTRACT_ID: must not use the example placeholder in production');
+    }
+    if (env.STELLAR_MORE_ASSET_CONTRACT_IDS.includes(EXAMPLE_STELLAR_ASSET_CONTRACT_ID)) {
+      issues.push(
+        'STELLAR_MORE_ASSET_CONTRACT_IDS: must not use the example placeholder in production',
+      );
     }
     if (issues.length > 0) {
       throw new EnvValidationError(issues);

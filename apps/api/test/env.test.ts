@@ -5,9 +5,15 @@ import {
   EXAMPLE_STELLAR_ASSET_CONTRACT_ID,
   EXAMPLE_STELLAR_CONTRACT_ID,
   EnvValidationError,
+  acceptedAssets,
   loadEnv,
 } from '../src/config/env.js';
-import { TEST_API_ACCESS_TOKEN, TEST_ASSET_CONTRACT_ID, TEST_CONTRACT_ID } from './helpers.js';
+import {
+  TEST_API_ACCESS_TOKEN,
+  TEST_ASSET_CONTRACT_ID,
+  TEST_CONTRACT_ID,
+  TEST_OTHER_ASSET_CONTRACT_ID,
+} from './helpers.js';
 
 const baseEnv = {
   API_ACCESS_TOKEN: TEST_API_ACCESS_TOKEN,
@@ -41,6 +47,7 @@ describe('loadEnv', () => {
       STELLAR_RPC_URL: 'https://soroban-testnet.stellar.org',
       STELLAR_CONTRACT_ID: TEST_CONTRACT_ID,
       STELLAR_ASSET_CONTRACT_ID: TEST_ASSET_CONTRACT_ID,
+      STELLAR_MORE_ASSET_CONTRACT_IDS: [],
       INGESTION_ENABLED: false,
       INGESTION_POLL_INTERVAL_MS: 5000,
       INGESTION_CONFIRMATION_LAG: 1,
@@ -233,8 +240,29 @@ describe('loadEnv', () => {
     ['start ledger too high', { INGESTION_START_LEDGER: '4294967296' }],
     ['start ledger fractional', { INGESTION_START_LEDGER: '1.5' }],
     ['start ledger not numeric', { INGESTION_START_LEDGER: 'abc' }],
+    ['another asset that is no contract', { STELLAR_MORE_ASSET_CONTRACT_IDS: 'USDC' }],
+    ['the main asset again', { STELLAR_MORE_ASSET_CONTRACT_IDS: TEST_ASSET_CONTRACT_ID }],
+    [
+      'another asset twice',
+      {
+        STELLAR_MORE_ASSET_CONTRACT_IDS: `${TEST_OTHER_ASSET_CONTRACT_ID},${TEST_OTHER_ASSET_CONTRACT_ID}`,
+      },
+    ],
   ])('rejects %s', (_label, override) => {
     expectEnvError({ ...baseEnv, ...override });
+  });
+
+  it('accepts more assets next to the main one', () => {
+    expect(acceptedAssets(loadEnv(baseEnv))).toEqual([TEST_ASSET_CONTRACT_ID]);
+    expect(
+      acceptedAssets(loadEnv({ ...baseEnv, STELLAR_MORE_ASSET_CONTRACT_IDS: '' })),
+    ).toHaveLength(1);
+    const more = ` ${TEST_OTHER_ASSET_CONTRACT_ID} , ${TEST_CONTRACT_ID},`;
+    expect(acceptedAssets(loadEnv({ ...baseEnv, STELLAR_MORE_ASSET_CONTRACT_IDS: more }))).toEqual([
+      TEST_ASSET_CONTRACT_ID,
+      TEST_OTHER_ASSET_CONTRACT_ID,
+      TEST_CONTRACT_ID,
+    ]);
   });
 
   it('rejects example placeholders in production without echoing values', () => {
@@ -244,7 +272,14 @@ describe('loadEnv', () => {
       STELLAR_CONTRACT_ID: EXAMPLE_STELLAR_CONTRACT_ID,
       STELLAR_ASSET_CONTRACT_ID: EXAMPLE_STELLAR_ASSET_CONTRACT_ID,
     });
+    const second = expectEnvError({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      STELLAR_MORE_ASSET_CONTRACT_IDS: EXAMPLE_STELLAR_ASSET_CONTRACT_ID,
+      STELLAR_ASSET_CONTRACT_ID: TEST_OTHER_ASSET_CONTRACT_ID,
+    });
 
+    expect(second.message).toContain('STELLAR_MORE_ASSET_CONTRACT_IDS');
     expect(error.issues).toHaveLength(3);
     expect(error.issues.join('\n')).toContain('API_ACCESS_TOKEN');
     expect(error.issues.join('\n')).toContain('STELLAR_CONTRACT_ID');

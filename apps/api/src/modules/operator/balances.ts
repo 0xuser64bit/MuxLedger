@@ -14,6 +14,7 @@ export const attributionExpression = sql<Attribution>`CASE WHEN ${chainPayments.
 export interface InvoiceBalance {
   readonly id: string;
   readonly customerId: string;
+  readonly assetContractId: string;
   readonly amountMinor: string;
   readonly paidAmountMinor: string;
   readonly outstandingAmountMinor: string;
@@ -28,49 +29,81 @@ export interface InvoiceTotals {
 }
 
 export interface PaymentTotals {
-  readonly count: number;
-  readonly amount: bigint;
+  count: number;
+  amount: bigint;
 }
 
 export interface CustomerBalance {
-  invoiceCount: number;
   received: bigint;
   outstanding: bigint;
 }
 
+/**
+ * Amounts by asset contract ID. A sum over two assets means nothing, so amounts
+ * are kept apart from the first addition on. Only counts may be added up.
+ */
+export type ByAsset<T> = ReadonlyMap<string, T>;
+
 export interface Balances {
   /** Newest first. */
   readonly invoices: readonly InvoiceBalance[];
-  readonly invoiceTotals: Readonly<Record<InvoiceStatus, InvoiceTotals>>;
-  readonly customers: ReadonlyMap<string, CustomerBalance>;
-  readonly payments: Readonly<Record<Attribution, PaymentTotals>>;
+  readonly invoiceTotals: ByAsset<Readonly<Record<InvoiceStatus, InvoiceTotals>>>;
+  readonly invoiceCounts: ReadonlyMap<string, number>;
+  readonly customers: ReadonlyMap<string, ByAsset<CustomerBalance>>;
+  readonly payments: ByAsset<Readonly<Record<Attribution, PaymentTotals>>>;
 }
 
-export function sumInvoices(rows: Iterable<InvoiceBalance>): Record<InvoiceStatus, InvoiceTotals> {
+/** Returns what `map` holds for `key`, after putting `create()` there if that is nothing. */
+function getOrAdd<K, V>(map: Map<K, V>, key: K, create: () => V): V {
+  const existing = map.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created = create();
+  map.set(key, created);
+  return created;
+}
+
+export function sumInvoices(
+  rows: Iterable<InvoiceBalance>,
+): ByAsset<Record<InvoiceStatus, InvoiceTotals>> {
   const empty = () => ({ count: 0, expected: 0n, received: 0n, outstanding: 0n });
-  const totals = { unpaid: empty(), partial: empty(), paid: empty(), overpaid: empty() };
+  const byAsset = new Map<string, Record<InvoiceStatus, InvoiceTotals>>();
   for (const row of rows) {
-    const total = totals[row.status];
+    const total = getOrAdd(byAsset, row.assetContractId, () => ({
+      unpaid: empty(),
+      partial: empty(),
+      paid: empty(),
+      overpaid: empty(),
+    }))[row.status];
     total.count += 1;
     total.expected += BigInt(row.amountMinor);
     total.received += BigInt(row.paidAmountMinor);
     total.outstanding += BigInt(row.outstandingAmountMinor);
   }
-  return totals;
+  return byAsset;
 }
 
 export function paymentTotals(
-  rows: readonly { attribution: Attribution; count: number; amountMinor: string }[],
-): Record<Attribution, PaymentTotals> {
-  const total = (attribution: Attribution): PaymentTotals => {
-    const row = rows.find((candidate) => candidate.attribution === attribution);
-    return { count: row?.count ?? 0, amount: BigInt(row?.amountMinor ?? 0) };
-  };
-  return {
-    invoice: total('invoice'),
-    customer: total('customer'),
-    unmatched: total('unmatched'),
-  };
+  rows: Iterable<{
+    readonly assetContractId: string;
+    readonly attribution: Attribution;
+    readonly count: number;
+    readonly amountMinor: string;
+  }>,
+): ByAsset<Record<Attribution, PaymentTotals>> {
+  const empty = () => ({ count: 0, amount: 0n });
+  const byAsset = new Map<string, Record<Attribution, PaymentTotals>>();
+  for (const row of rows) {
+    const total = getOrAdd(byAsset, row.assetContractId, () => ({
+      invoice: empty(),
+      customer: empty(),
+      unmatched: empty(),
+    }))[row.attribution];
+    total.count += row.count;
+    total.amount += BigInt(row.amountMinor);
+  }
+  return byAsset;
 }
 
 /**
@@ -94,27 +127,32 @@ export class BalanceReader {
 }
 
 function derive(db: Pick<DrizzleDatabase, 'select'>): Balances {
-  // Reads every payment once. All other totals follow from the total per address.
+  // Reads every payment once. All other totals follow from the total per address
+  // and asset. A customer's own address takes any asset, an invoice's only its own.
   const paid = db
     .select({
       destinationId: chainPayments.destinationId,
+      assetContractId: chainPayments.assetContractId,
       count: count(),
       amountMinor: sql<string>`muxledger_sum_amounts(${chainPayments.amountMinor})`,
     })
     .from(chainPayments)
-    .groupBy(chainPayments.destinationId)
+    .groupBy(chainPayments.destinationId, chainPayments.assetContractId)
     .all();
+  const addressAndAsset = (row: { destinationId: string | null; assetContractId: string }) =>
+    `${row.destinationId ?? ''}/${row.assetContractId}`;
   const refunded = new Map(
     db
       .select({
         destinationId: chainPayments.destinationId,
+        assetContractId: chainPayments.assetContractId,
         amountMinor: sql<string>`muxledger_sum_amounts(${refunds.amountMinor})`,
       })
       .from(refunds)
       .innerJoin(chainPayments, isRefundOfPayment)
-      .groupBy(chainPayments.destinationId)
+      .groupBy(chainPayments.destinationId, chainPayments.assetContractId)
       .all()
-      .map((row) => [row.destinationId, BigInt(row.amountMinor)]),
+      .map((row) => [addressAndAsset(row), BigInt(row.amountMinor)]),
   );
   const owners = new Map(
     db
@@ -128,37 +166,44 @@ function derive(db: Pick<DrizzleDatabase, 'select'>): Balances {
       .map((row) => [row.id, row]),
   );
 
-  const payments = {
-    invoice: { count: 0, amount: 0n },
-    customer: { count: 0, amount: 0n },
-    unmatched: { count: 0, amount: 0n },
-  };
+  const ownerOf = ({ destinationId }: { readonly destinationId: string | null }) =>
+    destinationId === null ? undefined : owners.get(destinationId);
+  const payments = paymentTotals(
+    paid.map((row) => {
+      const owner = ownerOf(row);
+      const attribution = owner ? (owner.invoiceId === null ? 'customer' : 'invoice') : 'unmatched';
+      return { ...row, attribution };
+    }),
+  );
+
+  const customers = new Map<string, Map<string, CustomerBalance>>();
+  const balanceOf = (customerId: string, assetContractId: string): CustomerBalance =>
+    getOrAdd(
+      getOrAdd(customers, customerId, () => new Map<string, CustomerBalance>()),
+      assetContractId,
+      () => ({ received: 0n, outstanding: 0n }),
+    );
   const byInvoice = new Map<string, bigint>();
-  const byCustomer = new Map<string, bigint>();
   for (const row of paid) {
-    const owner = row.destinationId === null ? undefined : owners.get(row.destinationId);
-    const amount = BigInt(row.amountMinor);
-    const total =
-      payments[owner ? (owner.invoiceId === null ? 'customer' : 'invoice') : 'unmatched'];
-    total.count += row.count;
-    total.amount += amount;
+    const owner = ownerOf(row);
     if (owner) {
-      const net = amount - (refunded.get(row.destinationId) ?? 0n);
-      byCustomer.set(owner.customerId, (byCustomer.get(owner.customerId) ?? 0n) + net);
+      const net = BigInt(row.amountMinor) - (refunded.get(addressAndAsset(row)) ?? 0n);
+      balanceOf(owner.customerId, row.assetContractId).received += net;
       if (owner.invoiceId !== null) {
         byInvoice.set(owner.invoiceId, (byInvoice.get(owner.invoiceId) ?? 0n) + net);
       }
     }
   }
-
-  const customers = new Map<string, CustomerBalance>();
-  for (const [id, net] of byCustomer) {
-    customers.set(id, { invoiceCount: 0, received: atLeastZero(net), outstanding: 0n });
+  for (const byAsset of customers.values()) {
+    for (const balance of byAsset.values()) {
+      balance.received = atLeastZero(balance.received);
+    }
   }
   const rows = db
     .select({
       id: invoices.id,
       customerId: invoices.customerId,
+      assetContractId: invoices.assetContractId,
       amountMinor: invoices.amountMinor,
     })
     .from(invoices)
@@ -171,16 +216,13 @@ function derive(db: Pick<DrizzleDatabase, 'select'>): Balances {
         atLeastZero(byInvoice.get(row.id) ?? 0n).toString(),
       ),
     }));
+  const invoiceCounts = new Map<string, number>();
   for (const row of rows) {
-    const customer = customers.get(row.customerId) ?? {
-      invoiceCount: 0,
-      received: 0n,
-      outstanding: 0n,
-    };
-    customer.invoiceCount += 1;
-    customer.outstanding += BigInt(row.outstandingAmountMinor);
-    customers.set(row.customerId, customer);
+    invoiceCounts.set(row.customerId, (invoiceCounts.get(row.customerId) ?? 0) + 1);
+    balanceOf(row.customerId, row.assetContractId).outstanding += BigInt(
+      row.outstandingAmountMinor,
+    );
   }
 
-  return { invoices: rows, invoiceTotals: sumInvoices(rows), customers, payments };
+  return { invoices: rows, invoiceTotals: sumInvoices(rows), invoiceCounts, customers, payments };
 }

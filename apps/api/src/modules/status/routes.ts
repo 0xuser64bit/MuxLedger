@@ -25,7 +25,7 @@ export function registerStatusRoutes(
     reply.type(METRICS_CONTENT_TYPE).send(
       renderMetrics({
         status: status.getStatus(),
-        books: books.getBooks(),
+        books: books.getAllBooks(),
         webhooks: countWebhookDeliveries(database),
         now: now(),
       }),

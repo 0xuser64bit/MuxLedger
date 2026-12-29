@@ -7,13 +7,14 @@ import { z } from 'zod';
 import type { DatabaseClient, DrizzleDatabase } from '../../db/client.js';
 import { isUniqueConstraintError } from '../../db/errors.js';
 import { customers, invoices } from '../../db/schema.js';
-import { AppError } from '../../lib/errors.js';
+import { AppError, assetNotAccepted } from '../../lib/errors.js';
 import { parseInput, validationError } from '../../lib/validation.js';
 
 const createInvoiceSchema = z.object({
   customerId: z.uuid(),
   reference: z.string().trim().min(1).max(100),
   amountMinor: z.string(),
+  assetContractId: z.string().optional(),
 });
 
 export interface InvoiceRecord {
@@ -27,25 +28,26 @@ export interface InvoiceRecord {
 
 export interface InvoiceServiceDeps {
   readonly database: DatabaseClient;
-  readonly assetContractId: string;
+  /** What invoices can be billed in. The first is used when none is named. */
+  readonly assets: readonly [main: string, ...more: string[]];
   readonly newId?: () => string;
   readonly now?: () => Date;
 }
 
 export class InvoiceService {
   private readonly db: DrizzleDatabase;
-  private readonly assetContractId: string;
+  private readonly assets: InvoiceServiceDeps['assets'];
   private readonly newId: () => string;
   private readonly now: () => Date;
 
   constructor({
     database,
-    assetContractId,
+    assets,
     newId = randomUUID,
     now = () => new Date(),
   }: InvoiceServiceDeps) {
     this.db = database.db;
-    this.assetContractId = assetContractId;
+    this.assets = assets;
     this.newId = newId;
     this.now = now;
   }
@@ -58,6 +60,12 @@ export class InvoiceService {
       amountMinor = parsePositiveI128(data.amountMinor);
     } catch {
       throw validationError();
+    }
+
+    // Nobody reads the chain for any other asset, so its payments would never show.
+    const assetContractId = data.assetContractId ?? this.assets[0];
+    if (!this.assets.includes(assetContractId)) {
+      throw assetNotAccepted();
     }
 
     const customer = this.db
@@ -73,7 +81,7 @@ export class InvoiceService {
       id: this.newId(),
       customerId: data.customerId,
       reference: data.reference,
-      assetContractId: this.assetContractId,
+      assetContractId,
       amountMinor,
       createdAt: this.now().toISOString(),
     };

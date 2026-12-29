@@ -420,6 +420,10 @@
                     "type": "boolean",
                     "default": false,
                     "description": "Also issue the address to pay, in the same transaction."
+                  },
+                  "assetContractId": {
+                    "type": "string",
+                    "description": "The asset to bill in. The main one if left out. `GET /v1/status` lists what is accepted."
                   }
                 }
               }
@@ -438,7 +442,7 @@
             }
           },
           "400": {
-            "description": "`validation_error`",
+            "description": "`validation_error`, or `asset_not_accepted`",
             "content": {
               "application/json": {
                 "schema": {
@@ -932,6 +936,16 @@
               }
             }
           },
+          "400": {
+            "description": "`asset_not_accepted`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "`unauthorized`",
             "content": {
@@ -942,7 +956,19 @@
               }
             }
           }
-        }
+        },
+        "description": "Each asset has books of its own.",
+        "parameters": [
+          {
+            "name": "assetContractId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The main asset if left out."
+          }
+        ]
       }
     },
     "/v1/status": {
@@ -1229,9 +1255,22 @@
                       "items": {
                         "$ref": "#/components/schemas/InvoiceListItem"
                       }
+                    },
+                    "byAsset": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/InvoiceAmounts"
+                      },
+                      "description": "Every asset with something to show, the main one first and always. The other amounts here count the main asset alone."
                     }
                   },
-                  "required": ["counts", "totals", "recentPayments", "attentionInvoices"],
+                  "required": [
+                    "counts",
+                    "totals",
+                    "recentPayments",
+                    "attentionInvoices",
+                    "byAsset"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -1324,9 +1363,16 @@
                       },
                       "required": ["receivedAmountMinor", "outstandingAmountMinor"],
                       "additionalProperties": false
+                    },
+                    "byAsset": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CustomerAmounts"
+                      },
+                      "description": "Every asset with something to show, the main one first and always. The other amounts here count the main asset alone."
                     }
                   },
-                  "required": ["items", "total", "limit", "offset", "totals"],
+                  "required": ["items", "total", "limit", "offset", "totals", "byAsset"],
                   "additionalProperties": false
                 }
               }
@@ -2021,6 +2067,9 @@
                           }
                         ]
                       },
+                      "assetContractId": {
+                        "type": "string"
+                      },
                       "amountMinor": {
                         "$ref": "#/components/schemas/AmountMinor"
                       },
@@ -2044,6 +2093,7 @@
                       "reference",
                       "customerId",
                       "customerExternalRef",
+                      "assetContractId",
                       "amountMinor",
                       "paidAmountMinor",
                       "outstandingAmountMinor",
@@ -2158,6 +2208,10 @@
                       "contractId": {
                         "type": "string"
                       },
+                      "assetContractId": {
+                        "type": "string",
+                        "description": "The reserve is kept per asset, so this is sent once for each accepted asset."
+                      },
                       "previous": {
                         "type": "object",
                         "properties": {
@@ -2233,7 +2287,7 @@
                         "additionalProperties": false
                       }
                     },
-                    "required": ["contractId", "previous", "current"],
+                    "required": ["contractId", "assetContractId", "previous", "current"],
                     "additionalProperties": false
                   }
                 },
@@ -2361,6 +2415,13 @@
           },
           "outstandingAmountMinor": {
             "$ref": "#/components/schemas/AmountMinor"
+          },
+          "byAsset": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAmounts"
+            },
+            "description": "Every asset with something to show, the main one first and always. The other amounts here count the main asset alone."
           }
         },
         "required": [
@@ -2370,7 +2431,8 @@
           "createdAt",
           "invoiceCount",
           "receivedAmountMinor",
-          "outstandingAmountMinor"
+          "outstandingAmountMinor",
+          "byAsset"
         ],
         "additionalProperties": false
       },
@@ -3060,9 +3122,16 @@
             },
             "required": ["expectedAmountMinor", "receivedAmountMinor", "outstandingAmountMinor"],
             "additionalProperties": false
+          },
+          "byAsset": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceAmounts"
+            },
+            "description": "Every asset with something to show, the main one first and always. The other amounts here count the main asset alone."
           }
         },
-        "required": ["items", "total", "limit", "offset", "counts", "totals"],
+        "required": ["items", "total", "limit", "offset", "counts", "totals", "byAsset"],
         "additionalProperties": false
       },
       "PaymentPage": {
@@ -3104,9 +3173,34 @@
           },
           "filteredAmountMinor": {
             "$ref": "#/components/schemas/AmountMinor"
+          },
+          "byAsset": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "assetContractId": {
+                  "type": "string"
+                },
+                "amountMinor": {
+                  "$ref": "#/components/schemas/AmountMinor"
+                }
+              },
+              "required": ["assetContractId", "amountMinor"],
+              "additionalProperties": false
+            },
+            "description": "Every asset with something to show, the main one first and always. The other amounts here count the main asset alone."
           }
         },
-        "required": ["items", "total", "limit", "offset", "counts", "filteredAmountMinor"],
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "counts",
+          "filteredAmountMinor",
+          "byAsset"
+        ],
         "additionalProperties": false
       },
       "Books": {
@@ -3333,89 +3427,50 @@
               "cursor": {
                 "anyOf": [
                   {
-                    "type": "object",
-                    "properties": {
-                      "streamKey": {
-                        "type": "string"
-                      },
-                      "nextLedger": {
-                        "type": "integer"
-                      },
-                      "updatedAt": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "lastPolledAt": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "format": "date-time"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "lastStatus": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "lastErrorCode": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "latestLedger": {
-                        "anyOf": [
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "oldestLedger": {
-                        "anyOf": [
-                          {
-                            "type": "integer"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      }
-                    },
-                    "required": [
-                      "streamKey",
-                      "nextLedger",
-                      "updatedAt",
-                      "lastPolledAt",
-                      "lastStatus",
-                      "lastErrorCode",
-                      "latestLedger",
-                      "oldestLedger"
-                    ],
-                    "additionalProperties": false
+                    "$ref": "#/components/schemas/IngestionCursor"
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Of the main asset, like `streamKey`."
+              },
+              "streams": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "assetContractId": {
+                      "type": "string"
+                    },
+                    "streamKey": {
+                      "type": "string"
+                    },
+                    "cursor": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/IngestionCursor"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["assetContractId", "streamKey", "cursor"],
+                  "additionalProperties": false
+                },
+                "description": "Every accepted asset, the main one first. Each is read on its own."
               }
             },
-            "required": ["enabled", "pollIntervalMs", "confirmationLag", "streamKey", "cursor"],
+            "required": [
+              "enabled",
+              "pollIntervalMs",
+              "confirmationLag",
+              "streamKey",
+              "cursor",
+              "streams"
+            ],
             "additionalProperties": false
           }
         },
@@ -3485,6 +3540,125 @@
           }
         },
         "required": ["status"],
+        "additionalProperties": false
+      },
+      "CustomerAmounts": {
+        "type": "object",
+        "properties": {
+          "assetContractId": {
+            "type": "string"
+          },
+          "receivedAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "outstandingAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          }
+        },
+        "required": ["assetContractId", "receivedAmountMinor", "outstandingAmountMinor"],
+        "additionalProperties": false,
+        "description": "What was paid and is owed in one asset."
+      },
+      "InvoiceAmounts": {
+        "type": "object",
+        "properties": {
+          "assetContractId": {
+            "type": "string"
+          },
+          "expectedAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "receivedAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          },
+          "outstandingAmountMinor": {
+            "$ref": "#/components/schemas/AmountMinor"
+          }
+        },
+        "required": [
+          "assetContractId",
+          "expectedAmountMinor",
+          "receivedAmountMinor",
+          "outstandingAmountMinor"
+        ],
+        "additionalProperties": false,
+        "description": "What invoices in one asset ask for and have received."
+      },
+      "IngestionCursor": {
+        "type": "object",
+        "properties": {
+          "streamKey": {
+            "type": "string"
+          },
+          "nextLedger": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastPolledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastStatus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastErrorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latestLedger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "oldestLedger": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "streamKey",
+          "nextLedger",
+          "updatedAt",
+          "lastPolledAt",
+          "lastStatus",
+          "lastErrorCode",
+          "latestLedger",
+          "oldestLedger"
+        ],
         "additionalProperties": false
       }
     }
