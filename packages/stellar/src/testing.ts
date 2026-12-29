@@ -93,6 +93,7 @@ export interface TestRefundEventOptions {
   readonly id?: string;
   readonly ledger?: number;
   readonly txHash?: string;
+  readonly assetContractId?: string;
   readonly paymentEventId: string;
   readonly toAddress?: string;
   readonly amount?: bigint;
@@ -111,7 +112,7 @@ export function makeTestRefundEvent(options: TestRefundEventOptions): StellarCon
     contractId: DEFAULT_DESTINATION_CONTRACT_ID,
     topics: [
       xdr.ScVal.scvSymbol('refunded'),
-      new Address(DEFAULT_ASSET_CONTRACT_ID).toScVal(),
+      new Address(options.assetContractId ?? DEFAULT_ASSET_CONTRACT_ID).toScVal(),
       nativeToScVal(Buffer.from(paymentRef(options.paymentEventId), 'hex'), { type: 'bytes' }),
     ],
     value: xdr.ScVal.scvMap([

@@ -18,3 +18,7 @@ paths = [
 [[allowlists]]
 description = "The example secret published with the Standard Webhooks specification, used to test our signatures against theirs."
 regexes = ['''whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw''']
+
+[[allowlists]]
+description = "The public address of Circle's TokenMessengerMinter contract on Stellar testnet. The word token next to it looks like a key."
+regexes = ['''CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP''']

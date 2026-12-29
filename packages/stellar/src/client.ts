@@ -7,6 +7,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  StrKey,
   TransactionBuilder,
   extractBaseAddress,
   nativeToScVal,
@@ -23,14 +24,33 @@ import { Api, Server, assembleTransaction } from '@stellar/stellar-sdk/rpc';
 export const TESTNET_PASSPHRASE = Networks.TESTNET;
 export const TESTNET_RPC_URL = 'https://soroban-testnet.stellar.org';
 
+/** Per operation. Classic transactions bid for space, and the base fee can wait for minutes. */
+const PURCHASE_FEE = '10000';
+/** All the XLM a test account ever has. What the exchange does not need stays in it. */
+const PURCHASE_MAX_XLM = '10000';
+
 /** How long the network may still accept a transaction after it is built. */
 const TIMEOUT_SECONDS = 60;
 /** How long to keep asking an unreachable network about a sent transaction. */
 const SILENCE_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const POLL_MS = 1000;
+/** How long Circle's contract may take an approved amount. It does so at once. */
+const APPROVAL_LEDGERS = 1000;
 const FAUCET_ATTEMPTS = 3;
 const FRIENDBOT_URL = 'https://friendbot.stellar.org';
+
+/** Circle's CCTP contracts, which burn USDC here and mint it on another chain, and back. */
+const CCTP = {
+  messageTransmitter: 'CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY',
+  tokenMessenger: 'CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP',
+  baseDomain: 6,
+  /** Asks Circle to deliver the message too, which costs up to 0.20 USDC. */
+  forward: Buffer.concat([Buffer.from('cctp-forward'), Buffer.alloc(20)]),
+  forwardMaxFee: '2000000',
+  /** Asks for a signature within seconds. */
+  fast: 1000,
+} as const;
 
 export type SignTransaction = (unsignedXdr: string) => Promise<string>;
 
@@ -46,10 +66,11 @@ export interface SubmittedTransaction {
 
 /**
  * `UNCONFIRMED` is the only code that leaves the outcome open: the transaction
- * was sent and may still have been applied. Every other code means no money moved.
+ * was sent and may still have been applied. Every other code means that this call
+ * moved no money, and `DELIVERED` that an earlier one already had.
  */
 export type StellarTransactionErrorCode =
-  'NOT_FUNDED' | 'REJECTED' | 'UNREACHABLE' | 'EXPIRED' | 'UNCONFIRMED';
+  'NOT_FUNDED' | 'REJECTED' | 'UNREACHABLE' | 'EXPIRED' | 'UNCONFIRMED' | 'DELIVERED';
 
 export class StellarTransactionError extends Error {
   readonly code: StellarTransactionErrorCode;
@@ -83,6 +104,29 @@ const SETTLE_ERRORS: ContractErrors = {
     'The payout account has not accepted this asset yet. The money stays in the treasury until its owner adds a trustline for it.',
   ],
 };
+const DELIVERY_ERRORS: ContractErrors = {
+  6908: [
+    'DELIVERED',
+    'This payment has already arrived on Stellar. It shows here once it is matched.',
+  ],
+};
+/** Results of a purchase on the exchange, by the name the network gives them. */
+type OperationErrors = Readonly<
+  Record<string, readonly [code: StellarTransactionErrorCode, message: string]>
+>;
+
+const NOT_FOR_SALE = [
+  'REJECTED',
+  'The testnet exchange cannot sell that much right now. Nothing was paid. Try a smaller amount.',
+] as const;
+const PURCHASE_ERRORS: OperationErrors = {
+  pathPaymentStrictReceiveUnderfunded: [
+    'NOT_FUNDED',
+    'This account does not hold enough XLM to buy that much.',
+  ],
+  pathPaymentStrictReceiveOverSendmax: NOT_FOR_SALE,
+  pathPaymentStrictReceiveTooFewOffers: NOT_FOR_SALE,
+};
 const REFUND_ERRORS: ContractErrors = {
   3: ['REJECTED', 'This payment was already refunded.'],
   10: ['REJECTED', 'The treasury does not hold enough for this refund.'],
@@ -109,6 +153,34 @@ function addressArgument(address: string): xdr.ScVal {
   } catch {
     throw new StellarTransactionError('REJECTED', 'That is not a valid Stellar address.');
   }
+}
+
+/** Bytes written as `0x...`, as Ethereum tools and Circle do. */
+function bytesArgument(hex: string): xdr.ScVal {
+  return nativeToScVal(Buffer.from(hex.slice(2), 'hex'), { type: 'bytes' });
+}
+
+/** Base units as the decimal text that classic operations take. They always have 7 places. */
+function classicAmount(amountMinor: string): string {
+  const padded = amountMinor.padStart(8, '0');
+  return `${padded.slice(0, -7)}.${padded.slice(-7)}`;
+}
+
+/** Names the result of the operation that made a classic transaction fail. */
+function failedOperation({ result }: xdr.TransactionResult): string | null {
+  if (result.type !== 'txFailed') {
+    return null;
+  }
+  for (const operation of result.results) {
+    const outcome = operation.type === 'opInner' ? operation.value.value : null;
+    if (outcome !== null && typeof outcome === 'object' && 'type' in outcome) {
+      const name = String(outcome.type);
+      if (!name.endsWith('Success')) {
+        return name;
+      }
+    }
+  }
+  return null;
 }
 
 /** Signs in memory. For throwaway testnet keys and scripts only. */
@@ -224,26 +296,134 @@ export class StellarClient {
   }
 
   /** Uploads and creates a treasury, and returns its `C...` ID. */
-  async deployTreasury(
+  deployTreasury(
     signer: Signer,
     args: { wasm: Uint8Array; admin: string; settlementAddress: string },
   ): Promise<string> {
+    return this.deploy(signer, args.wasm, [args.admin, args.settlementAddress]);
+  }
+
+  /** Creates the contract that takes USDC from other chains for one treasury. */
+  deployReceiver(signer: Signer, args: { wasm: Uint8Array; treasuryId: string }): Promise<string> {
+    return this.deploy(signer, args.wasm, [
+      args.treasuryId,
+      CCTP.messageTransmitter,
+      CCTP.tokenMessenger,
+    ]);
+  }
+
+  private async deploy(
+    signer: Signer,
+    wasm: Uint8Array,
+    constructorAddresses: readonly string[],
+  ): Promise<string> {
     const upload = await this.submit(
       signer,
-      Operation.uploadContractWasm({ wasm: Buffer.from(args.wasm) }),
+      Operation.uploadContractWasm({ wasm: Buffer.from(wasm) }),
     );
     const create = await this.submit(
       signer,
       Operation.createCustomContract({
         address: new Address(signer.address),
         wasmHash: upload.returnValue as Buffer,
-        constructorArgs: [
-          new Address(args.admin).toScVal(),
-          new Address(args.settlementAddress).toScVal(),
-        ],
+        constructorArgs: constructorAddresses.map((each) => new Address(each).toScVal()),
       }),
     );
     return create.returnValue as string;
+  }
+
+  /**
+   * How a payment on another chain names a `W...` address: the receiver's ID as
+   * 32 bytes, and the number. USDC sent through another treasury's receiver ends up
+   * in that treasury, so this asks the receiver which one it serves.
+   */
+  async cctpTarget(args: {
+    receiverId: string;
+    address: string;
+  }): Promise<{ receiver: `0x${string}`; number: string }> {
+    // The contract's ID in 32 bytes, then the number in 8.
+    const written = Buffer.from(StrKey.decodeMuxedContract(args.address));
+    const receiver = new Contract(args.receiverId);
+    // Only read, so the account does not have to exist.
+    const reader = new TransactionBuilder(new Account(Keypair.random().publicKey(), '0'), {
+      fee: BASE_FEE,
+      networkPassphrase: TESTNET_PASSPHRASE,
+    })
+      .addOperation(receiver.call('treasury'))
+      .setTimeout(TIMEOUT_SECONDS)
+      .build();
+    const simulation = await reach(this.server.simulateTransaction(reader));
+    const treasury =
+      Api.isSimulationSuccess(simulation) && simulation.result
+        ? (scValToNative(simulation.result.retval) as unknown)
+        : null;
+    if (treasury !== extractBaseAddress(args.address)) {
+      throw new StellarTransactionError(
+        'REJECTED',
+        'Payments from Base are not set up for this treasury. Nothing was sent.',
+      );
+    }
+    return {
+      receiver: `0x${Buffer.from(StrKey.decodeContract(args.receiverId)).toString('hex')}`,
+      number: BigInt(`0x${written.subarray(32).toString('hex')}`).toString(),
+    };
+  }
+
+  /**
+   * Delivers a burn that Circle signed, which pays the invoice named in it. Any
+   * account may sign, because the message decides where the money goes.
+   */
+  deliver(
+    signer: Signer,
+    args: { receiverId: string; message: string; attestation: string },
+  ): Promise<SubmittedTransaction> {
+    return this.submit(
+      signer,
+      new Contract(args.receiverId).call(
+        'receive',
+        bytesArgument(args.message),
+        bytesArgument(args.attestation),
+      ),
+      DELIVERY_ERRORS,
+    );
+  }
+
+  /** Moves USDC to an account on Base. Circle delivers it there and takes its fee from it. */
+  async sendToBase(
+    signer: Signer,
+    args: { usdcContractId: string; amountMinor: string; to: string },
+  ): Promise<SubmittedTransaction> {
+    const from = new Address(signer.address).toScVal();
+    const amount = nativeToScVal(args.amountMinor, { type: 'i128' });
+    const usdc = new Contract(args.usdcContractId);
+    await this.submit(
+      signer,
+      usdc.call(
+        'approve',
+        from,
+        new Address(CCTP.tokenMessenger).toScVal(),
+        amount,
+        nativeToScVal((await this.latestLedger()) + APPROVAL_LEDGERS, { type: 'u32' }),
+      ),
+      TRANSFER_ERRORS,
+    );
+    return this.submit(
+      signer,
+      new Contract(CCTP.tokenMessenger).call(
+        'deposit_for_burn_with_hook',
+        from,
+        amount,
+        nativeToScVal(CCTP.baseDomain, { type: 'u32' }),
+        bytesArgument(`0x${args.to.slice(2).padStart(64, '0')}`),
+        usdc.address().toScVal(),
+        // Anyone may deliver it on Base.
+        bytesArgument(`0x${'0'.repeat(64)}`),
+        nativeToScVal(CCTP.forwardMaxFee, { type: 'i128' }),
+        nativeToScVal(CCTP.fast, { type: 'u32' }),
+        nativeToScVal(CCTP.forward, { type: 'bytes' }),
+      ),
+      TRANSFER_ERRORS,
+    );
   }
 
   /**
@@ -264,6 +444,50 @@ export class StellarClient {
     return asset.contractId(TESTNET_PASSPHRASE);
   }
 
+  /**
+   * Buys an exact amount of an asset with the signer's XLM on Stellar's own
+   * exchange, and accepts the asset first. This is how a test account gets USDC,
+   * which no faucet hands to a program. For testnet accounts only: it takes any price.
+   */
+  async buyWithXlm(
+    signer: Signer,
+    args: { code: string; issuer: string; amountMinor: string },
+  ): Promise<SubmittedTransaction> {
+    const asset = new Asset(args.code, args.issuer);
+    const transaction = await this.build(
+      signer,
+      [
+        Operation.changeTrust({ asset }),
+        Operation.pathPaymentStrictReceive({
+          sendAsset: Asset.native(),
+          sendMax: PURCHASE_MAX_XLM,
+          destination: signer.address,
+          destAsset: asset,
+          destAmount: classicAmount(args.amountMinor),
+          path: [],
+        }),
+      ],
+      PURCHASE_FEE,
+    );
+    const signed = await signer.sign(transaction.toXDR());
+    try {
+      return await this.sendAndConfirm(
+        TransactionBuilder.fromXDR(signed, TESTNET_PASSPHRASE),
+        PURCHASE_ERRORS,
+      );
+    } catch (error) {
+      // Whether it went through does not matter: it only moved money within the
+      // account, so the payer can start again.
+      if (error instanceof StellarTransactionError && error.code === 'UNCONFIRMED') {
+        throw new StellarTransactionError(
+          'UNREACHABLE',
+          `Stellar stopped answering while the test account was buying ${args.code}. Nothing was paid. Try again.`,
+        );
+      }
+      throw error;
+    }
+  }
+
   async latestLedger(): Promise<number> {
     return (await this.server.getLatestLedger()).sequence;
   }
@@ -278,12 +502,7 @@ export class StellarClient {
     return entry?.type === 'account' ? new Account(address, entry.value.seqNum.toString()) : null;
   }
 
-  private async submit(
-    signer: Signer,
-    operation: xdr.Operation,
-    contractErrors: ContractErrors = {},
-    wrongSigner = 'Another account has to approve this transaction.',
-  ): Promise<SubmittedTransaction> {
+  private async build(signer: Signer, operations: readonly xdr.Operation[], fee: string) {
     const source = await reach(this.loadAccount(signer.address));
     if (source === null) {
       throw new StellarTransactionError(
@@ -292,13 +511,20 @@ export class StellarClient {
       );
     }
 
-    const transaction = new TransactionBuilder(source, {
-      fee: BASE_FEE,
-      networkPassphrase: TESTNET_PASSPHRASE,
-    })
-      .addOperation(operation)
-      .setTimeout(TIMEOUT_SECONDS)
-      .build();
+    const builder = new TransactionBuilder(source, { fee, networkPassphrase: TESTNET_PASSPHRASE });
+    for (const operation of operations) {
+      builder.addOperation(operation);
+    }
+    return builder.setTimeout(TIMEOUT_SECONDS).build();
+  }
+
+  private async submit(
+    signer: Signer,
+    operation: xdr.Operation,
+    contractErrors: ContractErrors = {},
+    wrongSigner = 'Another account has to approve this transaction.',
+  ): Promise<SubmittedTransaction> {
+    const transaction = await this.build(signer, [operation], BASE_FEE);
 
     // Simulation adds the resource footprint and fee, and catches most failures
     // before the payer is asked to sign.
@@ -332,6 +558,7 @@ export class StellarClient {
    */
   private async sendAndConfirm(
     transaction: ReturnType<typeof TransactionBuilder.fromXDR>,
+    operationErrors: OperationErrors = {},
   ): Promise<SubmittedTransaction> {
     const hash = Buffer.from(transaction.hash()).toString('hex');
     const expiresAt = Number(
@@ -369,11 +596,11 @@ export class StellarClient {
           };
         }
         if (result.status === Api.GetTransactionStatus.FAILED) {
-          throw new StellarTransactionError(
+          const [code, message] = operationErrors[failedOperation(result.resultXdr) ?? ''] ?? [
             'REJECTED',
             'The transaction failed on Stellar. No money moved.',
-            hash,
-          );
+          ];
+          throw new StellarTransactionError(code, message, hash);
         }
         // Ledgers past the time limit exist and none holds it, so none ever will.
         if (result.latestLedgerCloseTime > expiresAt) {
