@@ -137,11 +137,13 @@ jobs:
       - name: Build contract WASM
         run: stellar contract build --locked
 
-      - name: Compare the build with the published contract
+      - name: Compare the builds with the published contracts
         run: |
-          built=$(find target -name muxledger_treasury.wasm -path '*release*' -not -path '*deps*' | head -1)
-          sha256sum "$built" artifacts/muxledger_treasury.wasm
-          cmp "$built" artifacts/muxledger_treasury.wasm
+          for name in muxledger_treasury.wasm muxledger_cctp_receiver.wasm; do
+            built=$(find target -name "$name" -path '*release*' -not -path '*deps*' | head -1)
+            sha256sum "$built" "artifacts/$name"
+            cmp "$built" "artifacts/$name"
+          done
 
   secrets:
     name: Scan for secrets

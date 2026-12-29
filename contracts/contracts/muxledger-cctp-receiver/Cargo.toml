@@ -1,0 +1,17 @@
+[package]
+name = "muxledger-cctp-receiver"
+version = "1.0.0"
+edition = "2021"
+publish = false
+rust-version = "1.91.0"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["hazmat-address"] }
+stellar-strkey = { version = "1.0.0", default-features = false }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["hazmat-address", "testutils"] }
