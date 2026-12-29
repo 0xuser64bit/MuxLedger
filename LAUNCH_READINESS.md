@@ -8,7 +8,7 @@ Nothing is marked done without a check that can be repeated.
 - **Status:** released on testnet on 25 December 2026, `main` at `8a2c1c1`. Not ready for
   real money, and not meant to be; see [Open](#open). The second pass below was
   released on 27 December 2026, `main` at `996cc61`, on the site and on the server.
-  The third pass is finished and **not released yet**.
+  The third pass was released on 29 December 2026, `main` at `35f806d`, on both.
 
 ## Third pass
 
@@ -45,6 +45,24 @@ Run on 29 December 2026 on macOS.
 | `pnpm contracts:check`                           | Passed, 19 tests; both WASM files equal the committed ones                         |
 | `pnpm audit --prod`                              | No known vulnerabilities                                                           |
 | The server image                                 | Its install and build steps ran in an empty folder. The image itself was not built |
+
+### Released
+
+29 December 2026, on the live VM and site.
+
+| Step                                     | Result                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rehearsal on a copy of the live database | Customers, invoices, addresses and payments the same as before, balanced                                                                                                                                                                                                                                                                                                                                                    |
+| Backup, update and start on the VM       | API down for 7 seconds, no warnings in the logs                                                                                                                                                                                                                                                                                                                                                                             |
+| Receiver for the live treasury           | [`CDCYDH2I…CG3L`](https://stellar.expert/explorer/testnet/contract/CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L), its code equals the committed build                                                                                                                                                                                                                                                           |
+| Merge                                    | After all five CI checks passed, with Firefox. The browser job hung while downloading browsers and was run again                                                                                                                                                                                                                                                                                                            |
+| Payments on the live site                | [XLM](https://stellar.expert/explorer/testnet/tx/ff822a671f4fff525bc555e2db3c9f4de6074de380bbc2ee6df3d48b846f67c7) in 8.6 s, [USDC](https://stellar.expert/explorer/testnet/tx/424349cab18b00ff6161e80f67519b826b7711b3b313bd00e1c92872efe04198), and [USDC from Base](https://stellar.expert/explorer/testnet/tx/e3aa559b0d21b807c174e100c4b5493062b84c6a3c388c99421f48f046308e4c) in 47 s. Both books balanced afterwards |
+
+### Needs the owner
+
+| What                                        | Why                                                                                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| A USDC trustline on the live payout account | Without it, settling USDC on the live site is refused and the money stays in the treasury |
 
 ### Not shown
 

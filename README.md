@@ -190,8 +190,18 @@ The live site uses this treasury. Every hash opens on Stellar Expert.
 | Refund of the extra 11.50    | [`4394ed53…2fc2`](https://stellar.expert/explorer/testnet/tx/4394ed5389d2460bd1a308eab665f58d1f615358bfe9f7fa7988b0c0701c2fc2)                                          |
 | Settlement by a stranger     | [`7af312c3…5bea`](https://stellar.expert/explorer/testnet/tx/7af312c37064f3d4b18a2c2e4e0ac6a42c9cbeb742644eb63f82e00688755bea)                                          |
 | Payment to an unknown number | [`5e63bbaa…5311`](https://stellar.expert/explorer/testnet/tx/5e63bbaab9699711a25532e464202c7c31ddcc45242d9961a256ab18cc125311)                                          |
+| TRY-3DUXHV, 25 USDC, paid    | [`424349ca…4198`](https://stellar.expert/explorer/testnet/tx/424349cab18b00ff6161e80f67519b826b7711b3b313bd00e1c92872efe04198)                                          |
 
-The same flow in Circle's testnet USDC, on a treasury of its own:
+And an invoice for 25 USDC on the same treasury, paid from Base on the live site. It was
+paid on Stellar 11 seconds after the USDC was burned on Base:
+
+| What                      | Where                                                                                                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Receiver contract         | [`CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L`](https://stellar.expert/explorer/testnet/contract/CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L) |
+| Burned on Base Sepolia    | [`0xc8ae8715…ca3f`](https://sepolia.basescan.org/tx/0xc8ae87154a4b80d76e76f84706871533772c805a39afd85f63cc930f4b4aca3f)                                                 |
+| TRY-4QM9Z3, 25 USDC, paid | [`e3aa559b…8e4c`](https://stellar.expert/explorer/testnet/tx/e3aa559b0d21b807c174e100c4b5493062b84c6a3c388c99421f48f046308e4c)                                          |
+
+Refunds and settlements in Circle's testnet USDC, on a treasury of its own:
 
 | What                         | Where                                                                                                                           |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -201,21 +211,14 @@ The same flow in Circle's testnet USDC, on a treasury of its own:
 | Refund of the extra 0.115    | [`f8a785e3…22b4e`](https://stellar.expert/explorer/testnet/tx/f8a785e33a6a5747fe4b56d7c9127534393e8fbabf5afc0eff0f4bfb0dc22b4e) |
 | Settlement by a stranger     | [`0eaea9a7…0968`](https://stellar.expert/explorer/testnet/tx/0eaea9a749d6cf50c9e66d8a10ed58e4a30206de88ca40a6601b438d15810968)  |
 
-An invoice on Stellar paid with USDC from Base, 8.5 seconds after it was burned there:
-
-| What                            | Where                                                                                                                          |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Burned on Base Sepolia          | [`0xa87a8b73…7ab4`](https://sepolia.basescan.org/tx/0xa87a8b73f2af8da81991a1b27c934128a72da662721649fa087e7c2288827ab4)        |
-| Delivered and paid on Stellar   | [`2de64ebb…e309`](https://stellar.expert/explorer/testnet/tx/2de64ebb1c58aad1a68f53eb923038f31e0a0eddd48c6f128f83ac446f4de309) |
-| The contract that received it   | [`CAAF7CKK…NICAN`](https://stellar.expert/explorer/testnet/contract/CAAF7CKK7NBG4HP4HUTKW6Q4NMCY4QZFQP5EPFIJCECOCKATBO6NICAN)  |
-| The treasury it passed it on to | [`CC7JWF2R…WTJX5`](https://stellar.expert/explorer/testnet/contract/CC7JWF2R66UHDGXKQNHQDDPX3EFWYNVBSR5AY477FNAO64474KXWTJX5)  |
-
 ![The Books page of another USDC run: 7 received, 2 settled, 5 refunded, and the books match the chain.](assets/books-usdc.png)
 
 The customer names are made up. The payments are ours, sent from test accounts to
 show the product. The contract's code hash is
 `2be877d264a1692b1931b6460474aa90e7a0e3203b4f58a363eac570a3d603e1`, the same as
 [`contracts/artifacts/muxledger_treasury.wasm`](contracts/artifacts/muxledger_treasury.wasm).
+The receiver's is `a0072e489bbae24feda0d8c4a2c7be2687c95a536b4edfa11f8da22b73988a26`, the same as
+[`contracts/artifacts/muxledger_cctp_receiver.wasm`](contracts/artifacts/muxledger_cctp_receiver.wasm).
 
 ## Webhooks
 
