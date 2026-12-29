@@ -3,7 +3,7 @@
 **Give every invoice its own Stellar address, and prove the books match the chain.**
 
 [Try it live](https://muxledger-sigma.vercel.app) (no wallet, no signup) ·
-[Run it yourself](#run-it-yourself) ·
+[How to run](#how-to-run) ·
 [Proof on testnet](#proof-on-testnet) ·
 [Limits](#limits)
 
@@ -18,14 +18,19 @@ business controls. When money lands, the right invoice is marked paid, and the
 total is compared with the balance the chain reports.
 
 **Who it is for:** businesses, marketplaces and payment companies that bill many
-customers in XLM or a Stellar stablecoin and reconcile by hand today.
+customers in USDC, XLM or another Stellar asset and reconcile by hand today. Their
+customers can also pay in USDC from Base.
 
 ## Try it in one minute
 
-1. Open the [live site](https://muxledger-sigma.vercel.app) and create an invoice.
+1. Open the [live site](https://muxledger-sigma.vercel.app) and create an invoice
+   in XLM or USDC.
 2. Press **Pay with a free test account**. Your browser makes a testnet account
-   and signs a real payment. Try paying half, or too much.
-3. Watch the invoice fill once the network confirms, usually within ten seconds.
+   and signs a real payment. For USDC it first buys some with free XLM, on
+   Stellar's own exchange. Try paying half, or too much.
+   A USDC invoice can also be paid **from Base**: choose it under "Pay from". The
+   test account needs no wallet or faucet there either, and takes about a minute.
+3. Watch the invoice fill once Stellar confirms, usually within 20 seconds.
 4. Open the console and press **Settle now** on the Books page. You are a
    stranger to this contract, and it still works, because the contract decides
    where the money goes.
@@ -36,7 +41,7 @@ customers in XLM or a Stellar stablecoin and reconcile by hand today.
   W... address = treasury contract + a number that belongs to one invoice
         │
         ▼
-  Payer sends XLM. Stellar's asset contract credits the treasury and
+  Payer sends USDC or XLM. The asset's contract credits the treasury and
   publishes the number (CAP-84, live since Protocol 30).
         │
         ▼
@@ -52,6 +57,16 @@ customers in XLM or a Stellar stablecoin and reconcile by hand today.
 - **Books that check themselves.** After every read, the worker asks the chain
   for the treasury's balance. If it differs from the recorded payments by one
   base unit, the console says so.
+- **Several assets, never added up.** One treasury takes USDC and XLM side by
+  side. Each has its own reader, totals and books. A payment in one asset cannot
+  pay an invoice in the other.
+- **Paid from another chain, matched the same way.** A payer on Base burns USDC
+  there through Circle's CCTP, with the invoice's number in the message. Circle's
+  own forwarder cannot pay a `W...` address, so a small contract of ours
+  [receives the USDC](contracts/README.md#receiver-for-payments-from-other-chains)
+  and passes it on to that address in the same transaction. From there it is a
+  payment like any other. If the payer closes the page halfway, it offers to finish
+  the payment when they come back.
 - **Settling needs no key.** Anyone may call `settle`. The payout address is
   stored in the contract, so no server has to hold a key that can move money.
 - **Refunds happen once.** The admin signs a refund in their own wallet, and the
@@ -61,7 +76,7 @@ customers in XLM or a Stellar stablecoin and reconcile by hand today.
 
 ![The Books page: the bar for what MuxLedger recorded and the bar for what the chain reports have the same length.](assets/books.png)
 
-## Run it yourself
+## How to run
 
 You need [Node.js 26](https://nodejs.org) and pnpm 12.18. No wallet, no Rust, no
 accounts and no configuration.
@@ -74,8 +89,9 @@ pnpm demo
 ```
 
 In about a minute, `pnpm demo` deploys **your own** treasury contract to Stellar
-testnet, creates four invoices, pays three of them from new accounts, sends one
-payment to an address nobody issued, and starts the app on
+testnet, and the one that receives payments from Base, creates five invoices, pays four of them from new accounts, one in
+Circle's testnet USDC, sends one payment to an address nobody issued, and starts
+the app on
 <http://localhost:3000>. It prints a link for every transaction and the operator
 password. It needs ports 3000 and 3001. Your data stays in `.demo/`. If you come
 back after a week, remove that folder first, because Stellar's public RPC will
@@ -91,13 +107,19 @@ This runs against testnet with a fresh contract and checks that:
 
 - the recorded payments equal the on-chain balance
 - invoices end up paid, overpaid, partial and unpaid
+- an invoice in Circle's testnet USDC is paid and settled, with books of its own
 - a refund corrects the invoice, cannot be repeated, and cannot be made by a stranger
 - a stranger can settle, and the money goes to the stored address
 - every webhook arrives once with a valid signature
 
-`pnpm demo:check --stablecoin` does the same in a dollar it issues for the run. Set
-`USDC_FUNDER_SECRET` to a testnet account that holds a few USDC from
-[Circle's faucet](https://faucet.circle.com) to run it in USDC.
+`pnpm demo:check --stablecoin` does the same with a dollar it issues for the run as
+the main asset. It also checks a payment from the asset's own issuer, and that
+settling waits until the payout account accepts the asset.
+
+`pnpm demo:check --base` also pays an invoice with USDC that is on Base Sepolia. It
+moves the USDC there first, burns it, has Circle sign that, and delivers it on
+Stellar. This needs Circle, Base and a public bundler to be up, so it is not part of
+the plain check.
 
 The offline checks:
 
@@ -179,6 +201,15 @@ The same flow in Circle's testnet USDC, on a treasury of its own:
 | Refund of the extra 0.115    | [`f8a785e3…22b4e`](https://stellar.expert/explorer/testnet/tx/f8a785e33a6a5747fe4b56d7c9127534393e8fbabf5afc0eff0f4bfb0dc22b4e) |
 | Settlement by a stranger     | [`0eaea9a7…0968`](https://stellar.expert/explorer/testnet/tx/0eaea9a749d6cf50c9e66d8a10ed58e4a30206de88ca40a6601b438d15810968)  |
 
+An invoice on Stellar paid with USDC from Base, 8.5 seconds after it was burned there:
+
+| What                            | Where                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Burned on Base Sepolia          | [`0xa87a8b73…7ab4`](https://sepolia.basescan.org/tx/0xa87a8b73f2af8da81991a1b27c934128a72da662721649fa087e7c2288827ab4)        |
+| Delivered and paid on Stellar   | [`2de64ebb…e309`](https://stellar.expert/explorer/testnet/tx/2de64ebb1c58aad1a68f53eb923038f31e0a0eddd48c6f128f83ac446f4de309) |
+| The contract that received it   | [`CAAF7CKK…NICAN`](https://stellar.expert/explorer/testnet/contract/CAAF7CKK7NBG4HP4HUTKW6Q4NMCY4QZFQP5EPFIJCECOCKATBO6NICAN)  |
+| The treasury it passed it on to | [`CC7JWF2R…WTJX5`](https://stellar.expert/explorer/testnet/contract/CC7JWF2R66UHDGXKQNHQDDPX3EFWYNVBSR5AY477FNAO64474KXWTJX5)  |
+
 ![The Books page of another USDC run: 7 received, 2 settled, 5 refunded, and the books match the chain.](assets/books-usdc.png)
 
 The customer names are made up. The payments are ours, sent from test accounts to
@@ -213,7 +244,8 @@ curl -X POST "$API/v1/invoices" \
   -d '{"customerId":"…","reference":"INV-1","amountMinor":"125000000","issueAddress":true}'
 ```
 
-Send your customer `<web app>/pay/<invoice id>`, or put the address in your own page.
+Add `"assetContractId"` to bill in another asset that the deployment accepts. Send
+your customer `<web app>/pay/<invoice id>`, or put the address in your own page.
 
 [`docs/openapi.json`](docs/openapi.json) describes the routes and webhooks in the
 OpenAPI format. A test compares it with what the API really sends.
@@ -226,7 +258,7 @@ strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 | `/v1/customers`, `/v1/invoices`, `/v1/destinations` | Create, list and show customers, invoices and addresses |
 | `GET /v1/payments`                                  | List payments by invoice, customer, address or no owner |
 | `GET /v1/checkout/:id`                              | What a payer may see of an invoice                      |
-| `GET /v1/books`                                     | Compare the records with the chain, show the treasury   |
+| `GET /v1/books`                                     | Compare one asset's records with the chain              |
 | `GET /v1/webhooks/deliveries`, `POST …/:id/retry`   | List webhooks, send one again that gave up              |
 | `GET /v1/status`, `GET /v1/metrics`                 | How far the chain has been read, metrics for Prometheus |
 | `GET /v1/operator/*`                                | Search, totals and exports for the console              |
@@ -234,14 +266,15 @@ strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 
 ## Code
 
-| Path                                   | What is there                                                       |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| [`contracts`](contracts)               | The treasury contract in Rust, with tests and deployment notes      |
-| [`packages/stellar`](packages/stellar) | Everything that touches the Stellar SDK: addresses, events, signing |
-| [`packages/domain`](packages/domain)   | Exact amounts and invoice status                                    |
-| [`apps/api`](apps/api)                 | API, chain reader and webhook sender on SQLite                      |
-| [`apps/web`](apps/web)                 | Landing page, checkout and operator console                         |
-| [`scripts/demo.ts`](scripts/demo.ts)   | `pnpm demo` and `pnpm demo:check`                                   |
+| Path                                   | What is there                                                                            |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`contracts`](contracts)               | The treasury and the receiver for other chains, in Rust, with tests and deployment notes |
+| [`packages/stellar`](packages/stellar) | Everything that touches the Stellar SDK: addresses, events, signing                      |
+| [`packages/base`](packages/base)       | Paying from Base: Circle's CCTP, browser wallets and the test account                    |
+| [`packages/domain`](packages/domain)   | Exact amounts and invoice status                                                         |
+| [`apps/api`](apps/api)                 | API, chain reader and webhook sender on SQLite                                           |
+| [`apps/web`](apps/web)                 | Landing page, checkout and operator console                                              |
+| [`scripts/demo.ts`](scripts/demo.ts)   | `pnpm demo` and `pnpm demo:check`                                                        |
 
 [Architecture](docs/architecture.md) explains the design decisions.
 [Security](SECURITY.md) covers the threat model and invariants.
@@ -249,15 +282,22 @@ strings of base units (1 XLM is `"10000000"`), so nothing is rounded.
 ## Limits
 
 - **Testnet only, and not audited.** Do not put real money in this contract.
-- One business, one contract and one asset per deployment. There is one operator
-  password and there are no user roles.
-- The payer's wallet must support `W...` addresses. Many do not yet.
-- The live site takes XLM. USDC works the same way and was tested on testnet, but
-  the payout account must add a trustline for it first. Until then settling is
-  refused and the money stays in the contract.
+- One business and one contract per deployment. There is one operator password and
+  there are no user roles.
+- The payer's wallet must support `W...` addresses. Many do not yet. A payer on Base
+  needs no Stellar wallet at all.
+- Before an asset other than XLM can be settled, the payout account must add a
+  trustline for it. Until then settling is refused and the money stays in the
+  contract.
 - Paying and refunding with the Varial wallet (formerly Freighter) was tested on
   testnet with a stand-in that speaks its message format, not with the extension
   itself.
+- Paying from Base works for Circle's USDC only. The payer's browser delivers the
+  payment on Stellar with a throwaway testnet account; on mainnet somebody has to pay
+  that fee. The console names Circle as the sender, not the payer's address on Base,
+  and a refund goes to an address on Stellar.
+- The path with a browser wallet on Base was tested with a stand-in, not with a real
+  wallet. The test account on Base was used for every payment shown here.
 - Some assets let their issuer claw funds back, also from this contract. The books
   record it, but nothing prevents it.
 - Changing the payout address takes effect at once. A production version should
