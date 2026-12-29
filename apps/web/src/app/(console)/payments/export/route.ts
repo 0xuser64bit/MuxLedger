@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const OWNERS = { invoice: 'Invoice', customer: 'Customer', unmatched: 'No owner' } as const;
 
 export async function GET(request: NextRequest): Promise<Response> {
-  const { api, asset } = await loadConsoleContext();
+  const { api, assets } = await loadConsoleContext();
   const filters = parsePaymentFilters(Object.fromEntries(request.nextUrl.searchParams));
   try {
     const { items, total } = await api.exportPayments(filters);
@@ -32,19 +32,22 @@ export async function GET(request: NextRequest): Promise<Response> {
         'Transaction',
         'Event',
       ],
-      rows: items.map((payment) => [
-        payment.eventLedgerClosedAt,
-        formatPlainAmount(payment.amountMinor, asset),
-        formatPlainAmount(payment.refundedAmountMinor ?? '0', asset),
-        asset?.code ?? 'base units',
-        OWNERS[paymentAttribution(payment)],
-        payment.customerName,
-        payment.invoiceReference,
-        payment.fromAddress,
-        payment.ledger,
-        payment.txHash,
-        payment.eventId,
-      ]),
+      rows: items.map((payment) => {
+        const asset = assets.of(payment.assetContractId);
+        return [
+          payment.eventLedgerClosedAt,
+          formatPlainAmount(payment.amountMinor, asset),
+          formatPlainAmount(payment.refundedAmountMinor ?? '0', asset),
+          asset?.code ?? 'base units',
+          OWNERS[paymentAttribution(payment)],
+          payment.customerName,
+          payment.invoiceReference,
+          payment.fromAddress,
+          payment.ledger,
+          payment.txHash,
+          payment.eventId,
+        ];
+      }),
     });
   } catch (error) {
     return csvFailure(safePageError(error));

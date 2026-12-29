@@ -17,6 +17,7 @@ import {
   paymentProgressPercent,
 } from '../../../lib/amount';
 import type { InvoiceStatus } from '../../../lib/api-client';
+import { formatTotals } from '../../../lib/asset-totals';
 import {
   buildPageHref,
   buildQueryString,
@@ -53,7 +54,7 @@ export default async function InvoicesPage({
 }: {
   readonly searchParams: SearchParams;
 }) {
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, assets, readOnly } = await loadConsoleContext();
   const params = await searchParams;
   const queryParams = parseInvoiceFilters(params);
   const { customerId } = queryParams;
@@ -145,13 +146,18 @@ export default async function InvoicesPage({
             {pluralize(data.total, 'invoice')}
           </span>
           <span>
-            Expected <strong>{formatAmount(data.totals.expectedAmountMinor, asset)}</strong>
+            Expected{' '}
+            <strong>{formatTotals(data.byAsset, 'expectedAmountMinor', assets).join(' + ')}</strong>
           </span>
           <span>
-            Received <strong>{formatAmount(data.totals.receivedAmountMinor, asset)}</strong>
+            Received{' '}
+            <strong>{formatTotals(data.byAsset, 'receivedAmountMinor', assets).join(' + ')}</strong>
           </span>
           <span>
-            Outstanding <strong>{formatAmount(data.totals.outstandingAmountMinor, asset)}</strong>
+            Outstanding{' '}
+            <strong>
+              {formatTotals(data.byAsset, 'outstandingAmountMinor', assets).join(' + ')}
+            </strong>
           </span>
         </div>
       ) : null}
@@ -222,13 +228,16 @@ export default async function InvoicesPage({
                         <InvoiceStatusBadge status={invoice.status} />
                       </td>
                       <td data-label="Expected" className={`${ui.num} tnum`}>
-                        {formatAmount(invoice.amountMinor, asset)}
+                        {formatAmount(invoice.amountMinor, assets.of(invoice.assetContractId))}
                       </td>
                       <td data-label="Received" className={`${ui.num} tnum`}>
-                        {formatAmount(invoice.paidAmountMinor, asset)}
+                        {formatAmount(invoice.paidAmountMinor, assets.of(invoice.assetContractId))}
                       </td>
                       <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                        {formatAmount(invoice.outstandingAmountMinor, asset)}
+                        {formatAmount(
+                          invoice.outstandingAmountMinor,
+                          assets.of(invoice.assetContractId),
+                        )}
                       </td>
                       <td data-label="Progress" className={ui.wideOnly}>
                         <div className={styles.progressCell}>

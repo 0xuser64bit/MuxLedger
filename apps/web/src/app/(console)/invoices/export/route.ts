@@ -8,7 +8,7 @@ import { csvFailure, csvResponse } from '../../../../lib/server/csv';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest): Promise<Response> {
-  const { api, asset } = await loadConsoleContext();
+  const { api, assets } = await loadConsoleContext();
   const filters = parseInvoiceFilters(Object.fromEntries(request.nextUrl.searchParams));
   try {
     const { items, total } = await api.exportInvoices(filters);
@@ -26,17 +26,20 @@ export async function GET(request: NextRequest): Promise<Response> {
         'Created at (UTC)',
         'Invoice ID',
       ],
-      rows: items.map((invoice) => [
-        invoice.reference,
-        invoice.customerName,
-        invoice.status,
-        formatPlainAmount(invoice.amountMinor, asset),
-        formatPlainAmount(invoice.paidAmountMinor, asset),
-        formatPlainAmount(invoice.outstandingAmountMinor, asset),
-        asset?.code ?? 'base units',
-        invoice.createdAt,
-        invoice.id,
-      ]),
+      rows: items.map((invoice) => {
+        const asset = assets.of(invoice.assetContractId);
+        return [
+          invoice.reference,
+          invoice.customerName,
+          invoice.status,
+          formatPlainAmount(invoice.amountMinor, asset),
+          formatPlainAmount(invoice.paidAmountMinor, asset),
+          formatPlainAmount(invoice.outstandingAmountMinor, asset),
+          asset?.code ?? 'base units',
+          invoice.createdAt,
+          invoice.id,
+        ];
+      }),
     });
   } catch (error) {
     return csvFailure(safePageError(error));

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 
+import { AmountLines } from '../../../components/amount-lines';
 import { Link } from '../../../components/app-link';
 import { ChevronRightIcon, PlusIcon } from '../../../components/icons';
 import { LoadError } from '../../../components/load-error';
@@ -8,7 +9,8 @@ import { RefreshButton } from '../../../components/refresh-button';
 import { SearchForm } from '../../../components/search-form';
 import { EmptyState, PageHeader, Panel } from '../../../components/ui';
 import ui from '../../../components/ui.module.css';
-import { formatAmount, formatDate } from '../../../lib/amount';
+import { formatDate } from '../../../lib/amount';
+import { formatTotals } from '../../../lib/asset-totals';
 import {
   buildPageHref,
   CONSOLE_PAGE_SIZE,
@@ -32,7 +34,7 @@ export default async function CustomersPage({
 }: {
   readonly searchParams: SearchParams;
 }) {
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, assets, readOnly } = await loadConsoleContext();
   const params = await searchParams;
   const query = (firstParam(params.q) ?? '').trim().slice(0, 100);
   const requestedPage = parsePageParam(firstParam(params.page));
@@ -89,10 +91,14 @@ export default async function CustomersPage({
             {pluralize(data.total, 'customer')}
           </span>
           <span>
-            Received <strong>{formatAmount(data.totals.receivedAmountMinor, asset)}</strong>
+            Received{' '}
+            <strong>{formatTotals(data.byAsset, 'receivedAmountMinor', assets).join(' + ')}</strong>
           </span>
           <span>
-            Outstanding <strong>{formatAmount(data.totals.outstandingAmountMinor, asset)}</strong>
+            Outstanding{' '}
+            <strong>
+              {formatTotals(data.byAsset, 'outstandingAmountMinor', assets).join(' + ')}
+            </strong>
           </span>
         </div>
       ) : null}
@@ -153,10 +159,14 @@ export default async function CustomersPage({
                       {formatCount(customer.invoiceCount)}
                     </td>
                     <td data-label="Received" className={`${ui.num} tnum`}>
-                      {formatAmount(customer.receivedAmountMinor, asset)}
+                      <AmountLines
+                        amounts={formatTotals(customer.byAsset, 'receivedAmountMinor', assets)}
+                      />
                     </td>
                     <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                      {formatAmount(customer.outstandingAmountMinor, asset)}
+                      <AmountLines
+                        amounts={formatTotals(customer.byAsset, 'outstandingAmountMinor', assets)}
+                      />
                     </td>
                     <td data-label="Added" className={ui.wideOnly}>
                       {formatDate(customer.createdAt)}

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Link } from '../../../components/app-link';
 import { Brand } from '../../../components/brand';
 import { QrCode } from '../../../components/qr-code';
-import { assetDisplayConfig, loadOperatorEnv } from '../../../config/env';
+import { assetBook, loadOperatorEnv } from '../../../config/env';
 import { isApiClientError, type Checkout } from '../../../lib/api-client';
 import { isUuid } from '../../../lib/ids';
 import { createOperatorApiClient } from '../../../lib/server/operator-api';
@@ -21,10 +21,12 @@ export const metadata: Metadata = {
 
 export default async function CheckoutPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ readonly id: string }>;
+  readonly searchParams: Promise<{ readonly base?: string | string[] }>;
 }) {
-  const { id } = await params;
+  const [{ id }, { base }] = await Promise.all([params, searchParams]);
   if (!isUuid(id)) {
     notFound();
   }
@@ -49,8 +51,10 @@ export default async function CheckoutPage({
       </header>
       <CheckoutView
         initial={checkout}
-        asset={assetDisplayConfig(env)}
+        asset={assetBook(env).of(checkout.assetContractId)}
         qrCode={<QrCode value={checkout.address} label="QR code of the payment address" />}
+        cctpReceiverId={env.CCTP_RECEIVER_ID ?? null}
+        burnToFinish={typeof base === 'string' ? base : null}
         consoleHref={env.DEMO_READ_ONLY_ENABLED ? `/demo?next=/invoices/${checkout.id}` : null}
       />
     </div>

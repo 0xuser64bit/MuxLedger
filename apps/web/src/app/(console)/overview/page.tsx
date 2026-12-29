@@ -1,8 +1,10 @@
+import { AmountLines } from '../../../components/amount-lines';
 import { Link } from '../../../components/app-link';
 import { BooksBars, BooksVerdict } from '../../../components/books-bars';
 import { PlusIcon } from '../../../components/icons';
 import { LoadError } from '../../../components/load-error';
 import { RefreshButton } from '../../../components/refresh-button';
+import { Sender } from '../../../components/sender';
 import {
   EmptyState,
   InvoiceStatusBadge,
@@ -13,9 +15,12 @@ import {
   TextLink,
 } from '../../../components/ui';
 import ui from '../../../components/ui.module.css';
-import { formatAmount, formatRelativeTime, truncateMiddle } from '../../../lib/amount';
+import { formatAmount, formatRelativeTime } from '../../../lib/amount';
 import type { Books, OperatorStatus, Overview } from '../../../lib/api-client';
+import { formatTotals } from '../../../lib/asset-totals';
+import { worstBooks } from '../../../lib/books';
 import {
+  buildQueryString,
   formatCount,
   paymentAttribution,
   pluralize,
@@ -39,24 +44,29 @@ const FIRST_STEPS = [
 ] as const;
 
 export default async function OverviewPage() {
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, env, assets, readOnly } = await loadConsoleContext();
 
   let overview: Overview;
   let status: OperatorStatus;
-  let books: Books;
+  let mainBooks: Books;
+  let moreBooks: Books[];
   try {
-    [overview, status, books] = await Promise.all([
+    [overview, status, mainBooks, ...moreBooks] = await Promise.all([
       api.getOverview(),
       api.getStatus(),
       api.getBooks(),
+      ...assets.more.map(({ contractId }) => api.getBooks(contractId)),
     ]);
   } catch (caught) {
     return <LoadError title="Overview" error={caught} />;
   }
 
   const nowMs = Date.now();
-  const { counts, totals, recentPayments, attentionInvoices } = overview;
+  const { counts, byAsset, recentPayments, attentionInvoices } = overview;
   const ingestion = summarizeIngestion(status, nowMs);
+  const lastPolledAt = ingestion.stream.cursor?.lastPolledAt;
+  const worst = worstBooks([mainBooks, ...moreBooks]);
+  const worstListed = assets.more.find(({ contractId }) => contractId === worst.assetContractId);
   const isNew = counts.invoices === 0 && counts.payments === 0;
 
   return (
@@ -89,10 +99,20 @@ export default async function OverviewPage() {
         </ol>
       ) : (
         <Panel className={styles.booksPanel}>
-          <BooksVerdict books={books} />
-          <BooksBars books={books} asset={asset} />
+          <BooksVerdict books={worst} />
+          {[mainBooks, ...moreBooks.filter(({ ledger }) => ledger.paymentsMinor !== '0')].map(
+            (books) => (
+              <BooksBars
+                key={books.assetContractId}
+                books={books}
+                asset={assets.of(books.assetContractId)}
+              />
+            ),
+          )}
           <div>
-            <TextLink href="/books">Open the books</TextLink>
+            <TextLink href={`/books${buildQueryString({ asset: worstListed?.code })}`}>
+              Open the books
+            </TextLink>
           </div>
         </Panel>
       )}
@@ -102,7 +122,9 @@ export default async function OverviewPage() {
           <dt>
             <Link href="/invoices">Still to collect</Link>
           </dt>
-          <dd className="tnum">{formatAmount(totals.outstandingAmountMinor, asset)}</dd>
+          <dd className="tnum">
+            <AmountLines amounts={formatTotals(byAsset, 'outstandingAmountMinor', assets)} />
+          </dd>
           <dd className={styles.factNote}>{pluralize(counts.openInvoices, 'open invoice')}</dd>
         </div>
         <div className={styles.fact}>
@@ -124,8 +146,8 @@ export default async function OverviewPage() {
             {ingestion.label}
           </dd>
           <dd className={styles.factNote}>
-            {status.ingestion.cursor?.lastPolledAt
-              ? `Last read ${formatRelativeTime(status.ingestion.cursor.lastPolledAt, nowMs)}`
+            {lastPolledAt
+              ? `Last read ${formatRelativeTime(lastPolledAt, nowMs)}`
               : 'No read recorded'}
           </dd>
         </div>
@@ -180,15 +202,16 @@ export default async function OverviewPage() {
                         )}
                       </td>
                       <td data-label="From">
-                        <span className={ui.cellMono} title={payment.fromAddress}>
-                          {truncateMiddle(payment.fromAddress, 4, 4)}
-                        </span>
+                        <Sender
+                          address={payment.fromAddress}
+                          cctpReceiverId={env.CCTP_RECEIVER_ID}
+                        />
                       </td>
                       <td data-label="When">
                         {formatRelativeTime(payment.eventLedgerClosedAt, nowMs)}
                       </td>
                       <td data-label="Amount" className={`${ui.num} ${ui.cellStrong}`}>
-                        {formatAmount(payment.amountMinor, asset)}
+                        {formatAmount(payment.amountMinor, assets.of(payment.assetContractId))}
                       </td>
                     </tr>
                   ))}
@@ -222,7 +245,11 @@ export default async function OverviewPage() {
                     <span className={styles.invoiceListRight}>
                       <InvoiceStatusBadge status={invoice.status} />
                       <span className={`${styles.invoiceListAmount} tnum`}>
-                        {formatAmount(invoice.outstandingAmountMinor, asset)} due
+                        {formatAmount(
+                          invoice.outstandingAmountMinor,
+                          assets.of(invoice.assetContractId),
+                        )}{' '}
+                        due
                       </span>
                     </span>
                   </Link>

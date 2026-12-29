@@ -6,12 +6,7 @@ import { Brand } from '../../components/brand';
 import { ExplorerLink } from '../../components/explorer-link';
 import { ExternalLinkIcon } from '../../components/icons';
 import ui from '../../components/ui.module.css';
-import {
-  assetDisplayConfig,
-  loadOperatorEnv,
-  type AssetDisplayConfig,
-  type OperatorEnv,
-} from '../../config/env';
+import { assetBook, loadOperatorEnv, type AssetBook, type OperatorEnv } from '../../config/env';
 import {
   formatAmount,
   formatDate,
@@ -20,7 +15,7 @@ import {
   sumDecimalStrings,
 } from '../../lib/amount';
 import type { Books } from '../../lib/api-client';
-import { summarizeBooks } from '../../lib/books';
+import { summarizeBooks, worstBooks } from '../../lib/books';
 import { stellarExpertContractUrl, stellarExpertTxUrl } from '../../lib/console';
 import {
   GRAIN_COUNTS,
@@ -91,15 +86,23 @@ webhook-signature: v1,…
   "data": { "reference": "INV-2101", … } }`;
 
 /** Shown only where the read-only demo already makes this data public. */
-async function loadLiveBooks(env: OperatorEnv | null): Promise<Books | null> {
-  if (!env?.DEMO_READ_ONLY_ENABLED) {
-    return null;
+async function loadLiveBooks(
+  env: OperatorEnv | null,
+  assets: AssetBook | null,
+): Promise<readonly Books[]> {
+  if (!env?.DEMO_READ_ONLY_ENABLED || assets === null) {
+    return [];
   }
+  const api = createOperatorApiClient(env);
   try {
-    return await createOperatorApiClient(env).getBooks();
+    const books = await Promise.all([
+      api.getBooks(),
+      ...assets.more.map(({ contractId }) => api.getBooks(contractId)),
+    ]);
+    return books.filter(({ ledger }) => ledger.paymentsMinor !== '0');
   } catch {
     // The page still explains the product when the API is down.
-    return null;
+    return [];
   }
 }
 
@@ -128,18 +131,21 @@ function outcome({ amountMinor, paidMinor }: ReplayedInvoice): string {
 }
 
 function LiveBooks({
-  books,
-  asset,
+  books: [first, ...rest],
+  assets,
 }: {
-  readonly books: Books;
-  readonly asset: AssetDisplayConfig | null;
+  readonly books: readonly [Books, ...Books[]];
+  readonly assets: AssetBook;
 }) {
-  const { headline, receivedMinor } = summarizeBooks(books);
+  const books = [first, ...rest];
+  const received = books
+    .map((one) => formatAmount(summarizeBooks(one).receivedMinor, assets.of(one.assetContractId)))
+    .join(' and ');
+  const { headline } = summarizeBooks(worstBooks([first, ...rest]));
   return (
     <span>
-      This site&apos;s contract has taken in {formatAmount(receivedMinor, asset)} by now. {headline}
-      .{' '}
-      <ExplorerLink href={stellarExpertContractUrl(books.contractId)}>
+      This site&apos;s contract has taken in {received} by now. {headline}.{' '}
+      <ExplorerLink href={stellarExpertContractUrl(first.contractId)}>
         Look up the contract
       </ExplorerLink>
     </span>
@@ -148,8 +154,8 @@ function LiveBooks({
 
 export default async function LandingPage() {
   const env = safeEnv();
-  const asset = env && assetDisplayConfig(env);
-  const books = await loadLiveBooks(env);
+  const assets = env && assetBook(env);
+  const [books, ...moreBooks] = await loadLiveBooks(env, assets);
   const consoleHref = env?.DEMO_READ_ONLY_ENABLED ? '/demo' : '/login';
 
   return (
@@ -173,7 +179,13 @@ export default async function LandingPage() {
                 marks the right invoice paid, and checks its books against the chain.
               </p>
               {env?.SANDBOX_ENABLED ? (
-                <SandboxForm assetCode={asset?.code ?? ''} />
+                <SandboxForm
+                  assets={[
+                    { code: assets?.main?.code ?? '', contractId: '' },
+                    ...(assets?.more ?? []),
+                  ]}
+                  payFromBase={env.CCTP_RECEIVER_ID !== undefined}
+                />
               ) : (
                 <a href={consoleHref} className={`${ui.btn} ${ui.btnSecondary} ${styles.cta}`}>
                   Open the console
@@ -263,9 +275,7 @@ export default async function LandingPage() {
               <span>
                 Ledger {groupDecimalString(String(REPLAY.ledger))}, {formatDate(REPLAY.closedAt)}.
               </span>
-              {books && BigInt(books.ledger.paymentsMinor) > 0n ? (
-                <LiveBooks books={books} asset={asset} />
-              ) : null}
+              {books && assets ? <LiveBooks books={[books, ...moreBooks]} assets={assets} /> : null}
             </p>
           </section>
 
@@ -441,7 +451,7 @@ export default async function LandingPage() {
               <div className={styles.closingSide}>
                 <p className={styles.lede}>
                   {env?.SANDBOX_ENABLED
-                    ? 'Your browser makes a free test account and signs a real testnet payment. The invoice fills when it lands, usually within ten seconds.'
+                    ? 'Your browser makes a free test account and signs a real testnet payment. The invoice fills when it lands, usually within 20 seconds.'
                     : 'The console shows every invoice, payment and address, and the books they add up to.'}
                 </p>
                 <div className={styles.closingActions}>
@@ -469,7 +479,7 @@ export default async function LandingPage() {
       <footer className={styles.footer}>
         <p>Live on Stellar testnet. Open source, from the contract to this page.</p>
         <p className={styles.footerLinks}>
-          <a href={`${SOURCE_URL}#run-it-yourself`}>Run it yourself</a>
+          <a href={`${SOURCE_URL}#how-to-run`}>Run it yourself</a>
           <Link href="/login">Operator sign in</Link>
         </p>
       </footer>

@@ -10,6 +10,7 @@ import { IssueDestinationButton } from '../../../../components/forms/issue-desti
 import { LoadError } from '../../../../components/load-error';
 import { QrCode } from '../../../../components/qr-code';
 import { RefundButton } from '../../../../components/refund-button';
+import { Sender } from '../../../../components/sender';
 import {
   BackLink,
   EmptyState,
@@ -30,7 +31,6 @@ import {
   paymentProgressLabel,
   paymentProgressPercent,
   subtractDecimalStrings,
-  truncateMiddle,
 } from '../../../../lib/amount';
 import {
   isApiClientError,
@@ -64,7 +64,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, env, assets, readOnly } = await loadConsoleContext();
 
   let invoice: Invoice;
   let customer: Customer;
@@ -87,6 +87,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
     );
   }
 
+  const asset = assets.of(invoice.assetContractId);
   const percent = paymentProgressPercent(invoice.paidAmountMinor, invoice.amountMinor);
   const percentLabel = paymentProgressLabel(invoice.paidAmountMinor, invoice.amountMinor);
   const isOverpaid = invoice.status === 'overpaid';
@@ -206,9 +207,10 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                           </div>
                         </td>
                         <td data-label="From">
-                          <span className={ui.cellMono} title={payment.fromAddress}>
-                            {truncateMiddle(payment.fromAddress, 4, 4)}
-                          </span>
+                          <Sender
+                            address={payment.fromAddress}
+                            cctpReceiverId={env.CCTP_RECEIVER_ID}
+                          />
                         </td>
                         <td data-label="Ledger">
                           <div className={ui.cellStack}>
@@ -235,6 +237,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                                     : payment.amountMinor
                                 }
                                 treasuryId={payment.contractId}
+                                fromAnotherChain={payment.fromAddress === env.CCTP_RECEIVER_ID}
                                 asset={asset}
                               />
                             ) : null}

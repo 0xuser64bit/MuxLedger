@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 
-import { isApiClientError, type ApiClient } from '../api-client';
+import { isApiClientError, type ApiClient, type CreateInvoiceInput } from '../api-client';
 
 const SANDBOX_CUSTOMER_REF = 'sandbox';
 /** Total across all visitors. Stops the public form from filling the disk. */
@@ -40,12 +40,15 @@ async function sandboxCustomerId(api: ApiClient): Promise<string> {
 }
 
 /** Creates a payable invoice that belongs to no real customer. */
-export async function createSandboxInvoice(api: ApiClient, amountMinor: string): Promise<string> {
+export async function createSandboxInvoice(
+  api: ApiClient,
+  bill: Pick<CreateInvoiceInput, 'amountMinor' | 'assetContractId'>,
+): Promise<string> {
   const customerId = await sandboxCustomerId(api);
   const suffix = Array.from(
     { length: 6 },
     () => REFERENCE_ALPHABET[randomInt(REFERENCE_ALPHABET.length)],
   ).join('');
-  const invoice = await api.createInvoice({ customerId, reference: `TRY-${suffix}`, amountMinor });
+  const invoice = await api.createInvoice({ customerId, reference: `TRY-${suffix}`, ...bill });
   return invoice.id;
 }

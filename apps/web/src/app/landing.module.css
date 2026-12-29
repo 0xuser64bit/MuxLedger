@@ -164,6 +164,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sandboxField select {
+  height: 3.25rem;
+  margin-right: -0.9rem;
+  padding: 0 2.2rem 0 0.9rem;
+  border: 0;
+  border-left: 1px solid #767d90;
+  outline: 0;
+  appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 0.8rem center;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The list itself is drawn by the browser, on a background of its own. */
+.sandboxField option {
+  color: #111;
+  background: #fff;
+}
+
 .sandboxNote {
   min-height: 1.5em;
   margin-top: 0.6rem;

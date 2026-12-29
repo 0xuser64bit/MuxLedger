@@ -58,17 +58,21 @@ const STATUS = {
     enabled: true,
     pollIntervalMs: 5000,
     confirmationLag: 1,
-    streamKey: `testnet:${INVOICE.assetContractId}:${DESTINATION.contractId}`,
-    cursor: {
-      streamKey: `testnet:${INVOICE.assetContractId}:${DESTINATION.contractId}`,
-      nextLedger: 6278771,
-      updatedAt: '2026-12-16T12:00:00.000Z',
-      lastPolledAt: '2026-12-16T12:00:05.000Z',
-      lastStatus: 'processed',
-      lastErrorCode: null,
-      latestLedger: 6278772,
-      oldestLedger: 6157813,
-    },
+    streams: [
+      {
+        assetContractId: INVOICE.assetContractId,
+        streamKey: `testnet:${INVOICE.assetContractId}:${DESTINATION.contractId}`,
+        cursor: {
+          nextLedger: 6278771,
+          updatedAt: '2026-12-16T12:00:00.000Z',
+          lastPolledAt: '2026-12-16T12:00:05.000Z',
+          lastStatus: 'processed',
+          lastErrorCode: null,
+          latestLedger: 6278772,
+          oldestLedger: 6157813,
+        },
+      },
+    ],
   },
 } as const;
 
@@ -177,10 +181,14 @@ describe('createApiClient reads', () => {
   it('accepts a null ingestion cursor in status responses', async () => {
     const { client } = setup({
       ...STATUS,
-      ingestion: { ...STATUS.ingestion, enabled: false, cursor: null },
+      ingestion: {
+        ...STATUS.ingestion,
+        enabled: false,
+        streams: [{ ...STATUS.ingestion.streams[0], cursor: null }],
+      },
     });
     await expect(client.getStatus()).resolves.toMatchObject({
-      ingestion: { enabled: false, cursor: null },
+      ingestion: { enabled: false, streams: [{ cursor: null }] },
     });
   });
 });
@@ -369,8 +377,13 @@ describe('createApiClient operator views', () => {
   const CUSTOMER_ITEM = {
     ...CUSTOMER,
     invoiceCount: 2,
-    receivedAmountMinor: '1050',
-    outstandingAmountMinor: '500',
+    byAsset: [
+      {
+        assetContractId: INVOICE.assetContractId,
+        receivedAmountMinor: '1050',
+        outstandingAmountMinor: '500',
+      },
+    ],
   };
   const INVOICE_ITEM = { ...INVOICE, customerName: 'Acme' };
   const DESTINATION_ITEM = {
@@ -411,11 +424,14 @@ describe('createApiClient operator views', () => {
             invoiceAttributedPayments: 1,
             openInvoices: 1,
           },
-          totals: {
-            expectedAmountMinor: '1000',
-            collectedAmountMinor: '250',
-            outstandingAmountMinor: '750',
-          },
+          byAsset: [
+            {
+              assetContractId: INVOICE.assetContractId,
+              expectedAmountMinor: '1000',
+              receivedAmountMinor: '250',
+              outstandingAmountMinor: '750',
+            },
+          ],
           recentPayments: [PAYMENT_ITEM],
           attentionInvoices: [INVOICE_ITEM],
         });
@@ -425,7 +441,13 @@ describe('createApiClient operator views', () => {
         return jsonResponse({
           items: [CUSTOMER_ITEM],
           ...PAGE,
-          totals: { receivedAmountMinor: '1050', outstandingAmountMinor: '500' },
+          byAsset: [
+            {
+              assetContractId: INVOICE.assetContractId,
+              receivedAmountMinor: '1050',
+              outstandingAmountMinor: '500',
+            },
+          ],
         });
       }
       if (url.includes('/operator/invoices')) {
@@ -433,11 +455,14 @@ describe('createApiClient operator views', () => {
           items: [INVOICE_ITEM],
           ...PAGE,
           counts: { all: 1, unpaid: 0, partial: 1, paid: 0, overpaid: 0 },
-          totals: {
-            expectedAmountMinor: '1000',
-            receivedAmountMinor: '250',
-            outstandingAmountMinor: '750',
-          },
+          byAsset: [
+            {
+              assetContractId: INVOICE.assetContractId,
+              expectedAmountMinor: '1000',
+              receivedAmountMinor: '250',
+              outstandingAmountMinor: '750',
+            },
+          ],
         });
       }
       if (url.includes('/operator/destinations')) {
@@ -452,7 +477,7 @@ describe('createApiClient operator views', () => {
           items: [PAYMENT_ITEM],
           ...PAGE,
           counts: { all: 1, invoice: 1, customer: 0, unmatched: 0 },
-          filteredAmountMinor: '900',
+          byAsset: [{ assetContractId: INVOICE.assetContractId, amountMinor: '900' }],
         });
       }
       return jsonResponse({}, 404);
@@ -478,7 +503,7 @@ describe('createApiClient operator views', () => {
     });
     await expect(
       client.getPaymentsPage({ attribution: 'invoice', q: 'tx', limit: 25, offset: 50 }),
-    ).resolves.toMatchObject({ filteredAmountMinor: '900' });
+    ).resolves.toMatchObject({ byAsset: [{ amountMinor: '900' }] });
     await expect(client.getCustomerSummary(CUSTOMER.id)).resolves.toEqual(CUSTOMER_ITEM);
     const customerId = CUSTOMER.id;
     await client.getInvoicesPage({ customerId, limit: 10 });
@@ -550,7 +575,13 @@ describe('createApiClient operator views', () => {
           total: 0,
           limit: 25,
           offset: 0,
-          totals: { receivedAmountMinor: '-1', outstandingAmountMinor: '0' },
+          byAsset: [
+            {
+              assetContractId: INVOICE.assetContractId,
+              receivedAmountMinor: '-1',
+              outstandingAmountMinor: '0',
+            },
+          ],
         }),
     });
     const error = await capture(client.getCustomersPage());

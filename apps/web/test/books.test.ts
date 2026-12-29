@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Books } from '../src/lib/api-client.js';
-import { summarizeBooks } from '../src/lib/books.js';
+import { summarizeBooks, worstBooks } from '../src/lib/books.js';
 
 function books(overrides: Partial<Books['ledger']>, balanceMinor = '0'): Books {
   return {
@@ -80,5 +80,16 @@ describe('summarizeBooks', () => {
     expect(summarizeBooks({ ...books({}), status: 'unchecked' })).toMatchObject({
       tone: 'neutral',
     });
+  });
+});
+
+describe('worstBooks', () => {
+  it('lets one set of books that does not add up speak for all of them', () => {
+    const [balanced, late, wrong] = (['balanced', 'catching_up', 'mismatch'] as const).map(
+      (status) => ({ ...books({}), status }),
+    ) as [Books, Books, Books];
+    expect(worstBooks([balanced, balanced]).status).toBe('balanced');
+    expect(worstBooks([balanced, late]).status).toBe('catching_up');
+    expect(worstBooks([late, wrong, balanced]).status).toBe('mismatch');
   });
 });

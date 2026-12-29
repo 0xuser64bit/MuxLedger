@@ -21,6 +21,15 @@ const HEADLINES: Readonly<Record<Books['status'], Pick<BooksSummary, 'headline' 
   unchecked: { headline: 'Not checked against the chain yet', tone: 'neutral' },
 };
 
+const BY_URGENCY: readonly Books['status'][] = ['mismatch', 'unchecked', 'catching_up', 'balanced'];
+
+/** The books to talk about when there are several: one bad set makes the others no better. */
+export function worstBooks(books: readonly [Books, ...Books[]]): Books {
+  return books.reduce((worst, one) =>
+    BY_URGENCY.indexOf(one.status) < BY_URGENCY.indexOf(worst.status) ? one : worst,
+  );
+}
+
 /**
  * Sets what came in against where it is now. The held amount is the balance
  * the chain reports, so the two sides are equal only if no transfer was missed.

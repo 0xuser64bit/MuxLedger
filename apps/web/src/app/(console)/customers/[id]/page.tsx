@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 
 import { MuxedAddress } from '../../../../components/address';
+import { AmountLines } from '../../../../components/amount-lines';
 import { Link } from '../../../../components/app-link';
 import { CopyButton } from '../../../../components/copy-button';
 import { TransactionLink } from '../../../../components/explorer-link';
@@ -20,6 +21,7 @@ import {
 } from '../../../../components/ui';
 import ui from '../../../../components/ui.module.css';
 import { formatAmount, formatDateTime, groupDecimalString } from '../../../../lib/amount';
+import { formatTotals } from '../../../../lib/asset-totals';
 import {
   isApiClientError,
   type CustomerSummary,
@@ -62,7 +64,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
   if (!isUuid(id)) {
     notFound();
   }
-  const { api, asset, readOnly } = await loadConsoleContext();
+  const { api, assets, readOnly } = await loadConsoleContext();
 
   let customer: CustomerSummary;
   let invoices: InvoicesPage;
@@ -137,13 +139,13 @@ export default async function CustomerDetailPage({ params }: PageProps) {
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Total expected</p>
           <p className={`${styles.statValue} tnum`}>
-            {formatAmount(invoices.totals.expectedAmountMinor, asset)}
+            <AmountLines amounts={formatTotals(invoices.byAsset, 'expectedAmountMinor', assets)} />
           </p>
         </div>
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Received</p>
           <p className={`${styles.statValue} tnum`}>
-            {formatAmount(customer.receivedAmountMinor, asset)}
+            <AmountLines amounts={formatTotals(customer.byAsset, 'receivedAmountMinor', assets)} />
           </p>
           {customerAccountPayments > 0 ? (
             <p className={styles.statSub}>
@@ -154,7 +156,9 @@ export default async function CustomerDetailPage({ params }: PageProps) {
         <div className={styles.statBox}>
           <p className={styles.statLabel}>Outstanding</p>
           <p className={`${styles.statValue} tnum`}>
-            {formatAmount(customer.outstandingAmountMinor, asset)}
+            <AmountLines
+              amounts={formatTotals(customer.byAsset, 'outstandingAmountMinor', assets)}
+            />
           </p>
         </div>
       </div>
@@ -213,13 +217,19 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                           <InvoiceStatusBadge status={invoice.status} />
                         </td>
                         <td data-label="Expected" className={`${ui.num} tnum`}>
-                          {formatAmount(invoice.amountMinor, asset)}
+                          {formatAmount(invoice.amountMinor, assets.of(invoice.assetContractId))}
                         </td>
                         <td data-label="Received" className={`${ui.num} tnum`}>
-                          {formatAmount(invoice.paidAmountMinor, asset)}
+                          {formatAmount(
+                            invoice.paidAmountMinor,
+                            assets.of(invoice.assetContractId),
+                          )}
                         </td>
                         <td data-label="Outstanding" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                          {formatAmount(invoice.outstandingAmountMinor, asset)}
+                          {formatAmount(
+                            invoice.outstandingAmountMinor,
+                            assets.of(invoice.assetContractId),
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -259,7 +269,7 @@ export default async function CustomerDetailPage({ params }: PageProps) {
                       return (
                         <tr key={payment.eventId}>
                           <td data-label="Amount" className={`${ui.num} ${ui.cellStrong} tnum`}>
-                            {formatAmount(payment.amountMinor, asset)}
+                            {formatAmount(payment.amountMinor, assets.of(payment.assetContractId))}
                           </td>
                           <td data-label="For">
                             {kind === 'invoice' ? (
