@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   devIndicators: false,
-  transpilePackages: ['@muxledger/stellar'],
+  transpilePackages: ['@muxledger/base', '@muxledger/stellar'],
   agentRules: false,
   // The default is 'security', which makes `next dev` write an AGENTS.md.
   experimental: { agentUpgrade: false },
