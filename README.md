@@ -201,6 +201,9 @@ paid on Stellar 11 seconds after the USDC was burned on Base:
 | Burned on Base Sepolia    | [`0xc8ae8715…ca3f`](https://sepolia.basescan.org/tx/0xc8ae87154a4b80d76e76f84706871533772c805a39afd85f63cc930f4b4aca3f)                                                 |
 | TRY-4QM9Z3, 25 USDC, paid | [`e3aa559b…8e4c`](https://stellar.expert/explorer/testnet/tx/e3aa559b0d21b807c174e100c4b5493062b84c6a3c388c99421f48f046308e4c)                                          |
 
+A test account with no rights over the treasury then settled both USDC payments,
+[50 USDC in one transaction](https://stellar.expert/explorer/testnet/tx/9931005ef76833d08e0316f592b0b5467882d8669a2816c7ec98d40a942d7d1a).
+
 Refunds and settlements in Circle's testnet USDC, on a treasury of its own:
 
 | What                         | Where                                                                                                                           |
