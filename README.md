@@ -174,8 +174,7 @@ whole procedure, and covers releases, rollback, backups, monitoring and repair.
 
 The invariants that are easy to break are listed in
 [Architecture](docs/architecture.md#working-rules). [Contributing](CONTRIBUTING.md)
-says what to run before a pull request, and [Launch readiness](LAUNCH_READINESS.md)
-what has been checked and what has not.
+says what to run before a pull request.
 
 ## Proof on testnet
 
