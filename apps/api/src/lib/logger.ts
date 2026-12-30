@@ -47,11 +47,6 @@ const REDACT_PATHS = [
   '*.mnemonic',
 ];
 
-/**
- * Creates the API/worker structured logger. Secrets in known credential fields
- * are redacted before serialization; callers must still avoid logging raw
- * untrusted payloads or credentials outside these paths.
- */
 export function createLogger(config: LoggerConfig, destination?: DestinationStream): Logger {
   const options: LoggerOptions = {
     level: config.LOG_LEVEL,

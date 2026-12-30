@@ -24,7 +24,7 @@ function redirectToLogin(request: NextRequest): NextResponse {
 
 const CONSOLE_PATH = /^\/(overview|invoices|customers|destinations|payments|books|network)(\/|$)/;
 
-/** Continues to the page. Next.js reads the nonce from the request header and adds it to its scripts. */
+/** Next.js reads the nonce from the request header and adds it to its scripts. */
 function continueWithPolicy(request: NextRequest): NextResponse {
   const nonce = randomBytes(16).toString('base64');
   const policy = contentSecurityPolicy(nonce, {
@@ -38,12 +38,7 @@ function continueWithPolicy(request: NextRequest): NextResponse {
   return response;
 }
 
-/**
- * Sets the script policy on every page, and redirects unauthenticated console
- * navigation to the login page while preserving the requested path as a
- * validated post-login destination. Server actions and other non-document
- * requests are guarded by the console layout, pages and actions themselves.
- */
+/** Only redirects page loads to sign-in. The console's pages and actions check the session themselves. */
 export function proxy(request: NextRequest): NextResponse {
   const isRead = request.method === 'GET' || request.method === 'HEAD';
   if (!isRead || !CONSOLE_PATH.test(request.nextUrl.pathname)) {

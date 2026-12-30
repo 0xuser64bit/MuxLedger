@@ -1,12 +1,6 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
-/**
- * Drizzle schema for MuxLedger's off-chain SQLite database.
- *
- * Identifiers and Stellar addresses are canonical TEXT. Amounts are exact
- * integer base units stored as canonical decimal TEXT; never REAL. Histories
- * are append-only for destinations and payments; foreign keys restrict deletes.
- */
+/** Amounts are decimal TEXT in base units, never REAL. */
 export const customers = sqliteTable(
   'customers',
   {

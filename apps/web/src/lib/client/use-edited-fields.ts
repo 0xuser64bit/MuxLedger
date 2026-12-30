@@ -11,11 +11,7 @@ interface EditedFields {
   readonly fields: ReadonlySet<string>;
 }
 
-/**
- * Tracks which fields changed after the last server-action result so stale
- * validation messages disappear as soon as the operator edits that field.
- * State identity resets the set synchronously on every new submission result.
- */
+/** Hides the error of a field once it is edited. A new answer from the server starts over. */
 export function useEditedFields(state: ActionState): {
   readonly editedFields: ReadonlySet<string>;
   readonly markEdited: (field: string) => void;

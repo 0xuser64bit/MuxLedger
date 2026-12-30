@@ -67,9 +67,8 @@ function startLoop(
 }
 
 /**
- * Starts one ingestion loop per asset and webhook delivery, all independent: one
- * asset that cannot be read, or a slow webhook receiver, does not delay the rest. `stop()` aborts both, waits for work in
- * flight, closes the database, and is idempotent.
+ * One loop for each asset and one for webhooks, so an asset that cannot be read, or
+ * a slow receiver, does not delay the rest. `stop()` waits for work in flight.
  */
 export function startWorker({
   logger,

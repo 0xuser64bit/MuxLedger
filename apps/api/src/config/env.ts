@@ -97,10 +97,7 @@ export class EnvValidationError extends Error {
   }
 }
 
-/**
- * Formats a Zod issue using only schema paths, issue codes, and schema-owned
- * enum values. Raw environment input is never echoed into error messages.
- */
+/** Names the variable and the rule, never the value: it may be a secret. */
 function formatIssue(issue: z.core.$ZodIssue): string {
   const variable = issue.path.map(String).join('.') || 'environment';
 
@@ -116,11 +113,6 @@ function formatIssue(issue: z.core.$ZodIssue): string {
   return `${variable}: is invalid (${issue.code})`;
 }
 
-/**
- * Validates environment configuration once at process startup. Unknown
- * variables are ignored; invalid variables fail with a sanitized error.
- * Example placeholder contracts and secrets are rejected in production.
- */
 export function loadEnv(source: Readonly<Record<string, string | undefined>>): Env {
   const result = envSchemaWithIngestion.safeParse(source);
 

@@ -197,11 +197,7 @@ export interface OverviewResult {
   readonly attentionInvoices: InvoiceListItem[];
 }
 
-/**
- * Read-model queries for the operator console: exact bigint aggregation,
- * server-side search and pagination. Each view runs in one transaction so a page
- * never mixes rows from before and after a worker write.
- */
+/** Each view is one transaction, so a page never mixes rows from before and after a write. */
 export class OperatorViewService {
   private readonly db: DrizzleDatabase;
   private readonly mainAsset: string;
@@ -595,7 +591,6 @@ function attributedTo(attribution: Attribution | undefined): SQL | undefined {
   }
 }
 
-/** Adds what a list shows of each invoice, for the few rows on the page. */
 function withInvoiceDetails(db: Reader, rows: readonly InvoiceBalance[]): InvoiceListItem[] {
   const details = new Map(
     db

@@ -4,11 +4,7 @@ const I128_MAX_DECIMAL = '170141183460469231731687303715884105727';
 const CANONICAL_POSITIVE_DECIMAL = /^[1-9][0-9]*$/;
 const CANONICAL_NON_NEGATIVE_DECIMAL = /^(0|[1-9][0-9]*)$/;
 
-/**
- * A positive signed 128-bit integer amount in an asset's integer base units,
- * represented as a canonical decimal string. Amounts are never represented with
- * JavaScript floating-point numbers or `number` arithmetic.
- */
+/** Base units as text, within i128. Never a JavaScript number. */
 export type I128Amount = string & { readonly __brand: 'I128Amount' };
 
 export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'overpaid';
@@ -19,11 +15,6 @@ export interface InvoiceBalance {
   readonly status: InvoiceStatus;
 }
 
-/**
- * Parses a canonical positive signed 128-bit integer string in
- * `1..170141183460469231731687303715884105727`. Rejected input is never echoed
- * in the error message.
- */
 export function parsePositiveI128(value: unknown): I128Amount {
   if (typeof value !== 'string') {
     throw new DomainError('INVALID_I128', 'amount must be a decimal string');
@@ -44,11 +35,7 @@ export function parsePositiveI128(value: unknown): I128Amount {
   return value as I128Amount;
 }
 
-/**
- * Formats a non-negative `bigint` as a canonical decimal string without a
- * JavaScript `number` conversion. Used for exact aggregated totals, which may
- * exceed i128 even when individual amounts do not.
- */
+/** For totals, which may exceed i128. */
 export function formatNonNegativeInteger(value: unknown): string {
   if (typeof value !== 'bigint') {
     throw new DomainError('INVALID_I128', 'aggregate amount must be a bigint');
@@ -61,11 +48,6 @@ export function formatNonNegativeInteger(value: unknown): string {
   return value.toString(10);
 }
 
-/**
- * Derives an invoice's paid total, outstanding amount, and status from its
- * exact expected amount and the verified amounts attributed to it. Status is
- * never stored or computed from floating-point arithmetic.
- */
 function deriveInvoiceBalance(expected: I128Amount, paid: bigint): InvoiceBalance {
   const expectedValue = BigInt(expected);
   const outstanding = paid >= expectedValue ? 0n : expectedValue - paid;
@@ -88,10 +70,6 @@ function deriveInvoiceBalance(expected: I128Amount, paid: bigint): InvoiceBalanc
   };
 }
 
-/**
- * Derives an invoice balance from a pre-aggregated non-negative paid total.
- * The paid total may exceed i128 when several payments are summed.
- */
 export function calculateInvoiceBalanceFromPaidTotal(
   expectedAmountMinor: unknown,
   paidAmountMinor: unknown,

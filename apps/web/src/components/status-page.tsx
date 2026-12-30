@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 
 import styles from './status-page.module.css';
 
-/** Says why there is nothing to show, and offers one way on. */
 export function StatusPage({
   label,
   title,

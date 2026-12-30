@@ -63,11 +63,6 @@ function parsePollStatus(value: string | null): IngestionPollStatus | null {
   return null;
 }
 
-/**
- * Read-only operator view of the configured Stellar scope and the worker's
- * last reported ingestion state. Cursor telemetry is written only by the
- * worker; this service never calls RPC or mutates state.
- */
 export class StatusService {
   private readonly db: DrizzleDatabase;
   private readonly config: StatusServiceDeps['config'];

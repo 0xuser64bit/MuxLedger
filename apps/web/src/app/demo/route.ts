@@ -11,11 +11,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-/**
- * Starts an anonymous read-only demo session when DEMO_READ_ONLY_ENABLED=true.
- * The signed cookie can only read console pages: every mutation action rejects
- * read-only sessions. The API bearer token never leaves the server.
- */
+/** A read-only session. Every action that writes rejects it. */
 export function GET(request: NextRequest): NextResponse {
   let env;
   try {

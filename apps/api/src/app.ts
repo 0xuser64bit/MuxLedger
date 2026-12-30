@@ -31,11 +31,7 @@ function isClientError(error: FastifyError): boolean {
   return typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500;
 }
 
-/**
- * Builds the Fastify application without opening a port. Tests inject this
- * instance directly; `server.ts` owns process lifecycle and listening. Closing
- * the app closes the injected database client.
- */
+/** Opens no port, so tests can use it directly. Closing it closes the database. */
 export function buildApp({
   config,
   logger = createLogger(config),

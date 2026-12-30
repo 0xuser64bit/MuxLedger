@@ -4,10 +4,6 @@ const I128_MAX = '170141183460469231731687303715884105727';
 const CANONICAL_UNSIGNED = /^(0|[1-9][0-9]*)$/;
 const CANONICAL_POSITIVE = /^[1-9][0-9]*$/;
 
-/**
- * Inserts thousands separators into a canonical unsigned decimal string using
- * string slicing only — never a JavaScript number conversion.
- */
 export function groupDecimalString(value: string): string {
   if (!CANONICAL_UNSIGNED.test(value)) {
     return value;
@@ -26,10 +22,6 @@ export function compareDecimalStrings(left: string, right: string): number {
   return left < right ? -1 : 1;
 }
 
-/**
- * Sums canonical non-negative integer decimal strings with exact `bigint`
- * arithmetic. Presentation must never lose financial precision.
- */
 export function sumDecimalStrings(values: readonly string[]): string {
   let total = 0n;
   for (const value of values) {
@@ -72,12 +64,7 @@ export function paymentProgressLabel(paid: string, expected: string): string {
   return percent === 0 && compareDecimalStrings(paid, '0') > 0 ? '<1%' : `${percent}%`;
 }
 
-/**
- * Formats a canonical base-unit amount with the configured asset's decimals.
- * Zeros after the second decimal place are dropped; other digits never are.
- * Without asset metadata it renders exact grouped base units. No floating
- * point is involved at any point.
- */
+/** Drops zeros after the second decimal place, and never another digit. */
 export function formatAmount(
   amountMinor: string,
   asset: AssetDisplayConfig | null,
@@ -122,11 +109,6 @@ export type ParseAmountResult =
 /** "1,5" is one and a half in half of the world and a typo in the other. */
 export const COMMA_MESSAGE = 'Write the amount without commas, like 1250.50.';
 
-/**
- * Converts an operator-entered decimal amount (for example `12.5`) into the
- * exact canonical base-unit decimal string. Pure string arithmetic; accepts
- * canonical positive values only and bounds the result to signed i128.
- */
 export function parseAmountToMinor(rawValue: string, decimals: number): ParseAmountResult {
   const value = rawValue.trim();
   if (value.length === 0 || value.length > 64) {

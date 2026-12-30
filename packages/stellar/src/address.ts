@@ -1,11 +1,7 @@
 import { parseUint64, type Uint64String } from '@muxledger/domain';
 import { Address, encodeMuxedContractAddress } from '@stellar/stellar-sdk';
 
-/**
- * Safe, generic failure for address parsing/formatting. The rejected input and
- * underlying SDK error are intentionally not attached, so callers can log or
- * return this error without echoing untrusted values.
- */
+/** Leaves out the rejected value, so it is safe to log. */
 export class StellarAddressError extends Error {
   readonly code = 'INVALID_STELLAR_ADDRESS';
 
@@ -15,7 +11,6 @@ export class StellarAddressError extends Error {
   }
 }
 
-/** Returns true only for an SDK-validated contract strkey (`C...`). */
 export function isContractAddress(value: unknown): value is string {
   if (typeof value !== 'string') {
     return false;
@@ -28,11 +23,7 @@ export function isContractAddress(value: unknown): value is string {
   }
 }
 
-/**
- * Formats a contract address (`C...`) and a canonical `uint64` decimal string
- * into a CAP-84 muxed contract address (`W...`) using the official SDK. Invalid
- * inputs raise a safe error without echoing values or SDK messages.
- */
+/** Makes a `W...` address from a `C...` address and a `u64` (CAP-84). */
 export function formatMuxedContractAddress(contractId: unknown, muxedId: unknown): string {
   if (!isContractAddress(contractId)) {
     throw new StellarAddressError('Invalid Stellar contract address');

@@ -2,7 +2,6 @@ import type { Customer } from '../lib/api-client';
 import { Link } from './app-link';
 import ui from './ui.module.css';
 
-/** Says that a list shows only one customer, and leads back to the whole list. */
 export function CustomerFilter({
   customer,
   allHref,

@@ -19,7 +19,6 @@ function loginPath(nextPath?: string): string {
   return safe === CONSOLE_HOME ? '/login' : `/login?next=${encodeURIComponent(safe)}`;
 }
 
-/** Guards console pages and actions; any missing or invalid session redirects to login. */
 export async function requireOperatorSession(nextPath?: string): Promise<OperatorSession> {
   let env: OperatorEnv;
   try {
@@ -41,7 +40,6 @@ export type OperatorActionAuth =
   | { readonly allowed: true; readonly env: OperatorEnv }
   | { readonly allowed: false; readonly readOnly: true };
 
-/** Guards server actions: demo sessions receive a safe error, never a mutation. */
 export async function requireOperatorAction(nextPath?: string): Promise<OperatorActionAuth> {
   const { env, readOnly } = await requireOperatorSession(nextPath);
   if (readOnly) {
