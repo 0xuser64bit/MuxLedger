@@ -72,6 +72,10 @@ export function RefundButton({
       );
       return;
     }
+    if (!/^[GMCW][A-Z2-7]{55,}$/.test(to)) {
+      setError('Enter a full Stellar address to send the refund to.');
+      return;
+    }
     if (fromAnotherChain && to === payment.fromAddress) {
       setError('That is the contract that handed the payment over. Ask the payer for an address.');
       return;
@@ -118,7 +122,7 @@ export function RefundButton({
             : 'Refund'}
       </button>
       <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={`${id}-title`}>
-        <form onSubmit={(event) => void submit(event)} className={ui.formGrid}>
+        <form onSubmit={(event) => void submit(event)} className={ui.formGrid} noValidate>
           <h2 id={`${id}-title`} className={ui.panelTitle}>
             Refund this payment
           </h2>
@@ -154,8 +158,6 @@ export function RefundButton({
               autoComplete="off"
               spellCheck={false}
               defaultValue={fromAnotherChain ? '' : payment.fromAddress}
-              pattern="\s*[GMCW][A-Z2-7]{55,}\s*"
-              title="A Stellar address"
               required
             />
             <p className={ui.fieldHint}>

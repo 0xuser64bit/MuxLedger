@@ -123,6 +123,12 @@ test.describe('forms', () => {
     await expect(customer).toHaveText(chosen);
   });
 
+  test('explain a mistake in the page, not in a browser bubble', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Enter the operator password.')).toBeVisible();
+  });
+
   test('a dropdown works with the keyboard alone', { tag: '@public' }, async ({ page }) => {
     await page.goto('/');
     const asset = page.getByRole('combobox', { name: 'Asset' });

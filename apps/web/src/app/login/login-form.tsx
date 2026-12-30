@@ -22,7 +22,7 @@ export function LoginForm({ nextPath }: { readonly nextPath: string }) {
     <>
       <h1 className={styles.heading}>Sign in</h1>
 
-      <form action={formAction} className={styles.form}>
+      <form action={formAction} className={styles.form} noValidate>
         <input type="hidden" name="next" value={nextPath} />
         <input
           type="text"

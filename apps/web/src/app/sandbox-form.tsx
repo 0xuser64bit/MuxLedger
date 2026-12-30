@@ -32,7 +32,7 @@ export function SandboxForm({
   const failed = state.status === 'error';
   const usdc = payFromBase ? assets.find((asset) => isCircleUsdc(asset.contractId)) : undefined;
   return (
-    <form action={action} onReset={keepFormValues} className={styles.sandbox}>
+    <form action={action} onReset={keepFormValues} className={styles.sandbox} noValidate>
       <label htmlFor="sandbox-amount" className={styles.sandboxLabel}>
         Bill yourself something
       </label>
