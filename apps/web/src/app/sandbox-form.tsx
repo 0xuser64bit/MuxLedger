@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 
+import { Select } from '../components/select';
 import { SubmitButton } from '../components/submit-button';
 import { keepFormValues } from '../lib/client/keep-form-values';
 import { isCircleUsdc } from '../lib/client/testnet';
@@ -51,18 +52,15 @@ export function SandboxForm({
           {assets.length === 1 ? (
             <span aria-hidden="true">{chosen.code}</span>
           ) : (
-            <select
+            <Select
               name="asset"
-              aria-label="Asset"
+              label="Asset"
+              className={styles.sandboxAsset}
+              dark
+              options={assets.map((asset) => ({ value: asset.contractId, label: asset.code }))}
               value={contractId}
-              onChange={(event) => setContractId(event.target.value)}
-            >
-              {assets.map((asset) => (
-                <option key={asset.contractId} value={asset.contractId}>
-                  {asset.code}
-                </option>
-              ))}
-            </select>
+              onChange={setContractId}
+            />
           )}
         </div>
         <SubmitButton variant="secondary" pendingText="Creating…">

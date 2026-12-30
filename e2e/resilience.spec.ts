@@ -111,15 +111,42 @@ test.describe('forms', () => {
 
     await loginAsOperator(page);
     await page.goto('/invoices/new');
-    const customer = page.getByLabel('Customer');
-    await customer.selectOption({ index: 2 });
-    const chosen = await customer.inputValue();
+    const customer = page.getByRole('combobox', { name: 'Customer' });
+    await customer.click();
+    await page.getByRole('option').nth(2).click();
+    const chosen = await customer.innerText();
     await page.getByLabel('Invoice reference').fill('INV-2101');
     await page.getByLabel('Expected amount (XLM)').fill('5');
     await page.getByRole('button', { name: 'Create invoice' }).click();
     await expect(page.getByText('An invoice with that reference already exists.')).toBeVisible();
-    // The select once fell back to the first customer, so a retry billed someone else.
-    await expect(customer).toHaveValue(chosen);
+    // It once fell back to the first customer, so a retry billed someone else.
+    await expect(customer).toHaveText(chosen);
+  });
+
+  test('a dropdown works with the keyboard alone', { tag: '@public' }, async ({ page }) => {
+    await page.goto('/');
+    const asset = page.getByRole('combobox', { name: 'Asset' });
+    const list = page.getByRole('listbox', { name: 'Asset' });
+    await expect(asset).toHaveText('XLM');
+
+    await asset.press('ArrowDown');
+    await expect(list).toBeVisible();
+    await asset.press('ArrowDown');
+    await asset.press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect(asset).toHaveText('USDC');
+    await expect(asset).toBeFocused();
+
+    await asset.press('Enter');
+    await asset.press('Home');
+    await asset.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(asset).toHaveText('USDC');
+
+    await asset.press('x');
+    await asset.press('Tab');
+    await expect(list).toHaveCount(0);
+    await expect(asset).toHaveText('XLM');
   });
 });
 
