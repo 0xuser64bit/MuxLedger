@@ -8,11 +8,7 @@ function digest(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
 }
 
-/**
- * Compares a bearer header against the configured API token in constant time.
- * Both values are hashed to a fixed length before comparison so neither value
- * length nor prefix timing leaks. Whitespace in or around the token is rejected.
- */
+/** In constant time. Hashing first hides the length too. */
 function isBearerAuthorized(header: string | undefined, expectedToken: string): boolean {
   if (typeof header !== 'string' || expectedToken.length === 0) {
     return false;

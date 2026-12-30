@@ -14,11 +14,7 @@ export const SPLASH_MS = HOLD_MS + FADE_MS;
 
 type Phase = 'shown' | 'leaving' | 'gone';
 
-/**
- * Covers the first paint of a full page load with the brand splash and lifts it
- * once the app has hydrated. It lives in the root layout, so soft navigations
- * never see it again; those keep the route rail and the in-shell loader.
- */
+/** Covers a full page load. It lives in the root layout, so links inside the app do not show it. */
 export function InitialSplash() {
   const [phase, setPhase] = useState<Phase>('shown');
 

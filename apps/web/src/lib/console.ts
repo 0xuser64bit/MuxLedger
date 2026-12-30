@@ -43,7 +43,6 @@ export function firstParam(value: string | string[] | undefined): string | undef
 export const CONSOLE_PAGE_SIZE = 25;
 const MAX_PAGE_NUMBER = 40_000;
 
-/** Parses a 1-based page query parameter; invalid or out-of-range values reset to page 1. */
 export function parsePageParam(value: string | string[] | undefined): number {
   const raw = firstParam(value);
   if (raw === undefined || !/^[1-9][0-9]*$/.test(raw)) {
@@ -60,7 +59,6 @@ export function totalPagesFor(total: number, limit: number = CONSOLE_PAGE_SIZE):
   return Math.max(1, Math.ceil(total / limit));
 }
 
-/** Builds a compact page-number window with ellipses for large result sets. */
 export function paginationItems(
   current: number,
   totalPages: number,
@@ -171,10 +169,7 @@ export function summarizeIngestion(
   return worst;
 }
 
-/**
- * Derives the operator-facing ingestion status from the last worker report.
- * Never claims the worker is healthy when its telemetry is missing or stale.
- */
+/** Never says healthy when the last report is missing or old. */
 function summarizeStream(
   { enabled, pollIntervalMs, confirmationLag }: OperatorStatus['ingestion'],
   { cursor }: IngestionStream,

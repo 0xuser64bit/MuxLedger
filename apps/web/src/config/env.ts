@@ -139,11 +139,7 @@ function variableNames(issues: readonly z.core.$ZodIssue[]): string[] {
   return [...new Set(issues.map((issue) => String(issue.path[0] ?? 'env')))];
 }
 
-/**
- * Validates the complete server-only operator configuration. Production
- * deployments reject the documented example secrets and non-loopback HTTP API
- * URLs so local defaults cannot silently become a public deployment.
- */
+/** Production refuses the example secrets, and an API over plain HTTP. */
 export function loadOperatorEnv(
   source: Readonly<Record<string, string | undefined>> = process.env,
 ): OperatorEnv {

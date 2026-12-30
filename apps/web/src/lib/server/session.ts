@@ -30,7 +30,6 @@ function signPayload(encodedPayload: string, secret: string): Buffer {
   return createHmac('sha256', secret).update(`${SESSION_TOKEN_VERSION}.${encodedPayload}`).digest();
 }
 
-/** Creates a stateless, HMAC-authenticated operator session token. */
 export function signSessionToken({
   secret,
   nowMs = Date.now(),
@@ -88,10 +87,6 @@ function parsePayload(encodedPayload: string): SessionPayload | null {
   }
 }
 
-/**
- * Verifies token structure, HMAC signature (constant-time), and expiry.
- * Any malformed or expired token returns `null`.
- */
 export function verifySessionToken(
   token: string | undefined,
   { secret, nowMs = Date.now() }: VerifySessionOptions,
@@ -135,7 +130,6 @@ function digest(value: string): Buffer {
   return createHash('sha256').update(value, 'utf8').digest();
 }
 
-/** Constant-time password comparison using fixed-length SHA-256 digests. */
 export function verifyOperatorPassword(provided: unknown, expected: string): boolean {
   if (typeof provided !== 'string' || provided.length === 0 || expected.length === 0) {
     return false;
@@ -145,11 +139,7 @@ export function verifyOperatorPassword(provided: unknown, expected: string): boo
 
 export const CONSOLE_HOME = '/overview';
 
-/**
- * Only same-origin absolute paths are valid post-login destinations. Protocol
- * relative URLs, backslashes, control characters, and the login route itself
- * are rejected.
- */
+/** Stays on this site, so a link cannot lead somewhere else after signing in. */
 export function safeNextPath(value: unknown): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 512) {
     return CONSOLE_HOME;

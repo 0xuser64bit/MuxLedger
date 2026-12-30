@@ -6,11 +6,7 @@ export interface ErrorResponse {
   };
 }
 
-/**
- * An expected, safe application failure. Messages are treated as public and
- * must never contain secrets, stack traces, raw driver errors, or untrusted
- * input echoed from a request.
- */
+/** Its message is public, so never put secrets or input in it. */
 export class AppError extends Error {
   readonly statusCode: number;
   readonly code: string;

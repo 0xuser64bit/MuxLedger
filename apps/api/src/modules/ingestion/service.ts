@@ -90,11 +90,7 @@ function assertNotAborted(signal?: AbortSignal): void {
 
 export type IngestionPollStatus = 'idle' | 'processed' | 'failed';
 
-/**
- * Maps ingestion failures to stable, public-safe telemetry codes. Messages and
- * RPC payloads are never persisted, so operator reads cannot leak untrusted
- * data.
- */
+/** Codes that are safe to show. What the RPC said is never stored. */
 function ingestionErrorCode(error: unknown): string {
   if (error instanceof IngestionError) {
     return error.code;

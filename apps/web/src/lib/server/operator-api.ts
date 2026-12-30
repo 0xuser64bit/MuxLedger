@@ -19,7 +19,6 @@ function logFailure(error: ApiClientError, { method }: { readonly method: string
   }
 }
 
-/** Builds the server-side API client from validated operator configuration. */
 export function createOperatorApiClient(
   env: Pick<OperatorEnv, 'API_BASE_URL' | 'API_ACCESS_TOKEN'>,
 ): ApiClient {

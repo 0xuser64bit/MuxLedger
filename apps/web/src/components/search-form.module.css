@@ -32,6 +32,11 @@
   text-overflow: ellipsis;
 }
 
+/* The form has a Clear button of its own. */
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+
 .input:hover {
   border-color: var(--text-muted);
 }

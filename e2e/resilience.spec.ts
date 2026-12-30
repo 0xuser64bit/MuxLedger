@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { loginAsOperator } from './session';
 
-/** Seeded: INV-2106 is unpaid, INV-2102 is paid with a partial refund. */
+/** Seeded: INV-2106 is unpaid, INV-2103 is partly paid, INV-2102 is paid with a partial refund. */
 const UNPAID_CHECKOUT = '/pay/d57f9ddf-ea08-4132-a863-04f969ff36e1';
+const PARTIAL_INVOICE = '/invoices/ad5fa93b-3735-4126-b23c-f3c31dc82368';
 const PAID_INVOICE = '/invoices/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30';
 
 async function openUnpaidCheckout(page: Page): Promise<string> {
@@ -111,15 +112,55 @@ test.describe('forms', () => {
 
     await loginAsOperator(page);
     await page.goto('/invoices/new');
-    const customer = page.getByLabel('Customer');
-    await customer.selectOption({ index: 2 });
-    const chosen = await customer.inputValue();
+    const customer = page.getByRole('combobox', { name: 'Customer' });
+    await customer.click();
+    await page.getByRole('option').nth(2).click();
+    const chosen = await customer.innerText();
     await page.getByLabel('Invoice reference').fill('INV-2101');
     await page.getByLabel('Expected amount (XLM)').fill('5');
     await page.getByRole('button', { name: 'Create invoice' }).click();
     await expect(page.getByText('An invoice with that reference already exists.')).toBeVisible();
-    // The select once fell back to the first customer, so a retry billed someone else.
-    await expect(customer).toHaveValue(chosen);
+    // It once fell back to the first customer, so a retry billed someone else.
+    await expect(customer).toHaveText(chosen);
+  });
+
+  test('explain a mistake in the page, not in a browser bubble', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Enter the operator password.')).toBeVisible();
+
+    await loginAsOperator(page);
+    await page.goto(PARTIAL_INVOICE);
+    await page.getByRole('button', { name: 'Refund', exact: true }).click();
+    await page.getByLabel('Send to').fill('GABC');
+    await page.getByRole('button', { name: 'Sign the refund' }).click();
+    await expect(page.getByText('Enter a full Stellar address')).toBeVisible();
+  });
+
+  test('a dropdown works with the keyboard alone', { tag: '@public' }, async ({ page }) => {
+    await page.goto('/');
+    const asset = page.getByRole('combobox', { name: 'Asset' });
+    const list = page.getByRole('listbox', { name: 'Asset' });
+    await expect(asset).toHaveText('XLM');
+
+    await asset.press('ArrowDown');
+    await expect(list).toBeVisible();
+    await asset.press('ArrowDown');
+    await asset.press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect(asset).toHaveText('USDC');
+    await expect(asset).toBeFocused();
+
+    await asset.press('Enter');
+    await asset.press('Home');
+    await asset.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(asset).toHaveText('USDC');
+
+    await asset.press('x');
+    await asset.press('Tab');
+    await expect(list).toHaveCount(0);
+    await expect(asset).toHaveText('XLM');
   });
 });
 

@@ -2,10 +2,7 @@ import type { z } from 'zod';
 
 import { AppError } from './errors.js';
 
-/**
- * Parses untrusted input with a Zod schema. Failures become safe 400 errors
- * without echoing raw input or detailed schema messages.
- */
+/** Answers 400 without repeating the input. */
 export function parseInput<Output>(schema: z.ZodType<Output>, input: unknown): Output {
   const result = schema.safeParse(input);
 

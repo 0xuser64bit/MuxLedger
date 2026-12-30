@@ -14,6 +14,7 @@ import {
 } from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
 import { formatAmount, groupDecimalString, parseAmountToMinor } from '../../lib/amount';
+import { Select } from '../select';
 import { SubmitButton } from '../submit-button';
 import { FormError } from '../form-message';
 import ui from '../ui.module.css';
@@ -66,25 +67,20 @@ export function InvoiceForm({
         <label htmlFor="invoice-customer" className={ui.fieldLabel}>
           Customer
         </label>
-        <select
+        <Select
           id="invoice-customer"
           name="customerId"
-          className={ui.select}
+          label="Customer"
+          className={ui.input}
+          options={customers.map((customer) => ({ value: customer.id, label: customer.name }))}
           value={customerId}
-          onChange={(event) => {
+          onChange={(value) => {
             markEdited('customerId');
-            setCustomerId(event.target.value);
+            setCustomerId(value);
           }}
-          required
-          aria-invalid={errors.customerId ? true : undefined}
-          aria-describedby={errors.customerId ? 'invoice-customer-error' : undefined}
-        >
-          {customers.map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>
+          invalid={Boolean(errors.customerId)}
+          describedBy={errors.customerId ? 'invoice-customer-error' : undefined}
+        />
         {errors.customerId ? (
           <p id="invoice-customer-error" className={ui.fieldError}>
             {errors.customerId}
@@ -127,25 +123,23 @@ export function InvoiceForm({
           <label htmlFor="invoice-asset" className={ui.fieldLabel}>
             Asset
           </label>
-          <select
+          <Select
             id="invoice-asset"
             name="asset"
-            className={ui.select}
+            label="Asset"
+            className={ui.input}
+            options={[
+              { value: '', label: mainAsset?.code ?? 'Main asset' },
+              ...moreAssets.map(({ code, contractId }) => ({ value: contractId, label: code })),
+            ]}
             value={assetContractId}
-            onChange={(event) => {
+            onChange={(value) => {
               markEdited('asset');
-              setAssetContractId(event.target.value);
+              setAssetContractId(value);
             }}
-            aria-invalid={errors.asset ? true : undefined}
-            aria-describedby={errors.asset ? 'invoice-asset-error' : undefined}
-          >
-            <option value="">{mainAsset?.code}</option>
-            {moreAssets.map(({ code, contractId }) => (
-              <option key={contractId} value={contractId}>
-                {code}
-              </option>
-            ))}
-          </select>
+            invalid={Boolean(errors.asset)}
+            describedBy={errors.asset ? 'invoice-asset-error' : undefined}
+          />
           {errors.asset ? (
             <p id="invoice-asset-error" className={ui.fieldError}>
               {errors.asset}

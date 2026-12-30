@@ -96,10 +96,7 @@ function isLoopbackHostname(hostname: string): boolean {
   );
 }
 
-/**
- * Accepts HTTPS RPC URLs and HTTP only for loopback hosts. Embedded credentials
- * are rejected so secrets never live in a committed or logged URL.
- */
+/** HTTPS, or HTTP to this machine. No credentials, because the URL is logged. */
 export function isAllowedStellarRpcUrl(value: unknown): value is string {
   if (typeof value !== 'string') {
     return false;

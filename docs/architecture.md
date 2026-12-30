@@ -175,21 +175,6 @@ metrics, alerts and repairs.
 The API and worker never migrate the database themselves. They refuse to start if
 it is behind, so a release cannot half work.
 
-## Working rules
-
-- Money is a canonical decimal string of base units or a `bigint`, never a
-  `number`. The `u64` in an address is a decimal string too.
-- Only `packages/stellar` imports `@stellar/stellar-sdk`, and only `packages/base`
-  imports `viem`. Browser code uses `@muxledger/stellar/client`.
-- The server holds no Stellar keys. Payments, settlements and refunds are signed
-  in the browser.
-- The worker may stop but never skip. Advance the cursor only after every event
-  in the range is recorded.
-- A payment, its effect on an invoice and its webhook are written in one
-  transaction.
-- In the web app, yellow (`--money`) means money confirmed on Stellar and nothing
-  else.
-
 ## Choices worth knowing
 
 - **SQLite, one worker.** Enough for one business, and `pnpm demo` needs no

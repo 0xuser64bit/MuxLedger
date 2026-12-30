@@ -191,7 +191,6 @@ export interface WebhookDeliveryQuery {
   readonly limit?: number | undefined;
 }
 
-/** The newest deliveries first. */
 export function listWebhookDeliveries(
   database: DatabaseClient,
   { status, limit = 20 }: WebhookDeliveryQuery = {},

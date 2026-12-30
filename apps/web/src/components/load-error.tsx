@@ -2,7 +2,6 @@ import { safePageError } from '../lib/server/console';
 import { RefreshButton } from './refresh-button';
 import { BackLink, ErrorPanel, PageHeader } from './ui';
 
-/** What a console page shows when the API could not give it its data. */
 export function LoadError({
   title,
   error,

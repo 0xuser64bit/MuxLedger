@@ -15,11 +15,6 @@ import {
   verifyOperatorPassword,
 } from '../../lib/server/session';
 
-/**
- * Validates the operator password against the server-only configuration and
- * issues an HttpOnly session cookie. The API token is never sent to the
- * browser, and neither passwords nor headers are logged.
- */
 export async function loginAction(
   _previousState: LoginActionState,
   formData: FormData,
@@ -59,7 +54,6 @@ export async function loginAction(
   redirect(safeNextPath(formData.get('next')));
 }
 
-/** Clears the operator session cookie and returns to the login page. */
 export async function logoutAction(): Promise<void> {
   const cookieStore = await cookies();
   const secure = process.env.NODE_ENV === 'production';

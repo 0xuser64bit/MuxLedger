@@ -136,7 +136,6 @@
   flex: 1 1 9rem;
   align-items: center;
   min-width: 0;
-  padding-right: 0.9rem;
   border: 1px solid #767d90;
   border-radius: var(--radius-sm);
   color: #d3d6df;
@@ -164,25 +163,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sandboxField select {
+.sandboxField > span {
+  padding-right: 0.9rem;
+}
+
+.sandboxAsset {
   height: 3.25rem;
-  margin-right: -0.9rem;
-  padding: 0 2.2rem 0 0.9rem;
+  padding: 0 0.8rem 0 0.9rem;
   border: 0;
   border-left: 1px solid #767d90;
   outline: 0;
-  appearance: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-    no-repeat right 0.8rem center;
+  background: transparent;
   color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-
-/* The list itself is drawn by the browser, on a background of its own. */
-.sandboxField option {
-  color: #111;
-  background: #fff;
+  font-weight: 600;
 }
 
 .sandboxNote {

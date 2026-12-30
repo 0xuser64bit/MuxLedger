@@ -12,6 +12,7 @@ import {
   visibleFieldErrors,
 } from '../../lib/client/use-edited-fields';
 import { useFocusOnActionError } from '../../lib/client/use-focus-on-action-error';
+import { Select } from '../select';
 import { SubmitButton } from '../submit-button';
 import { FormError } from '../form-message';
 import ui from '../ui.module.css';
@@ -86,10 +87,11 @@ export function DestinationForm({
   const options =
     targetType === 'invoice'
       ? invoices.map((invoice) => ({
-          id: invoice.id,
-          label: `${invoice.reference} · ${invoice.customerName}`,
+          value: invoice.id,
+          label: invoice.reference,
+          detail: invoice.customerName,
         }))
-      : customers.map((customer) => ({ id: customer.id, label: customer.name }));
+      : customers.map((customer) => ({ value: customer.id, label: customer.name }));
 
   return (
     <form action={formAction} onReset={keepFormValues} className={ui.formGrid} noValidate>
@@ -97,7 +99,7 @@ export function DestinationForm({
       <input type="hidden" name="targetType" value={targetType} />
 
       <fieldset className={ui.field} style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend className={ui.fieldLabel} style={{ marginBottom: '0.4rem' }}>
+        <legend className={ui.fieldLabel} style={{ marginBottom: '0.4rem', padding: 0 }}>
           Who is it for?
         </legend>
         <div className={styles.targetSwitch}>
@@ -140,24 +142,20 @@ export function DestinationForm({
         <label htmlFor="destination-target" className={ui.fieldLabel}>
           {targetType === 'invoice' ? 'Invoice' : 'Customer'}
         </label>
-        <select
+        <Select
           id="destination-target"
           name="targetId"
-          className={ui.select}
+          label={targetType === 'invoice' ? 'Invoice' : 'Customer'}
+          className={ui.input}
+          options={options}
           value={tenantId}
-          onChange={(event) => {
+          onChange={(value) => {
             markEdited('targetId');
-            setTenantId(event.target.value);
+            setTenantId(value);
           }}
-          aria-invalid={errors.targetId ? true : undefined}
-          aria-describedby={errors.targetId ? 'destination-target-error' : undefined}
-        >
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          invalid={Boolean(errors.targetId)}
+          describedBy={errors.targetId ? 'destination-target-error' : undefined}
+        />
         {targetType === 'invoice' && hasMoreInvoices ? (
           <p className={ui.fieldHint}>
             These are the newest {invoices.length}. For an older one,{' '}

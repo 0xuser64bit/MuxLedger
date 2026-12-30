@@ -472,11 +472,7 @@ export interface ApiClient {
   createDestination(input: CreateDestinationInput): Promise<Destination>;
 }
 
-/**
- * Server-side client for the MuxLedger `/v1` API. API responses are treated as
- * untrusted input: unknown shapes are rejected, error bodies are never surfaced
- * raw, and the bearer token stays in the `Authorization` header on the server.
- */
+/** For the server only. Checks the shape of every answer and never passes on an error body. */
 export function createApiClient({
   baseUrl,
   token,

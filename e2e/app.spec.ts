@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 import { E2E_ENV, E2E_OPERATOR_PASSWORD } from './env';
-import { loginAsOperator } from './session';
+import { choose, loginAsOperator } from './session';
 
 test.describe('landing page and checkout', { tag: '@public' }, () => {
   test('a visitor bills themselves and gets a payable checkout page', async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('landing page and checkout', { tag: '@public' }, () => {
   test('a visitor can bill themselves in USDC and still needs no wallet', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Bill yourself something').fill('7.25');
-    await page.getByLabel('Asset').selectOption('USDC');
+    await choose(page, 'Asset', 'USDC');
     await expect(page.getByText('Free testnet USDC, no wallet.')).toBeVisible();
     await page.getByRole('button', { name: 'Create the invoice' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/7\.25 USDC\s*to pay/);
@@ -49,7 +49,7 @@ test.describe('landing page and checkout', { tag: '@public' }, () => {
     await page.goto('/');
     await expect(page.getByText('Choose USDC to pay from Base.')).toBeVisible();
     await page.getByLabel('Bill yourself something').fill('4');
-    await page.getByLabel('Asset').selectOption('USDC');
+    await choose(page, 'Asset', 'USDC');
     await expect(page.getByText('You can pay from Base too.')).toBeVisible();
     await page.getByRole('button', { name: 'Create the invoice' }).click();
     await expect(page.getByRole('radio', { name: 'Stellar' })).toBeChecked();
@@ -287,7 +287,7 @@ test.describe('operator console', () => {
       await page.getByRole('link', { name: 'New invoice' }).first().click();
       await page.waitForLoadState('networkidle');
       await page.getByLabel('Invoice reference').fill(`E2E-${code}-${run}`);
-      await page.getByLabel('Asset').selectOption(code);
+      await choose(page, 'Asset', code);
       await page.getByLabel(`Expected amount (${code})`).fill(amount);
       await page.getByRole('button', { name: 'Create invoice' }).click();
       await expect(page).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
