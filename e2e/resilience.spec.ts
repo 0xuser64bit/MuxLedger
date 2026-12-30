@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { loginAsOperator } from './session';
 
-/** Seeded: INV-2106 is unpaid, INV-2102 is paid with a partial refund. */
+/** Seeded: INV-2106 is unpaid, INV-2103 is partly paid, INV-2102 is paid with a partial refund. */
 const UNPAID_CHECKOUT = '/pay/d57f9ddf-ea08-4132-a863-04f969ff36e1';
+const PARTIAL_INVOICE = '/invoices/ad5fa93b-3735-4126-b23c-f3c31dc82368';
 const PAID_INVOICE = '/invoices/fe9db98f-f745-4f98-98d0-e3c3fd0c9e30';
 
 async function openUnpaidCheckout(page: Page): Promise<string> {
@@ -127,6 +128,13 @@ test.describe('forms', () => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText('Enter the operator password.')).toBeVisible();
+
+    await loginAsOperator(page);
+    await page.goto(PARTIAL_INVOICE);
+    await page.getByRole('button', { name: 'Refund', exact: true }).click();
+    await page.getByLabel('Send to').fill('GABC');
+    await page.getByRole('button', { name: 'Sign the refund' }).click();
+    await expect(page.getByText('Enter a full Stellar address')).toBeVisible();
   });
 
   test('a dropdown works with the keyboard alone', { tag: '@public' }, async ({ page }) => {
