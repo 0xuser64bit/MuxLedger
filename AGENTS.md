@@ -43,6 +43,9 @@ pnpm contracts:check  # only for changes in contracts/
 - After changing a contract, run `pnpm contracts:build`, copy its WASM to
   `contracts/artifacts/` and run `pnpm demo:check --base`. The treasury's hash is
   published, so it should not change.
+- A new or changed route goes into `docs/openapi.json`. A test fails until it matches.
+- Change the database in `apps/api/src/db/schema.ts`, then run `pnpm db:generate`.
+  Never edit a migration that was released.
 - In the web app, yellow (`--money`) means money confirmed on Stellar. Use it
   for nothing else.
 

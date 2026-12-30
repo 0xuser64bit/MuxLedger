@@ -172,9 +172,7 @@ whole procedure, and covers releases, rollback, backups, monitoring and repair.
 
 ### Working on the code
 
-The invariants that are easy to break are listed in
-[Architecture](docs/architecture.md#working-rules). [Contributing](CONTRIBUTING.md)
-says what to run before a pull request.
+[AGENTS.md](AGENTS.md) lists what to run and the rules that are easy to break.
 
 ## Proof on testnet
 
