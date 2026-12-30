@@ -10,18 +10,6 @@ In this document, `dc` means:
 alias dc='docker compose -f docker-compose.deploy.yml'
 ```
 
-- [First deployment](#first-deployment)
-- [Release](#release)
-- [Roll back](#roll-back)
-- [Back up and restore](#back-up-and-restore)
-- [Monitoring](#monitoring)
-- [When something is wrong](#when-something-is-wrong)
-- [Add an asset](#add-an-asset)
-- [Take payments from Base](#take-payments-from-base)
-- [Use another contract or main asset](#use-another-contract-or-main-asset)
-- [Change a secret](#change-a-secret)
-- [Manage the contract](#manage-the-contract)
-
 ## First deployment
 
 1. Deploy your own treasury contract, as described in
@@ -56,9 +44,7 @@ alias dc='docker compose -f docker-compose.deploy.yml'
    production the session cookie is `Secure`.
 
    Run it behind a proxy that sets `X-Forwarded-For`, as Vercel does. The limits on
-   sign-ins, test invoices and checkout requests count per address, and use the
-   last address in that header. They are kept in memory, so each server instance
-   counts for itself.
+   sign-ins and test invoices count per address.
 
 6. Open `/api/health` on the web app. It should answer `{"status":"ok","worker":"ok"}`.
 
@@ -92,12 +78,9 @@ docker tag muxledger-api:previous muxledger-api:latest
 dc up -d --wait
 ```
 
-Migration `0008` only adds columns that may be empty, and the version before it
-runs on the migrated database, so the data can stay. If a later release says that
-its migration cannot be undone this way, restore the backup from before the
-release. The worker then reads the missing payments from the chain again, but
-**customers, invoices and addresses made since the backup are lost**. A payment to
-a lost address is kept and shown as having no owner.
+The version before migration `0008` runs on the migrated database, so the data can
+stay. If you restore a backup instead, the worker reads the missing payments from the
+chain again, but **customers, invoices and addresses made since the backup are lost**.
 
 ## Back up and restore
 
@@ -134,9 +117,6 @@ Move the `-wal` and `-shm` files away together with the database, as above. Left
 next to a restored file, they can damage it. Restore within about seven days, or
 the worker stops with a [retention gap](#ingestion_retention_gap).
 
-CI runs a backup and a restore with the real image on every pull request
-([`.github/smoke.sh`](../.github/smoke.sh)).
-
 ## Monitoring
 
 | Address                      | Access | Answers                                                          |
@@ -146,15 +126,6 @@ CI runs a backup and a restore with the real image on every pull request
 | `GET /ready` on the API      | Public | 200 while the database answers                                   |
 | `GET /health/worker`         | Public | 503 if any asset was not read for two minutes                    |
 | `GET /v1/metrics` on the API | Token  | Metrics for Prometheus                                           |
-
-[`uptime.yml`](../.github/workflows/uptime.yml) asks the public site every 15
-minutes, and GitHub mails the owner when it fails. For your own deployment, change
-the address and the repository name in it. It can start late, and GitHub stops it
-after 60 days without activity in the repository, so use a real monitor if minutes
-matter.
-
-Docker checks the API and worker too, and shows the result in `docker ps`. It
-restarts a process that exits, not one that is unhealthy.
 
 Alerts worth having. The books have one series for each asset, labelled `asset` with
 its contract ID, so these rules cover all of them:
@@ -286,10 +257,8 @@ It passes the balance on to the treasury, where it shows as money without a numb
 
 ## Use another contract or main asset
 
-Start with an empty database, as after a testnet reset. Addresses belong to the
-contract they were issued for, and invoices to their asset. With the old database,
-the worker no longer sees payments to old addresses, and a payment in the new
-asset to an old invoice is kept without an owner.
+Start with an empty database. Addresses belong to the contract they were issued for,
+and invoices to their asset.
 
 ## Change a secret
 
