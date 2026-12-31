@@ -150,6 +150,7 @@ the payments are ours. All but the wallet payments were sent from test accounts.
 | 11 seconds later it pays its invoice here   | [`e3aa559b…8e4c`](https://stellar.expert/explorer/testnet/tx/e3aa559b0d21b807c174e100c4b5493062b84c6a3c388c99421f48f046308e4c)                                          |
 | A stranger settles both, 50 USDC            | [`9931005e…7d1a`](https://stellar.expert/explorer/testnet/tx/9931005ef76833d08e0316f592b0b5467882d8669a2816c7ec98d40a942d7d1a)                                          |
 | Varial, a real wallet, pays 5 XLM           | [`4a634460…33ff`](https://stellar.expert/explorer/testnet/tx/4a634460f1863fbec8b35d3c1b46f4413788ecc8308fc5fb32e2a499388e33ff)                                          |
+| The admin refunds it, also with Varial      | [`2070660f…bfd4`](https://stellar.expert/explorer/testnet/tx/2070660f83856af99089fe2f5d8130b09bcc8af6fa0f469b2e43b29d386bbfd4)                                          |
 | Phantom, a real wallet, pays 4 USDC on Base | [`0x4c4ac87c…0687`](https://sepolia.basescan.org/tx/0x4c4ac87c819615dae1a9af13dac438aa0e63fd51ae2e31b2ade26ea16c140687)                                                 |
 | 12 seconds later it pays its invoice here   | [`ee74b358…6088`](https://stellar.expert/explorer/testnet/tx/ee74b358f4b8f0a55db9cd2f26066442773eab16d5af244dc5955f3062966088)                                          |
 
@@ -194,8 +195,8 @@ move money, and [AGENTS.md](AGENTS.md) the rules for changing the code.
 ## Limits
 
 - **Testnet only, and not audited.** Do not put real money in these contracts.
-- **Refunding with Varial (formerly Freighter) was tested with a stand-in,** not with the
-  real extension. Paying was tested with real wallets, once each.
+- **Real wallets were tried by hand, once each:** paying and refunding with Varial (formerly
+  Freighter), and paying from Base with Phantom. The automated tests use stand-ins.
 - The payer's wallet must support `W...` addresses, and many do not yet. A payer on Base
   needs no Stellar wallet.
 - Paying from Base works for Circle's USDC only, and a refund goes to an address on

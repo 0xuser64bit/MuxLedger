@@ -39,7 +39,7 @@ import {
   type Invoice,
   type PaymentWithRefund,
 } from '../../../../lib/api-client';
-import { sortPaymentsNewest } from '../../../../lib/console';
+import { invoiceSummary, sortPaymentsNewest } from '../../../../lib/console';
 import { isUuid } from '../../../../lib/ids';
 import { loadConsoleContext } from '../../../../lib/server/console';
 import styles from '../../pages.module.css';
@@ -92,14 +92,6 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
   const percentLabel = paymentProgressLabel(invoice.paidAmountMinor, invoice.amountMinor);
   const isOverpaid = invoice.status === 'overpaid';
   const overpaidExcess = subtractDecimalStrings(invoice.paidAmountMinor, invoice.amountMinor);
-  const headline =
-    invoice.status === 'unpaid'
-      ? 'Nothing has arrived yet.'
-      : invoice.status === 'partial'
-        ? `${percentLabel} of the expected amount has been received.`
-        : invoice.status === 'paid'
-          ? 'The expected amount has been received in full.'
-          : `Received ${formatAmount(overpaidExcess, asset)} more than expected.`;
   const sortedPayments = sortPaymentsNewest(payments);
 
   return (
@@ -131,7 +123,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                   <p className={`${styles.balanceValue} tnum`}>
                     {formatAmount(invoice.paidAmountMinor, asset)}
                   </p>
-                  <p className={styles.balanceSub}>{headline}</p>
+                  <p className={styles.balanceSub}>{invoiceSummary(invoice, payments, asset)}</p>
                 </div>
                 <InvoiceStatusBadge status={invoice.status} />
               </div>

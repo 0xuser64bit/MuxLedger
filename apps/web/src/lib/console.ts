@@ -1,5 +1,11 @@
-import { groupDecimalString } from './amount';
-import type { OperatorStatus, Payment } from './api-client';
+import type { AssetDisplayConfig } from '../config/env';
+import {
+  formatAmount,
+  groupDecimalString,
+  paymentProgressLabel,
+  subtractDecimalStrings,
+} from './amount';
+import type { Invoice, OperatorStatus, Payment, PaymentWithRefund } from './api-client';
 
 const STELLAR_EXPERT_TESTNET = 'https://stellar.expert/explorer/testnet';
 
@@ -13,6 +19,31 @@ export function paymentAttribution(payment: Payment): AttributionKind {
     return 'customer';
   }
   return 'invoice';
+}
+
+/** What an invoice has received, in one sentence. */
+export function invoiceSummary(
+  {
+    status,
+    amountMinor,
+    paidAmountMinor,
+  }: Pick<Invoice, 'status' | 'amountMinor' | 'paidAmountMinor'>,
+  payments: readonly Pick<PaymentWithRefund, 'refundedAmountMinor'>[],
+  asset: AssetDisplayConfig | null,
+): string {
+  switch (status) {
+    case 'unpaid':
+      return payments.length > 0 &&
+        payments.every(({ refundedAmountMinor }) => refundedAmountMinor !== null)
+        ? 'Everything that arrived was refunded.'
+        : 'Nothing has arrived yet.';
+    case 'partial':
+      return `${paymentProgressLabel(paidAmountMinor, amountMinor)} of the expected amount has been received.`;
+    case 'paid':
+      return 'The expected amount has been received in full.';
+    case 'overpaid':
+      return `Received ${formatAmount(subtractDecimalStrings(paidAmountMinor, amountMinor), asset)} more than expected.`;
+  }
 }
 
 export function baseScanTxUrl(hash: string): string {
