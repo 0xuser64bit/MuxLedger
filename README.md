@@ -135,20 +135,23 @@ yourself, follow [Operations](docs/operations.md).
 ## Proof on testnet
 
 These are the contracts and payments of the live site. The customer names are made up, and
-the payments are ours, sent from test accounts.
+the payments are ours. All but the wallet payments were sent from test accounts.
 
-| What                                      | Where                                                                                                                                                                   |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Treasury contract**                     | [`CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2`](https://stellar.expert/explorer/testnet/contract/CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2) |
-| **Receiver contract** (from Base)         | [`CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L`](https://stellar.expert/explorer/testnet/contract/CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L) |
-| 120 XLM pays an invoice                   | [`dcb7b33c…c0b6`](https://stellar.expert/explorer/testnet/tx/dcb7b33c73891fa5c84fb0d906ed7b862145a5283d063a66ba7c070a9673c0b6)                                          |
-| 60 XLM overpays an invoice for 48.50      | [`5707e5d8…7f0f`](https://stellar.expert/explorer/testnet/tx/5707e5d83a9f98986593c4e0485c07125325168636cf776d9e199e89e7df7f0f)                                          |
-| The extra 11.50 XLM is refunded           | [`4394ed53…2fc2`](https://stellar.expert/explorer/testnet/tx/4394ed5389d2460bd1a308eab665f58d1f615358bfe9f7fa7988b0c0701c2fc2)                                          |
-| A stranger settles the XLM                | [`7af312c3…5bea`](https://stellar.expert/explorer/testnet/tx/7af312c37064f3d4b18a2c2e4e0ac6a42c9cbeb742644eb63f82e00688755bea)                                          |
-| 25 USDC pays an invoice                   | [`424349ca…4198`](https://stellar.expert/explorer/testnet/tx/424349cab18b00ff6161e80f67519b826b7711b3b313bd00e1c92872efe04198)                                          |
-| 25 USDC is burned on Base Sepolia         | [`0xc8ae8715…ca3f`](https://sepolia.basescan.org/tx/0xc8ae87154a4b80d76e76f84706871533772c805a39afd85f63cc930f4b4aca3f)                                                 |
-| 11 seconds later it pays its invoice here | [`e3aa559b…8e4c`](https://stellar.expert/explorer/testnet/tx/e3aa559b0d21b807c174e100c4b5493062b84c6a3c388c99421f48f046308e4c)                                          |
-| A stranger settles both, 50 USDC          | [`9931005e…7d1a`](https://stellar.expert/explorer/testnet/tx/9931005ef76833d08e0316f592b0b5467882d8669a2816c7ec98d40a942d7d1a)                                          |
+| What                                        | Where                                                                                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Treasury contract**                       | [`CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2`](https://stellar.expert/explorer/testnet/contract/CBF2S5NQKKEKJJ2PO64PWBHQ6HKIFEADJFN7FDALO57KJCJPSIAHZ3Y2) |
+| **Receiver contract** (from Base)           | [`CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L`](https://stellar.expert/explorer/testnet/contract/CDCYDH2IRMWMVTRIDNNWK7O6A2KS4OV2OQ6OZGS2VO3FV7QAIUSJCG3L) |
+| 120 XLM pays an invoice                     | [`dcb7b33c…c0b6`](https://stellar.expert/explorer/testnet/tx/dcb7b33c73891fa5c84fb0d906ed7b862145a5283d063a66ba7c070a9673c0b6)                                          |
+| 60 XLM overpays an invoice for 48.50        | [`5707e5d8…7f0f`](https://stellar.expert/explorer/testnet/tx/5707e5d83a9f98986593c4e0485c07125325168636cf776d9e199e89e7df7f0f)                                          |
+| The extra 11.50 XLM is refunded             | [`4394ed53…2fc2`](https://stellar.expert/explorer/testnet/tx/4394ed5389d2460bd1a308eab665f58d1f615358bfe9f7fa7988b0c0701c2fc2)                                          |
+| A stranger settles the XLM                  | [`7af312c3…5bea`](https://stellar.expert/explorer/testnet/tx/7af312c37064f3d4b18a2c2e4e0ac6a42c9cbeb742644eb63f82e00688755bea)                                          |
+| 25 USDC pays an invoice                     | [`424349ca…4198`](https://stellar.expert/explorer/testnet/tx/424349cab18b00ff6161e80f67519b826b7711b3b313bd00e1c92872efe04198)                                          |
+| 25 USDC is burned on Base Sepolia           | [`0xc8ae8715…ca3f`](https://sepolia.basescan.org/tx/0xc8ae87154a4b80d76e76f84706871533772c805a39afd85f63cc930f4b4aca3f)                                                 |
+| 11 seconds later it pays its invoice here   | [`e3aa559b…8e4c`](https://stellar.expert/explorer/testnet/tx/e3aa559b0d21b807c174e100c4b5493062b84c6a3c388c99421f48f046308e4c)                                          |
+| A stranger settles both, 50 USDC            | [`9931005e…7d1a`](https://stellar.expert/explorer/testnet/tx/9931005ef76833d08e0316f592b0b5467882d8669a2816c7ec98d40a942d7d1a)                                          |
+| Varial, a real wallet, pays 5 XLM           | [`4a634460…33ff`](https://stellar.expert/explorer/testnet/tx/4a634460f1863fbec8b35d3c1b46f4413788ecc8308fc5fb32e2a499388e33ff)                                          |
+| Phantom, a real wallet, pays 4 USDC on Base | [`0x4c4ac87c…0687`](https://sepolia.basescan.org/tx/0x4c4ac87c819615dae1a9af13dac438aa0e63fd51ae2e31b2ade26ea16c140687)                                                 |
+| 12 seconds later it pays its invoice here   | [`ee74b358…6088`](https://stellar.expert/explorer/testnet/tx/ee74b358f4b8f0a55db9cd2f26066442773eab16d5af244dc5955f3062966088)                                          |
 
 The deployed code is what is in [`contracts/artifacts`](contracts/artifacts). The hashes to
 compare are in [`contracts/README.md`](contracts/README.md#build-and-test).
@@ -191,9 +194,8 @@ move money, and [AGENTS.md](AGENTS.md) the rules for changing the code.
 ## Limits
 
 - **Testnet only, and not audited.** Do not put real money in these contracts.
-- **Browser wallets were tested with stand-ins,** not with the real extensions. This
-  covers paying and refunding with Varial (formerly Freighter), and paying from a wallet
-  on Base. Every payment above was made with a test account.
+- **Refunding with Varial (formerly Freighter) was tested with a stand-in,** not with the
+  real extension. Paying was tested with real wallets, once each.
 - The payer's wallet must support `W...` addresses, and many do not yet. A payer on Base
   needs no Stellar wallet.
 - Paying from Base works for Circle's USDC only, and a refund goes to an address on
