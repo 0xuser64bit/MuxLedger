@@ -70,6 +70,21 @@ No wallet and no signup.
 
 ![The Books page: the bar for what MuxLedger recorded and the bar for what the chain reports have the same length.](assets/books.png)
 
+### Why not a memo, or an `M...` address?
+
+Stellar already has muxed `M...` addresses, which add a number to a normal account. They
+also say which invoice a payment is for. What differs is where the money sits:
+
+|                           | Shared address + memo   | `M...` address          | `W...` address (MuxLedger)             |
+| ------------------------- | ----------------------- | ----------------------- | -------------------------------------- |
+| Who paid?                 | If the memo was copied  | The address says it     | The address says it                    |
+| Where the money sits      | An account              | An account              | A contract                             |
+| Who can pay it out        | Whoever signs for it    | Whoever signs for it    | Anyone, but only to the stored address |
+| Refunding a payment twice | Up to your own software | Up to your own software | Refused by the contract                |
+
+So the server that watches payments needs no key at all. The contract's admin can still
+change the payout address, which is listed under [Limits](#limits).
+
 ## How to run
 
 You need [Node.js 26](https://nodejs.org), pnpm 12.18 and free ports 3000 and 3001. No
