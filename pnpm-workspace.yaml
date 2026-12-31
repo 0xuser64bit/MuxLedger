@@ -9,3 +9,4 @@ overrides:
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   '@stellar/stellar-sdk>axios': 1.22.0
   '@stellar/varial-sdk>semver': 7.8.6
+  'viem>ws': 8.23.4
