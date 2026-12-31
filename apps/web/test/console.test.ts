@@ -5,6 +5,7 @@ import {
   CONSOLE_PAGE_SIZE,
   buildPageHref,
   buildQueryString,
+  invoiceSummary,
   pageRangeLabel,
   paginationItems,
   parsePageParam,
@@ -242,5 +243,32 @@ describe('pagination helpers', () => {
     );
     expect(buildPageHref('/payments', { q: 'acme' }, 3)).toBe('/payments?q=acme&page=3');
     expect(buildPageHref('/invoices', {}, 2)).toBe('/invoices?page=2');
+  });
+});
+
+describe('invoiceSummary', () => {
+  const XLM = { code: 'XLM', decimals: 7 };
+  const unpaid = { status: 'unpaid', amountMinor: '50000000', paidAmountMinor: '0' } as const;
+
+  it('says that nothing arrived only when nothing did', () => {
+    expect(invoiceSummary(unpaid, [], XLM)).toBe('Nothing has arrived yet.');
+    expect(invoiceSummary(unpaid, [{ refundedAmountMinor: '50000000' }], XLM)).toBe(
+      'Everything that arrived was refunded.',
+    );
+  });
+
+  it('does not call a payment refunded when it arrived while the page was loading', () => {
+    expect(invoiceSummary(unpaid, [{ refundedAmountMinor: null }], XLM)).toBe(
+      'Nothing has arrived yet.',
+    );
+  });
+
+  it('describes what an invoice has received', () => {
+    const summary = (status: 'partial' | 'paid' | 'overpaid', paidAmountMinor: string) =>
+      invoiceSummary({ ...unpaid, status, paidAmountMinor }, [{ refundedAmountMinor: null }], XLM);
+
+    expect(summary('partial', '25000000')).toBe('50% of the expected amount has been received.');
+    expect(summary('paid', '50000000')).toBe('The expected amount has been received in full.');
+    expect(summary('overpaid', '60000000')).toBe('Received 1.00 XLM more than expected.');
   });
 });
